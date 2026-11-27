@@ -254,6 +254,10 @@ export const DEFAULT_CONFIG = {
     dailyPerCode: 40,     // وحدات يومية لكل كود اشتراك (يمكن تخصيصها لكل كود)
     freeDailyPerIp: 3,    // إن جُعلت الأداة مجانية: وحدات يومية لكل زائر
   },
+  pmApp: {
+    downloadUrl: '', // رابط ملف تثبيت برنامج مدير المشاريع لويندوز (يظهر للمشتركين فقط)
+    version: '',
+  },
   models: {
     sketchfabClientId: '', // معرّف تطبيق OAuth من Sketchfab (اختياري). بدونه يلصق المستخدم مفتاح API من حسابه.
   },

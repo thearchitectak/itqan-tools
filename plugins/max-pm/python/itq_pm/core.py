@@ -12,7 +12,7 @@ CFG_FILE = os.path.join(APP_DIR, "project_manager.json")
 THUMB_DIR = os.path.join(APP_DIR, "thumbs")
 
 DEFAULTS = {"roots": [], "favorites": [], "recent": [], "lang": "ar", "thumb": 128, "subfolders": False,
-            "licence": {}, "last_root": "", "project_dir": ""}
+            "licence": {}, "last_root": "", "project_dir": "", "projects": []}
 
 
 def _ensure_dirs():

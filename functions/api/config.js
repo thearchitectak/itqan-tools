@@ -5,5 +5,6 @@ export async function onRequestGet({ env }) {
   const cfg = await getConfig(env);
   const pub = structuredClone(cfg);
   delete pub.feasibility.extraInstructions;
+  if (pub.pmApp) { pub.pmApp = { available: !!pub.pmApp.downloadUrl, version: pub.pmApp.version || '' }; }
   return json(pub, 200, { 'cache-control': 'public, max-age=30' });
 }

@@ -32,6 +32,15 @@ T = {
 }
 
 
+import re
+_LATIN = re.compile(r"(?<![%\w])([A-Za-z0-9][A-Za-z0-9 ._()+/-]*[A-Za-z0-9)]|[A-Za-z])")
+
+
+def bidi(text):
+    """Wraps English runs inside Arabic text in Unicode isolates so they display in the right order."""
+    return _LATIN.sub(lambda m: "\u2066" + m.group(1) + "\u2069", text)
+
+
 class Tr:
     def __init__(self, lang="ar"):
         self.lang = lang
@@ -40,7 +49,7 @@ class Tr:
         v = T.get(key)
         if not v:
             return key
-        return v[0] if self.lang == "ar" else v[1]
+        return bidi(v[0]) if self.lang == "ar" else v[1]
 
     @property
     def rtl(self):

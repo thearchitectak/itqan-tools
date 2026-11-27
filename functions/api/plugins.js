@@ -1,4 +1,4 @@
-import { json, err } from '../_lib/core.js';
+import { json, err, getConfig } from '../_lib/core.js';
 import { checkLicense } from '../_lib/license.js';
 import { MAX_PLUGIN_FILES, MAX_PLUGINS_VERSION, PM_FILES, PM_VERSION } from '../_lib/maxplugins.js';
 import { makeZip } from '../_lib/zip.js';
@@ -13,6 +13,14 @@ const msStr = (s) => '"' + String(s || '').replace(/[\\"]/g, '').replace(/[\r\n]
 
 export async function onRequestPost({ request, env }) {
   let b; try { b = await request.json(); } catch { return err('بيانات غير صالحة.'); }
+  if (b?.pack === 'pm-app') {
+    // برنامج ويندوز المستقل: يُعطى الرابط للمشترك فقط (والبرنامج نفسه يطلب الكود عند التشغيل)
+    const lic = await checkLicense(env, b?.token, 'project-manager');
+    if (!lic.ok) return err(lic.error, 403);
+    const cfg = await getConfig(env), url = cfg.pmApp?.downloadUrl || '';
+    if (!/^https:\/\//.test(url)) return err('رابط تنزيل البرنامج لم يُضبط بعد.', 404);
+    return json({ url, version: cfg.pmApp?.version || '' });
+  }
   const isPm = b?.pack === 'pm';
   const lic = await checkLicense(env, b?.token, isPm ? 'project-manager' : 'max-plugins');
   if (!lic.ok) return err(lic.error, 403);

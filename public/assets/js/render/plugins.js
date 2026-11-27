@@ -1,6 +1,7 @@
 // بلجنز 3ds Max: الحزمة الجاهزة (تنزيل محمي) ومصنع البلجنز بالذكاء الاصطناعي.
 import { h, ico, toast, seg, select, download, libs } from '../ui.js';
 import { licenseToken } from '../license.js';
+import { CONFIG } from '../app.js';
 import { lintMaxScript } from './mslint.js';
 
 const READY = [
@@ -78,6 +79,7 @@ export function renderProjectManager(body) {
     h('div', { class: 'panel pg-hero' },
       h('div', {}, h('h2', { style: { margin: '0 0 6px' } }, 'مدير المشاريع — ITQAN Project Manager'), h('p', { class: 'muted', style: { margin: 0 } }, 'لوحة تُثبَّت داخل 3ds Max 2025 أو أحدث، بواجهة عربية (أو إنجليزية)، وتعمل مع Corona و V-Ray. '), ver),
       btn),
+    pmAppPanel(),
     h('div', { class: 'pm-shots' }, h('img', { src: '/assets/img/pm-library.jpg', alt: 'تبويب المكتبة', loading: 'lazy' }), h('img', { src: '/assets/img/pm-scene.jpg', alt: 'تبويب المشهد والمشروع', loading: 'lazy' })),
     h('div', { class: 'pg-grid' }, ...PM_FEATURES.map(([ic, t, d]) => h('div', { class: 'panel pg-card' }, h('div', { class: 'pg-card-h' }, ico(ic, 22), h('b', {}, t)), h('p', { style: { margin: '6px 0 0' } }, d)))),
     h('div', { class: 'panel' }, h('h3', { style: { marginTop: 0 } }, 'التثبيت والتفعيل'), h('ol', { class: 'pg-list' },
@@ -86,6 +88,21 @@ export function renderProjectManager(body) {
       h('li', {}, 'أضف مجلدات مكتباتك من زر «+». ويُستحسن إضافة مجلد مكتبة إتقان (ITQAN_Materials) الذي تحفظ فيه الخامات والموديلات من الموقع.'),
       h('li', {}, 'لفتحها لاحقًا: Customize ← Customize User Interface ← Toolbars ← Category: ITQAN Tools ← Project Manager، واسحب الزر إلى أي شريط.')),
       h('p', { class: 'muted', style: { margin: '8px 0 0', fontSize: '13px' } }, 'يتحقق من الاشتراك عبر الإنترنت مرة كل 12 ساعة، ويستمر في العمل دون إنترنت لعدة أيام. يتطلب 3ds Max 2025 أو أحدث (Python 3 و PySide6 مضمّنان فيه).')));
+}
+
+function pmAppPanel() {
+  const av = CONFIG.pmApp?.available;
+  const btn = h('button', { class: 'btn', type: 'button', disabled: !av }, ico('download', 18), av ? 'تنزيل البرنامج لويندوز' : 'قريبًا');
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try { const d = await postJson('/api/plugins', { token: licenseToken(), pack: 'pm-app' }); window.location.href = d.url; toast('بدأ التنزيل. شغّل ملف التثبيت ثم أدخل كودك عند أول تشغيل.', false, 7000); }
+    catch (e) { toast(e.message, true); }
+    btn.disabled = false;
+  };
+  return h('div', { class: 'panel pg-hero' },
+    h('div', {}, h('h3', { style: { margin: '0 0 6px' } }, 'البرنامج المستقل لويندوز' + (CONFIG.pmApp?.version ? ' — الإصدار ' + CONFIG.pmApp.version : '')),
+      h('p', { class: 'muted', style: { margin: 0 } }, 'يعمل دون فتح 3ds Max: فهرس دائم وبحث لحظي في مكتباتك الضخمة، ووسوم وتصنيفات خاصة بك، والبحث عن المكررات، وإعادة التسمية الجماعية، وصفحة لمشاريعك تقرأ ملفات ماكس وتكتشف الملفات المفقودة دون فتحها وتؤرشف المشروع في ZIP. ويرسل أي عنصر إلى 3ds Max المفتوح بضغطة، أو اسحبه إلى أي برنامج. الكود نفسه يعمل في البرنامج وفي اللوحة داخل ماكس.')),
+    btn);
 }
 
 /* ---------- مصنع البلجنز ---------- */
