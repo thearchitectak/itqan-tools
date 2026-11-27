@@ -17,7 +17,7 @@ def assets_of(max_path):
     """Returns a sorted list of unique asset paths referenced by a .max file."""
     found = []
     try:
-        from . import olefile
+        from itq_pm import olefile
         if olefile.isOleFile(max_path):
             ole = olefile.OleFileIO(max_path)
             streams = ["/".join(s) for s in ole.listdir()]

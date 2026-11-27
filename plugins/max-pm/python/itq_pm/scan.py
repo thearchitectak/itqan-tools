@@ -38,6 +38,33 @@ def _find_preview(folder, names=PREVIEW_NAMES):
     return ""
 
 
+RENDER_HINTS = ("preview", "render", "thumb", "cover", "main", "beauty")
+TEX_HINTS = ("basecolor", "diffuse", "albedo", "normal", "rough", "gloss", "spec", "metal", "bump", "disp", "height", "ao", "opacity", "refl", "_col", "_nrm", "_ior")
+
+
+def model_preview(folder):
+    """Best picture for a model folder: preview.jpg, a render named like the model, any non-texture image, else the .max file (its saved thumbnail)."""
+    pv = _find_preview(folder)
+    if pv:
+        return pv
+    try:
+        names = sorted(os.listdir(folder))
+    except Exception:
+        return ""
+    base = os.path.basename(folder).lower()
+    imgs = [n for n in names if os.path.splitext(n.lower())[1] in IMG]
+    for test in (lambda n: os.path.splitext(n.lower())[0] == base,
+                 lambda n: any(h in n.lower() for h in RENDER_HINTS),
+                 lambda n: not any(h in n.lower() for h in TEX_HINTS)):
+        for n in imgs:
+            if test(n):
+                return os.path.join(folder, n)
+    for n in names:
+        if n.lower().endswith(".max"):
+            return os.path.join(folder, n)
+    return ""
+
+
 MAP_HINTS = ("_basecolor.", "_diffuse.", "_albedo.", "_color.", "_col.", "_diff.")
 
 
@@ -115,7 +142,7 @@ def asset_for(path):
         k = package_kind(path)
         if not k:
             return None
-        return Asset(path, k, True, material_preview(path) if k == "material" else _find_preview(path))
+        return Asset(path, k, True, material_preview(path) if k == "material" else model_preview(path) if k == "model" else _find_preview(path))
     k = file_kind(path)
     if not k:
         return None

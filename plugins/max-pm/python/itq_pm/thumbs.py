@@ -1,8 +1,10 @@
-# Thumbnails: preview images, the images themselves, Windows shell thumbnails (for .max files), or a drawn type icon.
-import os, sys, hashlib
+# Thumbnails: preview images, the images themselves, HDR/EXR tone-mapped previews, the thumbnail saved inside .max files,
+# Windows shell thumbnails, 3ds Max itself (panel only), or a drawn type icon.
+import os, sys, struct, hashlib
 from PySide6 import QtCore, QtGui
 
 from .core import THUMB_DIR
+from . import hdrimg
 
 COLORS = {"model": "#2563eb", "material": "#7c3aed", "map": "#0f766e", "hdri": "#ea580c", "ies": "#ca8a04", "scene": "#0e7490", "matlib": "#9333ea"}
 LABELS = {"model": "3D", "material": "MAT", "map": "IMG", "hdri": "HDRI", "ies": "IES", "scene": "MAX", "matlib": ".mat"}
@@ -92,6 +94,51 @@ def _shell_thumb(path, size=SIZE):
         gdi32.DeleteObject(hbm)
         img = QtGui.QImage(buf.raw, w, hgt, w * 4, QtGui.QImage.Format_RGB32).copy()
         return img if not img.isNull() else None
+    except Exception:
+        return None
+
+
+# ---------------------------------------------------------------- thumbnail saved inside a .max file (no 3ds Max needed)
+def _dib_to_image(data):
+    """A clipboard DIB (BITMAPINFOHEADER + pixels) -> QImage."""
+    for off in range(0, min(len(data) - 40, 64)):
+        if struct.unpack_from("<I", data, off)[0] != 40:
+            continue
+        w, h, planes, bpp, comp, _sz, _x, _y, used = struct.unpack_from("<iiHHIIiiI", data, off + 4)
+        if not (0 < w <= 4096 and 0 < abs(h) <= 4096 and planes == 1 and bpp in (1, 4, 8, 16, 24, 32)):
+            continue
+        pal = (used or (1 << bpp)) * 4 if bpp <= 8 else (12 if comp == 3 else 0)
+        dib = data[off:]
+        bmp = b"BM" + struct.pack("<IHHI", 14 + len(dib), 0, 0, 14 + 40 + pal) + dib
+        img = QtGui.QImage.fromData(bmp, "BMP")
+        if not img.isNull():
+            return img
+    return None
+
+
+def max_file_thumb(path):
+    """Reads the viewport thumbnail that 3ds Max stores in the file's SummaryInformation stream."""
+    try:
+        from . import olefile
+        if not olefile.isOleFile(path):
+            return None
+        ole = olefile.OleFileIO(path)
+        try:
+            if not ole.exists("\x05SummaryInformation"):
+                return None
+            props = ole.getproperties("\x05SummaryInformation", convert_time=False, no_conversion=[17])
+        finally:
+            ole.close()
+        data = props.get(17)
+        if not isinstance(data, (bytes, bytearray)) or len(data) < 48:
+            return None
+        for sig in (b"\x89PNG", b"\xff\xd8\xff"):
+            i = data.find(sig)
+            if 0 <= i < 64:
+                img = QtGui.QImage.fromData(bytes(data[i:]))
+                if not img.isNull():
+                    return img
+        return _dib_to_image(bytes(data))
     except Exception:
         return None
 
@@ -208,6 +255,22 @@ def needs_max(asset):
     return src.endswith((".hdr", ".exr", ".psd", ".tif", ".tiff", ".tga", ".dds", ".tx", ".bmp", ".webp", ".jpg", ".jpeg", ".png"))
 
 
+def _image_file(path):
+    """Any image file: HDR/EXR are tone-mapped here, the rest is read by Qt, then Windows is asked."""
+    img = None
+    if path.lower().endswith(".max"):
+        img = max_file_thumb(path)
+    elif path.lower().endswith((".hdr", ".exr")):
+        img = hdrimg.read_any(path)
+    else:
+        img = _read_scaled(path)
+    if img is not None and (img.width() > SIZE or img.height() > SIZE):
+        img = img.scaled(SIZE, SIZE, QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation)
+    if img is None:
+        img = _shell_thumb(path)
+    return img
+
+
 def make_thumb(asset):
     """Runs in a worker thread. Returns a QImage (cached on disk), or None when no real thumbnail could be made here."""
     if asset.kind == "ies":
@@ -231,14 +294,12 @@ def make_thumb(asset):
         except Exception:
             img = None
     elif src and os.path.isfile(src):
-        if not src.lower().endswith((".hdr", ".exr")):
-            img = _read_scaled(src)
-        if img is None:
-            img = _shell_thumb(src)
-    elif asset.kind in ("scene", "model", "hdri", "map") and not asset.is_dir:
-        if not asset.path.lower().endswith((".hdr", ".exr")):
-            img = _read_scaled(asset.path) if asset.kind == "map" else None
-        if img is None:
+        img = _image_file(src)
+    elif asset.kind in ("scene", "model", "hdri", "map", "matlib") and not asset.is_dir:
+        low = asset.path.lower()
+        if asset.kind in ("map", "hdri") or low.endswith(".max"):
+            img = _image_file(asset.path)   # includes the Windows fallback
+        else:
             img = _shell_thumb(asset.path)
     if img is None:
         return None
