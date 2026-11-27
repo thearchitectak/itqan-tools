@@ -682,3 +682,28 @@ iframe.service-frame { width: 100%; min-height: 75vh; border: 1px solid var(--li
 [data-dark] .compat-chip { background:#134e4a; color:#99f6e4 }
 .compat-line { display:inline-block; margin:10px auto 0; font-size:14px; color:#0f766e; background:#f0fdfa; border:1px solid #99f6e4; border-radius:10px; padding:6px 14px }
 [data-dark] .compat-line { background:#042f2e; color:#99f6e4; border-color:#115e59 }
+
+/* أدوات Photoshop */
+.ps-opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; align-items: end; margin-top: 10px; }
+.ps-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin: 12px 0; }
+.ps-item { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; }
+.ps-item.on { outline: 2px solid var(--primary); }
+.ps-item img, .ps-item canvas { max-width: 100%; max-height: 140px; border-radius: 8px; cursor: pointer; background: #fff; }
+.ps-item .input { width: 100%; }
+.ps-prev figure { margin: 0 0 12px; text-align: center; }
+.ps-prev canvas { max-width: 100%; border-radius: 10px; }
+.ps-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.ps-st-wrap { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 12px; }
+@media (max-width: 800px) { .ps-st-wrap { grid-template-columns: 1fr; } }
+.ps-styles { display: flex; flex-direction: column; gap: 6px; }
+.ps-style { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; cursor: pointer; border: 1px solid transparent; }
+.ps-style:hover { background: rgba(127, 127, 127, .08); }
+.ps-style.on { border-color: var(--primary); background: rgba(15, 118, 110, .06); }
+.ps-sw { width: 34px; height: 34px; border-radius: 6px; flex: none; margin: 4px; }
+.ps-stage { display: flex; gap: 28px; align-items: center; justify-content: center; flex-wrap: wrap; padding: 28px 12px; background: repeating-conic-gradient(#f1f5f9 0 25%, #fff 0 50%) 50% / 24px 24px; border-radius: 12px; margin-bottom: 12px; }
+.ps-box { width: 150px; height: 110px; border-radius: 4px; }
+.ps-txt { font-size: 52px; font-weight: 800; line-height: 1.2; padding: 6px 10px; }
+.ps-fx { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; margin-top: 8px; }
+.ps-fx summary { cursor: pointer; font-weight: 600; }
+.ps-editor .ps-opts { margin-top: 6px; }
+.ps-editor input[type=color], .ps-opts input[type=color] { height: 42px; padding: 3px; cursor: pointer; }

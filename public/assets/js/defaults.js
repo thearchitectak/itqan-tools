@@ -11,6 +11,8 @@ export const CATEGORIES = [
   { id: 'arch', title: 'أدوات المعماري' },
   { id: 'render', title: 'استوديو الريندر (Corona و V-Ray)' },
   { id: 'survey', title: 'المساحة والمخططات' },
+  { id: 'revit', title: 'أدوات Revit' },
+  { id: 'photoshop', title: 'أدوات Photoshop والتصميم' },
   { id: 'business', title: 'الأعمال والذكاء الاصطناعي' },
   { id: 'custom', title: 'خدمات إضافية' },
 ];
@@ -21,7 +23,7 @@ export const CATEGORIES = [
 export const GROUPS = [
   { id: 'general', title: 'الأدوات العامة', icon: 'layers', color: '#e5322d', desc: 'تنظيم ملفات PDF وتحويلها وتحريرها، وإنشاء رموز QR والباركود.', cats: ['organize', 'convert', 'edit', 'codes'] },
   { id: 'edu', title: 'الأدوات التعليمية', icon: 'graduation-cap', color: '#2456a6', desc: 'أدوات المعلم: تصحيح الاختبارات ورصد الدرجات.', cats: ['exams'] },
-  { id: 'eng', title: 'الأدوات الهندسية', icon: 'hard-hat', color: '#b45309', desc: 'حاسبات إنشائية وكميات، وأدوات المعماري واستوديو الريندر، والمساحة والمخططات، مع اختيار الكود.', cats: ['civil', 'arch', 'render', 'survey'] },
+  { id: 'eng', title: 'الأدوات الهندسية', icon: 'hard-hat', color: '#b45309', desc: 'حاسبات إنشائية وكميات، وأدوات المعماري واستوديو الريندر، والمساحة والمخططات، وأدوات Revit و Photoshop، مع اختيار الكود.', cats: ['civil', 'arch', 'render', 'revit', 'photoshop', 'survey'] },
   { id: 'business', title: 'الأعمال والمشاريع', icon: 'briefcase', color: '#c2255c', desc: 'دراسات الجدوى والتخطيط المالي للمشروعات.', cats: ['business'] },
   { id: 'more', title: 'خدمات إضافية', icon: 'sparkles', color: '#495057', desc: 'خدمات وروابط مختارة.', cats: ['custom'] },
 ];
@@ -86,6 +88,11 @@ export const BUILTIN_TOOLS = [
   { id: 'project-manager', category: 'render', icon: 'folder-kanban', color: '#0f766e', badge: 'احترافية', paid: true, title: 'مدير المشاريع لـ 3ds Max', desc: 'لوحة داخل 3ds Max تعرض مكتبات الموديلات والخامات والصور و HDRI و IES بصور مصغرة وبحث عربي، وتدرجها في المشهد بضغطة، وتكتشف الملفات المفقودة وتعيد ربطها، وتجمع المشروع كله في مجلد واحد.' },
   { id: 'plugin-maker', category: 'render', icon: 'factory', color: '#0f766e', badge: 'احترافية', paid: true, title: 'مصنع بلجنز 3ds Max', desc: 'صِف الأداة التي تريدها، فيقترح الذكاء الاصطناعي معاملاتها لتراجعها وتعدّلها، ثم يبني بلجن MAXScript كاملًا بلوحة إعدادات قابلة للتعديل في أي وقت، مع إصلاح الأخطاء بلصق رسالة الخطأ.' },
   { id: 'tex-maps', category: 'render', icon: 'layers', color: '#7c3aed', title: 'تحويل صورة الخامة إلى خرائط', desc: 'حوّل صورة أي خامة إلى خرائط Normal و Roughness و Displacement و AO متكررة دون فواصل، مع الشرح لـ Corona و V-Ray.' },
+
+  { id: 'revit-tools', category: 'revit', icon: 'building-2', color: '#1d4ed8', badge: 'احترافية', paid: true, title: 'أدوات إتقان لـ Revit', desc: 'إضافة لـ Revit (عبر pyRevit) بتبويب خاص: ترقيم الغرف والأبواب، أرضيات وأسقف من الغرف، جدول الغرف إلى Excel، إنشاء اللوحات دفعة واحدة، تصدير PDF و DWG، وحذف المساقط غير المستخدمة.' },
+  { id: 'ps-patterns', category: 'photoshop', icon: 'grid-3x3', color: '#2563eb', badge: 'جديد', title: 'صانع أنماط Photoshop (.pat)', desc: 'حوّل صور الخامات إلى ملف أنماط Photoshop جاهز، بمقاس تختاره ومعالجة تجعلها متكررة دون فواصل، مع معاينة التكرار.' },
+  { id: 'ps-brushes', category: 'photoshop', icon: 'paintbrush', color: '#2563eb', badge: 'جديد', title: 'صانع فُرَش Photoshop (.abr)', desc: 'حوّل الصور (أشجار، أشخاص، توقيعك، شعار مكتبك) أو أي نص عربي إلى فُرَش Photoshop بمقاس حتى 2500 بكسل.' },
+  { id: 'ps-styles', category: 'photoshop', icon: 'palette', color: '#2563eb', badge: 'جديد', title: 'صانع أنماط الطبقات (Layer Styles)', desc: 'صمّم أنماط طبقات (ظل، حدود، توهج، بروز، تدرّج) بمعاينة مباشرة أو اختر من أنماط جاهزة للوحات العرض المعمارية، وأضفها إلى Photoshop بسكربت.' },
 
   { id: 'stairs', category: 'arch', icon: 'footprints', color: '#1d4ed8', title: 'حاسبة السلالم', desc: 'احسب عدد الدرجات وارتفاع القائمة وعرض النائمة وطول السلم، وتحقّق منها وفق الكود.' },
   { id: 'ramp-slope', category: 'arch', icon: 'triangle-right', color: '#1d4ed8', title: 'حاسبة الانحدار والمنحدرات', desc: 'حوّل بين النسبة المئوية والزاوية والنسبة، واحسب طول منحدر ذوي الإعاقة وفق الكود.' },

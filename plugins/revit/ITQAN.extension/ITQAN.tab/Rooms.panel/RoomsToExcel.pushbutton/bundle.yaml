@@ -1,0 +1,3 @@
+title: "جدول الغرف\nإلى Excel"
+tooltip: "صدّر الغرف (الرقم والاسم والمنسوب والمساحة م² والمحيط والتشطيبات) إلى ملف يفتح في Excel، مع إجمالي كل منسوب.\n\nExport rooms to a CSV file for Excel (m²)."
+author: "ITQAN Tools — Eng. Ahmed Khaled"

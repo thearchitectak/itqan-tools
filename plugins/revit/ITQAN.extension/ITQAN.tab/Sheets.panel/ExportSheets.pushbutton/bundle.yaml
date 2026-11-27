@@ -1,0 +1,3 @@
+title: "تصدير\nاللوحات"
+tooltip: "صدّر اللوحات المحددة إلى PDF أو DWG أو كليهما، كل لوحة في ملف باسم «الرقم - الاسم». تصدير PDF يتطلب Revit 2022 أو أحدث.\n\nExport sheets to PDF / DWG (PDF needs Revit 2022+)."
+author: "ITQAN Tools — Eng. Ahmed Khaled"
