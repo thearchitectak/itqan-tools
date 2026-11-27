@@ -53,6 +53,41 @@ export function renderMaxPlugins(body) {
       h('p', { class: 'muted', style: { margin: '8px 0 0', fontSize: '13px' } }, 'لإزالة الأدوات: افتح لوحة ITQAN واضغط Uninstall ثم أعد تشغيل 3ds Max. المشاهد التي استُخدم فيها مولّد الأرضيات تحتاج إلى وجود البلجن عند فتحها، فاحتفظ بالحزمة أو حوّل الأرضية إلى Editable Poly قبل مشاركة الملف.')));
 }
 
+/* ---------- مدير المشاريع ---------- */
+const PM_FEATURES = [
+  ['folder-open', 'مكتباتك كلها في لوحة واحدة', 'أضف مجلدات مكتباتك (موديلات، خامات إتقان، صور وخرائط، HDRI، IES، مشاهد ماكس، مكتبات .mat) فتظهر بصور مصغرة، مع شجرة المجلدات والمفضلة والأحدث استخدامًا.'],
+  ['search', 'بحث بالعربية والإنجليزية', 'اكتب «كنبة» أو «sofa»، وصفِّ النتائج حسب النوع، وكبّر الصور المصغرة أو صغّرها.'],
+  ['mouse-pointer-2', 'إدراج بضغطة أو بالسحب', 'نقرتان على الموديل لإدراجه (Merge لملفات ماكس، واستيراد FBX و OBJ، وتشغيل سكربت استيراد موديلات إتقان)، أو اسحبه إلى المنظور.'],
+  ['palette', 'تطبيق الخامات مباشرة', 'خامات مكتبة إتقان تُبنى لـ Corona أو V-Ray حسب الريندر الحالي وتُطبّق على الكائنات المحددة، وأي صورة تصبح خامة بضغطة.'],
+  ['sun', 'HDRI و IES بضغطة', 'اجعل أي HDRI خلفية المشهد وإضاءته، وطبّق ملف IES على الإضاءات المحددة أو أنشئ إضاءة جديدة به.'],
+  ['search', 'الملفات المفقودة', 'افحص المشهد لترى كل الخرائط وملفات IES المستخدمة وحالتها، وأعد ربط المفقود منها تلقائيًا بالبحث في أي مجلد.'],
+  ['folder-down', 'تجميع المشروع', 'انسخ كل ملفات المشهد إلى مجلد المشروع (maps و ies) وأعد توجيه المسارات واحفظ المشهد هناك، لتسليم المشروع أو نقله إلى جهاز آخر دون نقص.'],
+  ['settings', 'مجلد المشروع', 'عيّن مجلد مشروع ماكس، أو أنشئ مجلداته القياسية بضغطة.'],
+];
+export function renderProjectManager(body) {
+  const ver = h('span', { class: 'muted' }, '');
+  fetch('/api/plugins', { cache: 'no-store' }).then(r => r.json()).then(d => { if (d.pm) ver.textContent = 'الإصدار ' + d.pm; }).catch(() => { });
+  const btn = h('button', { class: 'btn', type: 'button' }, ico('download', 18), 'تنزيل مدير المشاريع (.mzp)');
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try { const blob = await postJson('/api/plugins', { token: licenseToken(), pack: 'pm' }); download(blob, 'ITQAN_ProjectManager.mzp'); toast('تم التنزيل. اسحب الملف داخل 3ds Max لتثبيته.'); }
+    catch (e) { toast(e.message, true); }
+    btn.disabled = false;
+  };
+  body.append(
+    h('div', { class: 'panel pg-hero' },
+      h('div', {}, h('h2', { style: { margin: '0 0 6px' } }, 'مدير المشاريع — ITQAN Project Manager'), h('p', { class: 'muted', style: { margin: 0 } }, 'لوحة تُثبَّت داخل 3ds Max 2025 أو أحدث، بواجهة عربية (أو إنجليزية)، وتعمل مع Corona و V-Ray. '), ver),
+      btn),
+    h('div', { class: 'pm-shots' }, h('img', { src: '/assets/img/pm-library.jpg', alt: 'تبويب المكتبة', loading: 'lazy' }), h('img', { src: '/assets/img/pm-scene.jpg', alt: 'تبويب المشهد والمشروع', loading: 'lazy' })),
+    h('div', { class: 'pg-grid' }, ...PM_FEATURES.map(([ic, t, d]) => h('div', { class: 'panel pg-card' }, h('div', { class: 'pg-card-h' }, ico(ic, 22), h('b', {}, t)), h('p', { style: { margin: '6px 0 0' } }, d)))),
+    h('div', { class: 'panel' }, h('h3', { style: { marginTop: 0 } }, 'التثبيت والتفعيل'), h('ol', { class: 'pg-list' },
+      h('li', {}, 'نزّل الملف واسحبه داخل منظور 3ds Max، أو افتحه من Scripting ← Run Script.'),
+      h('li', {}, 'تظهر اللوحة وتطلب كود الاشتراك أول مرة. الكود يعمل على عدد الأجهزة المحدد في اشتراكك.'),
+      h('li', {}, 'أضف مجلدات مكتباتك من زر «+». ويُستحسن إضافة مجلد مكتبة إتقان (ITQAN_Materials) الذي تحفظ فيه الخامات والموديلات من الموقع.'),
+      h('li', {}, 'لفتحها لاحقًا: Customize ← Customize User Interface ← Toolbars ← Category: ITQAN Tools ← Project Manager، واسحب الزر إلى أي شريط.')),
+      h('p', { class: 'muted', style: { margin: '8px 0 0', fontSize: '13px' } }, 'يتحقق من الاشتراك عبر الإنترنت مرة كل 12 ساعة، ويستمر في العمل دون إنترنت لعدة أيام. يتطلب 3ds Max 2025 أو أحدث (Python 3 و PySide6 مضمّنان فيه).')));
+}
+
 /* ---------- مصنع البلجنز ---------- */
 const TYPE_OPTS = [['', 'تلقائي'], ['modifier', 'معدِّل يغيّر الشكل'], ['deform', 'معدِّل تشويه'], ['object', 'كائن بارامتري'], ['tool', 'لوحة أدوات']];
 const TYPE_AR = { modifier: 'معدِّل (simpleMeshMod) — يظهر في قائمة المعدِّلات', deform: 'معدِّل تشويه (simpleMod) — يظهر في قائمة المعدِّلات', object: 'كائن بارامتري (simpleObject) — في Create ← Geometry ← ITQAN Tools', tool: 'لوحة أدوات مع زر في شريط الأدوات (macroScript)' };

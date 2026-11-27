@@ -672,3 +672,7 @@ iframe.service-frame { width: 100%; min-height: 75vh; border: 1px solid var(--li
 .md-by { color:var(--ink-2); font-size:11px; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .md-auth { display:flex; flex-wrap:wrap; align-items:center; gap:6px }
 .md-staff { display:flex; align-items:center; gap:6px; font-size:14px; align-self:end; padding-bottom:10px }
+
+.pm-shots { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:14px 0 }
+.pm-shots img { width:100%; border-radius:12px; border:1px solid var(--line); box-shadow:0 6px 24px #0f172a14 }
+@media (max-width:760px) { .pm-shots { grid-template-columns:1fr } }
