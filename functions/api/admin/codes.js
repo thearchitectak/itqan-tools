@@ -14,6 +14,7 @@ const clean = (b, rec = {}) => {
     note: String(b.note ?? rec.note ?? '').slice(0, 300),
     tools, expires,
     maxDevices: Math.max(0, Math.min(50, Number(b.maxDevices ?? rec.maxDevices ?? 1) || 0)),
+    dailyLimit: Math.max(0, Math.min(10000, Number(b.dailyLimit ?? rec.dailyLimit ?? 0) || 0)), // 0 = الحد الافتراضي من الإعدادات
   };
 };
 

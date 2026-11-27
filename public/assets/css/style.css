@@ -612,3 +612,31 @@ iframe.service-frame { width: 100%; min-height: 75vh; border: 1px solid var(--li
 .rs-chips button small { opacity:.65; font-size:.75em }
 .rs-more-sites { margin-top:14px; line-height:2 }
 .credit { font-size:12px; text-align:center; margin-top:10px }
+
+/* استوديو الإظهار (Viz) */
+.vz { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:16px; align-items:start }
+@media (max-width:960px) { .vz { grid-template-columns:1fr } }
+.vz-side { position:sticky; top:80px; display:grid; gap:10px }
+.vz-modes { display:grid; grid-template-columns:1fr 1fr; gap:6px }
+.vz-modes button { display:flex; gap:6px; align-items:center; justify-content:center; padding:9px 8px; border:1.5px solid var(--line); border-radius:10px; background:var(--card); color:var(--ink); font:inherit; font-size:.9rem; cursor:pointer }
+.vz-modes button.on { border-color:#db2777; background:color-mix(in srgb,#db2777 10%,var(--card)); color:#9d174d; font-weight:700 }
+.vz-viewer { margin-top:10px }
+.vz-stage { position:relative; line-height:0; border-radius:12px; overflow:hidden; background:#111 }
+.vz-stage canvas { width:100%; height:auto; display:block }
+.vz-stage canvas + canvas { position:absolute; inset:0; cursor:crosshair; touch-action:none }
+.vz-cmp { width:100%; margin-top:6px }
+.vz-viewseg { margin-bottom:8px }
+.vz-masktools { display:grid; gap:8px; padding:10px; border:1px dashed #db2777; border-radius:10px }
+.vz-ref img { max-width:120px; border-radius:8px; display:block; margin-bottom:6px }
+.vz-side .dropzone { padding:12px }
+.vz-side .dropzone .big { font-size:.9rem; padding:8px 14px }
+.vz-go { font-size:1.05rem; padding:12px; background:#db2777; border-color:#db2777 }
+.vz-busy::before { content:''; display:inline-block; width:14px; height:14px; border:2px solid currentColor; border-top-color:transparent; border-radius:50%; margin-inline-end:6px; vertical-align:-2px; animation:vzspin 1s linear infinite }
+@keyframes vzspin { to { transform:rotate(360deg) } }
+.vz-quota { font-size:13px }
+.vz-out { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px }
+.vz-hist { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:8px }
+.vz-hist figure { margin:0; position:relative; border:1px solid var(--line); border-radius:10px; overflow:hidden; cursor:pointer; background:var(--card) }
+.vz-hist img { width:100%; aspect-ratio:4/3; object-fit:cover; display:block }
+.vz-hist figcaption { font-size:12px; padding:4px 6px }
+.vz-hist .icon-btn { position:absolute; top:4px; inset-inline-end:4px; background:rgba(0,0,0,.55); color:#fff; border-radius:6px }

@@ -81,6 +81,7 @@ export const BUILTIN_TOOLS = [
 
   { id: 'mat-studio', category: 'render', icon: 'palette', color: '#7c3aed', badge: 'جديد', title: 'خامات الريندر من الشوت أو المكتبة', desc: 'ارفع صورة الشوت ليتعرّف على خاماتها ويجلب مطابقاتها بجودة حتى 16K من مكتبات مجانية، مجهّزة لـ Corona و V-Ray بالشرح والسكربت، وتُحفظ في مكتبة خاماتك.' },
   { id: 'lighting', category: 'render', icon: 'lamp-ceiling', color: '#7c3aed', badge: 'جديد', title: 'الإضاءة وإعدادات الريندر', desc: 'خريطة HDRI مناسبة للقطة، وملفات IES للسبوتات، وسكربت يضبط الإضاءة والريندر في 3ds Max حسب نوع اللقطة.' },
+  { id: 'viz', category: 'render', icon: 'sparkles', color: '#db2777', badge: 'احترافية', paid: true, title: 'استوديو الإظهار بالذكاء الاصطناعي (Viz)', desc: 'حوّل الريندر إلى صورة واقعية، أو الاسكتش والموديل الخام إلى ريندر، وغيّر الوقت والجو، وعدّل أي جزء تحدده في الصورة — بالذكاء الاصطناعي وحتى دقة 4K.' },
   { id: 'tex-maps', category: 'render', icon: 'layers', color: '#7c3aed', title: 'تحويل صورة الخامة إلى خرائط', desc: 'حوّل صورة أي خامة إلى خرائط Normal و Roughness و Displacement و AO متكررة دون فواصل، مع الشرح لـ Corona و V-Ray.' },
 
   { id: 'stairs', category: 'arch', icon: 'footprints', color: '#1d4ed8', title: 'حاسبة السلالم', desc: 'احسب عدد الدرجات وارتفاع القائمة وعرض النائمة وطول السلم، وتحقّق منها وفق الكود.' },
@@ -237,6 +238,19 @@ export const DEFAULT_CONFIG = {
     durations: ['شهر', '3 أشهر', '6 أشهر', 'سنة', 'مدى الحياة'],
     navLink: true,
   },
+  // استوديو الإظهار بالذكاء الاصطناعي (Viz): محركات Gemini للصور وحدود الاستخدام
+  viz: {
+    engines: [
+      { id: 'std', label: 'متوازن (موصى به)', model: 'gemini-nano-banana-2.1', cost: 1, enabled: true },
+      { id: 'pro', label: 'أعلى جودة (Pro)', model: 'gemini-3-pro-image', cost: 3, enabled: true },
+      { id: 'lite', label: 'سريع واقتصادي', model: 'gemini-3.1-flash-lite-image', cost: 1, enabled: true },
+    ],
+    defaultEngine: 'std',
+    maxSize: '4K',        // أعلى دقة مسموح بها: 1K | 2K | 4K
+    sizeCost: { '1K': 0, '2K': 0, '4K': 1 }, // وحدات إضافية حسب الدقة
+    dailyPerCode: 40,     // وحدات يومية لكل كود اشتراك (يمكن تخصيصها لكل كود)
+    freeDailyPerIp: 3,    // إن جُعلت الأداة مجانية: وحدات يومية لكل زائر
+  },
   feasibility: {
     enabled: true,
     // طبقات الخدمة الثلاث: يختار المستخدم بينها، وتُعطَّل الطبقة غير المتاحة تلقائيًا
@@ -290,6 +304,7 @@ export function mergeConfig(saved) {
   if (!Array.isArray(cfg.nav.items)) cfg.nav.items = [];
   if (!Array.isArray(cfg.footer.links)) cfg.footer.links = structuredClone(DEFAULT_CONFIG.footer.links);
   if (!Array.isArray(cfg.subs.durations)) cfg.subs.durations = structuredClone(DEFAULT_CONFIG.subs.durations);
+  if (!Array.isArray(cfg.viz.engines) || !cfg.viz.engines.length) cfg.viz.engines = structuredClone(DEFAULT_CONFIG.viz.engines);
   // ترحيل الحسابات والروابط القديمة إلى نظام طرق الدفع
   const d = cfg.donation;
   if (!Array.isArray(d.methods)) d.methods = [];

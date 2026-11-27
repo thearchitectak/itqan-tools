@@ -116,6 +116,7 @@ function subs(m) {
   /* ---- إنشاء كود ---- */
   const cName = inp({ placeholder: 'اسم العميل' }), cPhone = inp({ dir: 'ltr', placeholder: '+9665…' }), cNote = inp({ placeholder: 'ملاحظة داخلية (اختيارية)' });
   const cDev = inp({ type: 'number', min: 0, max: 50, value: 1, dir: 'ltr' });
+  const cLim = inp({ type: 'number', min: 0, value: '', dir: 'ltr', placeholder: 'الافتراضي' });
   const cDur = sel([['30', 'شهر'], ['90', '3 أشهر'], ['180', '6 أشهر'], ['365', 'سنة'], ['0', 'مدى الحياة'], ['date', 'تاريخ محدد…']], '30');
   const cDate = inp({ type: 'date', dir: 'ltr', class: 'input hidden' }); cDur.onchange = () => cDate.classList.toggle('hidden', cDur.value !== 'date');
   const picks = new Set();
@@ -129,7 +130,7 @@ function subs(m) {
   mk.onclick = async () => {
     const tools = allChk.checked ? ['*'] : [...picks];
     if (!tools.length) return toast('اختر الأدوات التي يفتحها الكود.', true);
-    const body = { name: cName.value.trim(), phone: cPhone.value.trim(), note: cNote.value.trim(), tools, maxDevices: +cDev.value || 0 };
+    const body = { name: cName.value.trim(), phone: cPhone.value.trim(), note: cNote.value.trim(), tools, maxDevices: +cDev.value || 0, dailyLimit: +cLim.value || 0 };
     if (cDur.value === 'date') { if (!cDate.value) return toast('حدد تاريخ الانتهاء.', true); body.expires = cDate.value + 'T23:59:59+03:00'; } else body.days = +cDur.value;
     mk.disabled = true;
     try {
@@ -140,7 +141,7 @@ function subs(m) {
     mk.disabled = false;
   };
   m.append(h('div', { class: 'panel' }, h('h2', { style: { marginTop: 0 } }, 'إنشاء كود اشتراك'),
-    h('div', { class: 'opts' }, field('اسم العميل', cName), field('رقم واتساب العميل', cPhone), field('المدة', h('div', { class: 'row' }, cDur, cDate)), field('عدد الأجهزة المسموح بها (0 = دون حد)', cDev), h('div', { class: 'field', style: { gridColumn: '1/-1' } }, h('span', {}, 'ملاحظة'), cNote)),
+    h('div', { class: 'opts' }, field('اسم العميل', cName), field('رقم واتساب العميل', cPhone), field('المدة', h('div', { class: 'row' }, cDur, cDate)), field('عدد الأجهزة المسموح بها (0 = دون حد)', cDev), field('حد Viz اليومي بالوحدات (فارغ = الافتراضي)', cLim), h('div', { class: 'field', style: { gridColumn: '1/-1' } }, h('span', {}, 'ملاحظة'), cNote)),
     h('div', { class: 'field' }, h('span', {}, 'الأدوات التي يفتحها الكود'), pt.length ? toolBox : h('p', { class: 'muted' }, 'فعّل خيار «مدفوعة» لأداة واحدة على الأقل من تبويب «الأدوات» واحفظ التغييرات أولًا.')),
     h('div', { class: 'actions' }, mk), result));
 
@@ -189,15 +190,16 @@ function subs(m) {
     return row;
   }
   function editForm(c) {
-    const n = inp(), ph = inp({ dir: 'ltr' }), no = inp(), dv = inp({ type: 'number', min: 0, max: 50, dir: 'ltr' }), ex = inp({ type: 'date', dir: 'ltr' });
+    const n = inp(), ph = inp({ dir: 'ltr' }), no = inp(), dv = inp({ type: 'number', min: 0, max: 50, dir: 'ltr' }), ex = inp({ type: 'date', dir: 'ltr' }), lim = inp({ type: 'number', min: 0, dir: 'ltr', placeholder: 'الافتراضي' });
+    lim.value = c.dailyLimit || '';
     n.value = c.name || ''; ph.value = c.phone || ''; no.value = c.note || ''; dv.value = c.maxDevices ?? 1; ex.value = c.expires ? c.expires.slice(0, 10) : '';
     const set = new Set(c.tools || []);
     const box = h('div', { class: 'chk-grid' }, [{ id: '*', title: 'كل الأدوات الاحترافية' }, ...paidTools()].map(t => { const k = h('input', { type: 'checkbox', checked: set.has(t.id) }); k.onchange = () => k.checked ? set.add(t.id) : set.delete(t.id); return h('label', { class: 'check' }, k, t.title); }));
     const save = h('button', { class: 'btn sm', type: 'button' }, 'حفظ التعديل');
-    save.onclick = () => act(c, { name: n.value, phone: ph.value, note: no.value, maxDevices: +dv.value || 0, tools: [...set], expires: ex.value ? ex.value + 'T23:59:59+03:00' : null }, 'تم حفظ التعديل.');
+    save.onclick = () => act(c, { name: n.value, phone: ph.value, note: no.value, maxDevices: +dv.value || 0, dailyLimit: +lim.value || 0, tools: [...set], expires: ex.value ? ex.value + 'T23:59:59+03:00' : null }, 'تم حفظ التعديل.');
     const devList = (c.devices || []).map(d => h('div', { class: 'row muted', style: { fontSize: '13px' } }, h('span', { style: { flex: 1 } }, `${arDate(d.first)} — ${/mobi|android|iphone/i.test(d.ua) ? 'جوال' : 'حاسوب'} — آخر استخدام ${arDate(d.last)}`),
       h('button', { class: 'btn light sm', type: 'button', onclick: () => act(c, { action: 'removeDevice', device: d.id }, 'تمت إزالة الجهاز.') }, 'إزالة')));
-    return h('div', { class: 'panel', style: { marginTop: '10px' } }, h('div', { class: 'opts' }, field('الاسم', n), field('رقم واتساب', ph), field('عدد الأجهزة', dv), field('تاريخ الانتهاء (فارغ = مدى الحياة)', ex), h('div', { class: 'field', style: { gridColumn: '1/-1' } }, h('span', {}, 'ملاحظة'), no)),
+    return h('div', { class: 'panel', style: { marginTop: '10px' } }, h('div', { class: 'opts' }, field('الاسم', n), field('رقم واتساب', ph), field('عدد الأجهزة', dv), field('تاريخ الانتهاء (فارغ = مدى الحياة)', ex), field('حد Viz اليومي (فارغ = الافتراضي)', lim), h('div', { class: 'field', style: { gridColumn: '1/-1' } }, h('span', {}, 'ملاحظة'), no)),
       h('div', { class: 'field' }, h('span', {}, 'الأدوات'), box), devList.length ? h('div', { class: 'field' }, h('span', {}, 'الأجهزة المسجلة'), ...devList) : null, h('div', { class: 'actions' }, save));
   }
   function codeResult(c) {
@@ -480,7 +482,24 @@ function aitools(m) {
       h('label', { class: 'check' }, bind(h('input', { type: 'checkbox' }), a, 'enabled', 'bool'), 'إظهار خيار الذكاء الاصطناعي في الأدوات'),
       h('label', { class: 'check' }, bind(h('input', { type: 'checkbox' }), a, 'autoFallback', 'bool'), 'الانتقال تلقائيًا إلى المزوّد الآخر إذا تعذّر المختار'),
       field('الحد اليومي لكل مستخدم (عدد الصور أو الصفحات)', bind(inp({ type: 'number', min: 0 }), a, 'dailyImagesPerIp', 'num'), 'صفر = بلا حد. كل ورقة طالب أو صفحة PDF تُحسب صورة واحدة'))),
-    h('div', { class: 'panel' }, h('h2', { style: { marginTop: 0 } }, 'المزوّدون'), h('p', { class: 'muted' }, 'المزوّد الذي ينفد رصيده أو تنتهي حصته يظهر للمستخدم رماديًا ولا يمكن اختياره، ثم يُعاد فحصه تلقائيًا.'), ...rows));
+    h('div', { class: 'panel' }, h('h2', { style: { marginTop: 0 } }, 'المزوّدون'), h('p', { class: 'muted' }, 'المزوّد الذي ينفد رصيده أو تنتهي حصته يظهر للمستخدم رماديًا ولا يمكن اختياره، ثم يُعاد فحصه تلقائيًا.'), ...rows),
+    vizSettings());
+}
+function vizSettings() {
+  const V = cfg.viz;
+  const engRows = V.engines.map(e => h('div', { class: 'list-row', style: { gridTemplateColumns: '1fr 1.4fr 90px auto' } },
+    bind(inp({ placeholder: 'اسم المحرك للمستخدم' }), e, 'label'), bind(inp({ dir: 'ltr', placeholder: 'اسم النموذج في Gemini' }), e, 'model'),
+    bind(inp({ type: 'number', min: 1, title: 'وحدات لكل صورة' }), e, 'cost', 'num'), sw(e.enabled !== false, v => e.enabled = v)));
+  return h('div', { class: 'panel' }, h('h2', { style: { marginTop: 0 } }, 'استوديو الإظهار (Viz)'),
+    h('p', { class: 'muted' }, 'محركات توليد الصور من Gemini (يلزم تفعيل الدفع على مفتاح Gemini). لكل محرك: الاسم الظاهر، واسم النموذج، وعدد الوحدات التي تُخصم لكل صورة. إذا غيّرت Google أسماء النماذج فعدّلها هنا دون تحديث الموقع.'),
+    h('div', { class: 'list-row muted', style: { gridTemplateColumns: '1fr 1.4fr 90px auto', fontSize: '12px' } }, h('span', {}, 'الاسم'), h('span', {}, 'النموذج'), h('span', {}, 'الوحدات'), h('span', {}, 'مفعّل')),
+    ...engRows,
+    h('div', { class: 'opts', style: { marginTop: '12px' } },
+      field('المحرك الافتراضي', bind(sel(V.engines.map(e => [e.id, e.label]), V.defaultEngine), V, 'defaultEngine')),
+      field('أعلى دقة مسموح بها', bind(sel([['1K', '1K'], ['2K', '2K'], ['4K', '4K']], V.maxSize), V, 'maxSize')),
+      field('وحدات إضافية لدقة 4K', bind(inp({ type: 'number', min: 0 }), V.sizeCost, '4K', 'num')),
+      field('الحد اليومي لكل كود (بالوحدات)', bind(inp({ type: 'number', min: 0 }), V, 'dailyPerCode', 'num'), 'يمكن تخصيصه لكل عميل عند إنشاء الكود. صفر = بلا حد'),
+      field('إن جُعلت الأداة مجانية: الحد اليومي لكل زائر', bind(inp({ type: 'number', min: 0 }), V, 'freeDailyPerIp', 'num'))));
 }
 
 function feas(m) {
