@@ -606,3 +606,9 @@ iframe.service-frame { width: 100%; min-height: 75vh; border: 1px solid var(--li
 .hbar { display:grid; grid-template-columns:minmax(90px,38%) 1fr auto; gap:8px; align-items:center; font-size:14px }
 .hbar .b { height:10px; background:var(--line); border-radius:5px; overflow:hidden } .hbar .b i { display:block; height:100%; background:var(--primary); border-radius:5px }
 .hbar .l { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.rs-filters { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin:10px 0 }
+.rs-filters .field { min-width:170px; flex:1 }
+.rs-filters > .input { flex:3; min-width:220px }
+.rs-chips button small { opacity:.65; font-size:.75em }
+.rs-more-sites { margin-top:14px; line-height:2 }
+.credit { font-size:12px; text-align:center; margin-top:10px }

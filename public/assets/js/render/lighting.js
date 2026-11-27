@@ -1,7 +1,7 @@
 // أداة «الإضاءة وإعدادات الريندر»: HDRI مناسب للقطة، وملفات IES مولّدة، وسكربت يضبط الإضاءة والريندر حسب نوع اللقطة.
 import { h, ico, toast, select, seg, dropzone } from '../ui.js';
 import { aiPicker, vision } from '../ai-tools.js';
-import { hdris, hdriFile, hdriResolutions, smartFetch } from './lib.js';
+import { hdris, hdriBlob, hdriResolutions, smartFetch } from './lib.js';
 import { IES_PROFILES, iesFile, polarSvg } from './ies.js';
 import { renderScript, SCENES } from './maxscript.js';
 import { destination } from './dest.js';
@@ -53,21 +53,30 @@ export function renderLighting(body) {
   const hRes = select(['1k', '2k', '4k', '8k', '16k'].map(r => [r, RES_SIZE[r] + (r === '2k' ? ' (افتراضي)' : '')]), '2k');
   const hNone = h('label', { class: 'check' }, h('input', { type: 'checkbox' }), 'دون HDRI (سماء وشمس المحرك)');
   const hSearch = h('input', { class: 'input', type: 'search', placeholder: 'بحث بالإنجليزية: sunset, overcast, city, forest…' });
+  let hShown = 24, hList = [];
+  const hMore = h('button', { class: 'btn light sm hidden', type: 'button' }, 'عرض المزيد');
+  const hCount = h('p', { class: 'muted', style: { margin: '6px 0' } });
+  hMore.onclick = () => { hShown += 24; drawHdris(); };
+  function drawHdris() {
+    hGrid.innerHTML = '';
+    if (!hList.length) hGrid.append(h('p', { class: 'muted' }, 'لا توجد نتائج.'));
+    hList.slice(0, hShown).forEach(x => {
+      const b = h('button', { type: 'button', class: 'rs-card wide' + (pickedHdri && pickedHdri.id === x.id && pickedHdri.src === x.src ? ' on' : ''), title: x.name }, h('img', { src: x.thumb, alt: '', loading: 'lazy' }), h('span', {}, x.name), h('small', {}, x.src === 'ph' ? 'Poly Haven' : 'ambientCG'));
+      b.onclick = () => { pickedHdri = x; [...hGrid.children].forEach(c => c.classList.remove('on')); b.classList.add('on'); hNone.firstChild.checked = false; };
+      hGrid.append(b);
+    });
+    hMore.classList.toggle('hidden', hShown >= hList.length);
+    hCount.textContent = hList.length ? `${hList.length} خريطة مناسبة من Poly Haven و ambientCG (يُعرض منها ${Math.min(hShown, hList.length)}).` : '';
+  }
   async function loadHdris() {
     hGrid.innerHTML = ''; hGrid.append(h('p', { class: 'muted' }, 'جارٍ تحميل خرائط HDRI…'));
     try {
       const all = await hdris(), q = hSearch.value.trim().toLowerCase(), cats = HDRI_CATS[scene];
       let list = all.filter(x => q ? (x.name.toLowerCase().includes(q) || x.tags.some(t => t.includes(q)) || x.cats.some(c => c.includes(q))) : cats.some(c => x.cats.includes(c)));
       if (scene === 'interior_day' && !q) list = list.filter(x => !x.cats.includes('indoor'));
-      list.sort((a, b) => b.pop - a.pop); list = list.slice(0, 24);
-      hGrid.innerHTML = '';
-      if (!list.length) hGrid.append(h('p', { class: 'muted' }, 'لا توجد نتائج.'));
-      list.forEach(x => {
-        const b = h('button', { type: 'button', class: 'rs-card wide' + (pickedHdri?.id === x.id ? ' on' : ''), title: x.name }, h('img', { src: x.thumb, alt: '', loading: 'lazy' }), h('span', {}, x.name));
-        b.onclick = () => { pickedHdri = x; [...hGrid.children].forEach(c => c.classList.remove('on')); b.classList.add('on'); hNone.firstChild.checked = false; };
-        hGrid.append(b);
-      });
-      if (!pickedHdri && list[0] && !hNone.firstChild.checked) { pickedHdri = list[0]; hGrid.firstChild.classList.add('on'); }
+      list.sort((a, b) => b.pop - a.pop); hList = list; hShown = 24;
+      drawHdris();
+      if (!pickedHdri && list[0] && !hNone.firstChild.checked) { pickedHdri = list[0]; hGrid.firstChild?.classList.add('on'); }
     } catch (e) { hGrid.innerHTML = ''; hGrid.append(h('p', { class: 'note err' }, e.message)); }
   }
   let ht; hSearch.oninput = () => { clearTimeout(ht); ht = setTimeout(loadHdris, 400); };
@@ -100,11 +109,10 @@ export function renderLighting(body) {
       }
       let hdriPath = null;
       if (pickedHdri) {
-        const avail = await hdriResolutions(pickedHdri.id);
+        const avail = await hdriResolutions(pickedHdri);
         const res = avail.includes(hRes.value) ? hRes.value : avail.filter(r => parseInt(r) <= parseInt(hRes.value)).pop() || avail[0];
-        const x = await hdriFile(pickedHdri.id, res, 'hdr');
-        const resp = await smartFetch(x.url, { onProgress: (g, t) => { status.textContent = `جارٍ تنزيل HDRI بدقة ${RES_SIZE[res]}… ${Math.round(100 * g / (t || x.size || 1))}%`; } });
-        hdriPath = `HDRI/${pickedHdri.id}_${res}.hdr`; files.push([hdriPath, await resp.blob()]);
+        const got = await hdriBlob(pickedHdri, res, (p) => { status.textContent = `جارٍ تنزيل HDRI بدقة ${RES_SIZE[res] || res.toUpperCase()}… ${Math.round(100 * p)}%`; });
+        hdriPath = `HDRI/${pickedHdri.id}_${res}.${got.ext}`; files.push([hdriPath, got.blob]);
       }
       const [wd, hg] = resPreset.value.split('x').map(Number);
       const rends = [rC.checked && 'corona', rV.checked && 'vray'].filter(Boolean);
@@ -121,8 +129,11 @@ export function renderLighting(body) {
   body.append(h('div', { class: 'rs' }, dest.el,
     h('div', { class: 'panel' }, h('h3', {}, ico('image', 20), ' ١. نوع اللقطة'), picker.el, shotDz, shotInfo, h('div', { class: 'field' }, h('span', {}, 'أو اختر يدويًا'), sceneSeg)),
     h('div', { class: 'panel' }, h('h3', {}, ico('sun', 20), ' ٢. خريطة الإضاءة البيئية HDRI'), h('p', { class: 'muted' }, 'خرائط مجانية من Poly Haven مقترحة حسب نوع اللقطة. للخلفيات الظاهرة في اللقطة اختر 8K أو أعلى.'),
-      h('div', { class: 'opts' }, h('label', { class: 'field' }, h('span', {}, 'الدقة'), hRes), hSearch, hNone), hGrid),
-    h('div', { class: 'panel' }, h('h3', {}, ico('lamp-ceiling', 20), ' ٣. ملفات IES للسبوتات'), h('p', { class: 'muted' }, 'ملفات توزيع ضوئي مولّدة ومعايرة باللومن. ضع عناصر Point مكان السبوتات في ماكس وحددها قبل تشغيل السكربت لتُنشأ الإضاءات تلقائيًا.'), ...iesRows.map(r => r.el)),
+      h('div', { class: 'opts' }, h('label', { class: 'field' }, h('span', {}, 'الدقة'), hRes), hSearch, hNone), hCount, hGrid, h('div', { class: 'actions' }, hMore), h('p', { class: 'muted credit' }, 'Powered by Poly Haven و ambientCG — خرائط CC0 مجانية للاستخدام التجاري.')),
+    h('div', { class: 'panel' }, h('h3', {}, ico('lamp-ceiling', 20), ' ٣. ملفات IES للسبوتات'), h('p', { class: 'muted' }, 'ملفات توزيع ضوئي مولّدة ومعايرة باللومن. ضع عناصر Point مكان السبوتات في ماكس وحددها قبل تشغيل السكربت لتُنشأ الإضاءات تلقائيًا.'), ...iesRows.map(r => r.el),
+      h('div', { class: 'note info' }, h('b', {}, 'تحتاج ملف IES لمنتج حقيقي بعينه؟ '), 'هذه الملفات مولّدة ومعايرة وتكفي لمعظم اللقطات. أما ملفات المصنّعين الحقيقية فتجدها مجانًا في: ',
+        ...[['https://ieslibrary.com/en/browse', 'IES Library (أكثر من 670 ألف ملف)'], ['https://ieslibrary.com/en/browse/tag/ceiling', 'إضاءة سقف'], ['https://ieslibrary.com/en/browse/tag/pendant', 'معلّقات'], ['https://ieslibrary.com/en/browse/tag/wall-washer', 'غاسلات جدران'], ['https://ieslibrary.com/en/browse/tag/floodlight', 'كشافات'], ['https://www.acuitybrands.com/resources/customer-tools/ies-downloads', 'Acuity Brands (حزم كاملة)']]
+          .flatMap(([u, t], i) => [i ? ' · ' : '', h('a', { href: u, target: '_blank', rel: 'noopener' }, t)]), '. ضع الملف المنزّل في مجلد IES داخل حزمة الإضاءة وسيستخدمه السكربت بنفس الطريقة.')),
     h('div', { class: 'panel' }, h('h3', {}, ico('settings', 20), ' ٤. إعدادات الريندر'),
       h('div', { class: 'opts' }, h('div', { class: 'field' }, h('span', {}, 'المحرك'), h('label', { class: 'check' }, rC, 'Corona'), h('label', { class: 'check' }, rV, 'V-Ray')), h('label', { class: 'field' }, h('span', {}, 'مقاس الصورة'), resPreset), h('div', { class: 'field' }, h('span', {}, 'الجودة'), qSeg)),
       h('div', { class: 'actions' }, goBtn), status)));
@@ -157,7 +168,7 @@ function lightGuide(scene, hdri, ies, rends) {
 ────────────────────────────────────────
 المحتويات
   • Scripts\\ : ${rends.map(r => `ITQAN_Render_${scene}_${r === 'corona' ? 'Corona' : 'VRay'}.ms`).join(' و ')}
-  • ${hdri ? `HDRI\\ : خريطة ${hdri.name} من Poly Haven (CC0)` : 'دون HDRI: يستخدم السكربت سماء المحرك وشمسه'}
+  • ${hdri ? `HDRI\\ : خريطة ${hdri.name} من ${hdri.src === "acg" ? "ambientCG" : "Poly Haven"} (CC0)` : 'دون HDRI: يستخدم السكربت سماء المحرك وشمسه'}
   • IES\\ : ${ies.length ? ies.map(x => `${x.ar} (${x.lm} لومن، ${x.cct}K)`).join('، ') : 'لا يوجد'}
 
 طريقة الاستخدام

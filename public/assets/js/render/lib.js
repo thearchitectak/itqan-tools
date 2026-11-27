@@ -51,7 +51,7 @@ async function phAll() {
     src: 'ph', id, name: a.name, thumb: `https://cdn.polyhaven.com/asset_img/thumbs/${id}.png?width=256&height=256`,
     tags: [...(a.tags || []), ...(a.categories || []), ...String(a.category || '').toLowerCase().split(/[\/&,\s]+/)].map(t => String(t).toLowerCase()),
     desc: (a.description || '').toLowerCase(), size_m: Array.isArray(a.dimensions) && a.dimensions[0] ? [a.dimensions[0] / 1000, a.dimensions[1] / 1000] : null,
-    pop: a.download_count || 0, url: `https://polyhaven.com/a/${id}`, license: 'CC0 — Poly Haven',
+    pop: a.download_count || 0, date: (a.date_published || 0) * 1000, type: 'Material', url: `https://polyhaven.com/a/${id}`, license: 'CC0 — Poly Haven',
   }))).catch(e => { phList = null; throw e; });
   return phList;
 }
@@ -63,37 +63,85 @@ function score(item, words) {
   return s;
 }
 
-/* ---------- ambientCG ---------- */
-async function acgSearch(words, limit = 40) {
-  const q = encodeURIComponent(words.join(' '));
-  const d = await getJson(`https://ambientcg.com/api/v2/full_json?type=Material&limit=${limit}&sort=Popular&include=tagData,displayData,downloadData,previewData,dimensionsData${q ? '&q=' + q : ''}`);
-  return (d.foundAssets || []).map(a => {
-    const dl = a.downloadFolders?.default?.downloadFiletypeCategories?.zip?.downloads || [];
-    return { src: 'acg', id: a.assetId, name: a.displayName || a.assetId, thumb: a.previewImage?.['256-JPG-FFFFFF'] || a.previewImage?.['256-PNG'] || '',
-      tags: (a.tags || []).map(t => String(t).toLowerCase()).concat(String(a.displayCategory || '').toLowerCase()), desc: '',
-      size_m: a.dimensionX ? [a.dimensionX / 100, (a.dimensionY || a.dimensionX) / 100] : null, pop: a.downloadCount || 0,
-      url: a.shortLink || `https://ambientcg.com/a/${a.assetId}`, license: 'CC0 — ambientCG',
-      downloads: dl.map(x => ({ attr: x.attribute, url: x.fullDownloadPath || x.downloadLink, size: x.size })) };
-  });
+/* ---------- تخزين الفهارس على الجهاز (يوم واحد) لتسريع الفتح ---------- */
+const CDB = 'itq-catalog';
+function cdb() { return new Promise((res) => { try { const r = indexedDB.open(CDB, 1); r.onupgradeneeded = () => r.result.createObjectStore('c'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch { res(null); } }); }
+async function cget(k) { const d = await cdb(); if (!d) return null; return new Promise(res => { try { const t = d.transaction('c').objectStore('c').get(k); t.onsuccess = () => res(t.result || null); t.onerror = () => res(null); } catch { res(null); } }); }
+async function cset(k, v) { const d = await cdb(); if (!d) return; try { d.transaction('c', 'readwrite').objectStore('c').put(v, k); } catch { } }
+async function cached(key, ttl, fn) {
+  const c = await cget(key); if (c && Date.now() - c.t < ttl && Array.isArray(c.v) && c.v.length) return c.v;
+  try { const v = await fn(); cset(key, { t: Date.now(), v }); return v; } catch (e) { if (c?.v) return c.v; throw e; }
 }
 
-// بحث موحّد في المكتبتين، مرتب بالتطابق ثم الشهرة
-export async function searchMaterials(text, { limit = 48, words } = {}) {
+/* ---------- ambientCG: الفهرس الكامل (خامات + ملصقات Decals + أطالس) ---------- */
+const ACG_API = 'https://ambientcg.com/api/v2/full_json';
+async function acgPages(type, include) {
+  const out = []; let offset = 0, total = Infinity;
+  while (offset < total && offset < 6000) {
+    const d = await getJson(`${ACG_API}?type=${type}&limit=250&offset=${offset}&sort=Popular&include=${include}`);
+    total = d.numberOfResults || 0; const arr = d.foundAssets || []; if (!arr.length) break;
+    arr.forEach((a, i) => out.push([a, offset + i])); offset += arr.length;
+  }
+  return out;
+}
+const acgThumb = (a) => a.previewImage?.['256-JPG-FFFFFF'] || a.previewImage?.['256-PNG'] || a.previewImage?.['256-WEBP'] || '';
+let acgList = null;
+async function acgAll() {
+  if (!acgList) acgList = cached('acg-materials-v1', 864e5, async () => (await acgPages('Material,Decal,Atlas', 'tagData,displayData,previewData,dimensionsData')).map(([a, i]) => ({
+    src: 'acg', id: a.assetId, name: a.displayName || a.assetId, thumb: acgThumb(a), type: a.dataType || 'Material',
+    tags: (a.tags || []).map(t => String(t).toLowerCase()).concat(String(a.displayCategory || '').toLowerCase().split(/\s+/)), desc: '',
+    size_m: a.dimensionX ? [a.dimensionX / 100, (a.dimensionY || a.dimensionX) / 100] : null, pop: a.downloadCount || 100000 - i,
+    date: Date.parse(a.releaseDate || '') || 0, url: `https://ambientcg.com/a/${a.assetId}`, license: 'CC0 — ambientCG',
+  }))).catch(e => { acgList = null; throw e; });
+  return acgList;
+}
+// روابط التنزيل تُجلب عند الحاجة فقط (تخفيفًا لحجم الفهرس)
+async function acgDownloads(m) {
+  if (m.downloads) return m.downloads;
+  const d = await getJson(`${ACG_API}?id=${encodeURIComponent(m.id)}&include=downloadData`);
+  const a = (d.foundAssets || [])[0]; const dl = a?.downloadFolders?.default?.downloadFiletypeCategories?.zip?.downloads || [];
+  return (m.downloads = dl.map(x => ({ attr: x.attribute, url: x.fullDownloadPath || x.downloadLink, size: x.size })));
+}
+
+/* ---------- الفهرس الموحّد ---------- */
+export async function catalog() {
+  const [ph, acg] = await Promise.allSettled([phAll(), acgAll()]);
+  const out = [...(ph.status === 'fulfilled' ? ph.value : []), ...(acg.status === 'fulfilled' ? acg.value : [])];
+  if (!out.length) throw new Error('تعذّر الوصول إلى مكتبات الخامات. تحقّق من الاتصال بالإنترنت.');
+  return out;
+}
+
+// بحث موحّد في المكتبتين، مرتب بالتطابق ثم الشهرة (الخامات فقط، دون الملصقات والأطالس)
+export async function searchMaterials(text, { limit = 48, words, types = ['Material'] } = {}) {
   words = words || toQuery(text);
-  const [ph, acg] = await Promise.allSettled([phAll(), acgSearch(words)]);
-  let out = [];
-  if (ph.status === 'fulfilled') out.push(...ph.value.map(x => ({ ...x, _s: score(x, words) })).filter(x => !words.length || x._s > 0));
-  if (acg.status === 'fulfilled') out.push(...acg.value.map(x => ({ ...x, _s: Math.max(1, score(x, words)) })));
-  if (!out.length && ph.status === 'rejected' && acg.status === 'rejected') throw new Error('تعذّر الوصول إلى مكتبات الخامات. تحقّق من الاتصال بالإنترنت.');
+  const all = await catalog();
+  const out = all.filter(x => types.includes(x.type || 'Material')).map(x => ({ ...x, _s: score(x, words) })).filter(x => !words.length || x._s > 0);
   out.sort((a, b) => b._s - a._s || b.pop - a.pop);
   return out.slice(0, limit);
+}
+
+// تصفح كامل مع تصفية وترتيب وتقسيم إلى صفحات
+// opts: { words, catWords, src: ''|'ph'|'acg', type: 'Material'|'Decal'|'Atlas', sort: 'relevance'|'popular'|'new'|'name', offset, limit }
+export async function browseMaterials({ words = [], catWords = [], src = '', type = 'Material', sort = 'relevance', offset = 0, limit = 48 } = {}) {
+  const all = await catalog();
+  let list = all.filter(x => (x.type || 'Material') === type && (!src || x.src === src));
+  if (catWords.length) list = list.filter(x => catWords.some(w => x.tags.includes(w) || x.name.toLowerCase().includes(w)));
+  if (words.length) list = list.map(x => ({ ...x, _s: score(x, words) })).filter(x => x._s > 0);
+  const cmp = { popular: (a, b) => b.pop - a.pop, new: (a, b) => b.date - a.date, name: (a, b) => a.name.localeCompare(b.name), relevance: (a, b) => (b._s || 0) - (a._s || 0) || b.pop - a.pop }[sort] || ((a, b) => b.pop - a.pop);
+  list.sort(cmp);
+  return { items: list.slice(offset, offset + limit), total: list.length, totalAll: all.length };
+}
+export async function catalogCounts() {
+  const all = await catalog(), c = { all: all.length, ph: 0, acg: 0, Material: 0, Decal: 0, Atlas: 0 };
+  for (const x of all) { c[x.src]++; c[x.type || 'Material']++; }
+  return c;
 }
 
 /* ---------- الدقات المتاحة ---------- */
 export const RES_ORDER = ['2k', '4k', '8k', '16k'];
 export async function resolutionsOf(m) {
   if (m.src === 'ph') { const f = await phFiles(m.id); return RES_ORDER.filter(r => f.Diffuse?.[r]); }
-  if (m.src === 'acg') return RES_ORDER.filter(r => m.downloads.some(d => d.attr.toLowerCase().startsWith(r + '-')));
+  if (m.src === 'acg') { const dl = await acgDownloads(m); return RES_ORDER.filter(r => dl.some(d => d.attr.toLowerCase().startsWith(r + '-'))); }
   return ['2k'];
 }
 const phCache = {};
@@ -120,7 +168,8 @@ export async function fetchMaps(m, res, fmt, onProgress) {
   }
   if (m.src === 'acg') {
     const want = `${res.toUpperCase()}-${ext.toUpperCase()}`;
-    const d = m.downloads.find(x => x.attr.toUpperCase() === want) || m.downloads.find(x => x.attr.toUpperCase().startsWith(res.toUpperCase() + '-'));
+    const dl = await acgDownloads(m);
+    const d = dl.find(x => x.attr.toUpperCase() === want) || dl.find(x => x.attr.toUpperCase().startsWith(res.toUpperCase() + '-'));
     if (!d) throw new Error('هذه الدقة غير متاحة لهذه الخامة.');
     const r = await smartFetch(d.url, { onProgress: (g, t) => onProgress?.(g / (t || d.size || 1)) });
     const JSZip = await libs.jszip(); const z = await JSZip.loadAsync(await r.blob());
@@ -137,18 +186,79 @@ export async function fetchMaps(m, res, fmt, onProgress) {
   throw new Error('مصدر غير معروف.');
 }
 
-/* ---------- HDRI ---------- */
+/* ---------- HDRI: Poly Haven + ambientCG ---------- */
+// توحيد التصنيفات بين المكتبتين لتعمل فلاتر نوع اللقطة على الاثنتين
+const HSYN = { sky: 'skies', skies: 'skies', sunset: 'sunrise-sunset', sunrise: 'sunrise-sunset', dusk: 'sunrise-sunset', dawn: 'sunrise-sunset', night: 'night', 'blue hour': 'night', overcast: 'overcast', cloudy: 'partly cloudy', clear: 'clear', noon: 'midday', midday: 'midday', day: 'midday', indoor: 'indoor', interior: 'indoor', studio: 'studio', outdoor: 'outdoor', urban: 'urban', city: 'urban', nature: 'nature', forest: 'nature', field: 'nature' };
 let hdriList = null;
 export async function hdris() {
-  if (!hdriList) hdriList = getJson('https://api.polyhaven.com/assets?t=hdris').then(o => Object.entries(o).map(([id, a]) => ({
-    id, name: a.name, cats: (a.categories || []).map(c => c.toLowerCase()), tags: (a.tags || []).map(t => t.toLowerCase()), pop: a.download_count || 0,
-    thumb: `https://cdn.polyhaven.com/asset_img/thumbs/${id}.png?width=320&height=160`, url: `https://polyhaven.com/a/${id}`,
-  }))).catch(e => { hdriList = null; throw e; });
+  if (!hdriList) hdriList = (async () => {
+    const [ph, acg] = await Promise.allSettled([
+      getJson('https://api.polyhaven.com/assets?t=hdris').then(o => Object.entries(o).map(([id, a]) => ({
+        src: 'ph', id, name: a.name, cats: (a.categories || []).map(c => c.toLowerCase()), tags: (a.tags || []).map(t => t.toLowerCase()), pop: a.download_count || 0,
+        thumb: `https://cdn.polyhaven.com/asset_img/thumbs/${id}.png?width=320&height=160`, url: `https://polyhaven.com/a/${id}`,
+      }))),
+      cached('acg-hdri-v1', 864e5, async () => (await acgPages('HDRI', 'tagData,displayData,previewData')).map(([a, i]) => {
+        const tags = (a.tags || []).map(t => String(t).toLowerCase());
+        const cats = [...new Set(tags.map(t => HSYN[t]).filter(Boolean).concat(tags.includes('indoor') ? [] : ['outdoor']))];
+        return { src: 'acg', id: a.assetId, name: a.displayName || a.assetId, cats, tags, pop: Math.round((5000 - i) / 10), thumb: a.previewImage?.['512-JPG-242424'] || acgThumb(a), url: `https://ambientcg.com/a/${a.assetId}` };
+      })),
+    ]);
+    const out = [...(ph.status === 'fulfilled' ? ph.value : []), ...(acg.status === 'fulfilled' ? acg.value : [])];
+    if (!out.length) throw new Error('تعذّر الوصول إلى مكتبات HDRI.');
+    return out;
+  })().catch(e => { hdriList = null; throw e; });
   return hdriList;
 }
+// الدقات المتاحة لخريطة (x: عنصر من hdris())
+export async function hdriResolutions(x) {
+  if (typeof x === 'string') x = { src: 'ph', id: x };
+  if (x.src === 'acg') { const dl = await acgDownloads(x); return dl.map(d => d.attr.toLowerCase()).filter(r => /^\d+k$/.test(r)).sort((a, b) => parseInt(a) - parseInt(b)); }
+  const f = await getJson('https://api.polyhaven.com/files/' + x.id); return Object.keys(f.hdri || {}).sort((a, b) => parseInt(a) - parseInt(b));
+}
+// تنزيل الخريطة: يعيد { blob, ext } (hdr أو exr)
+export async function hdriBlob(x, res, onProgress) {
+  if (typeof x === 'string') x = { src: 'ph', id: x };
+  if (x.src === 'acg') {
+    const dl = await acgDownloads(x), d = dl.find(z => z.attr.toLowerCase() === res); if (!d) throw new Error('هذه الدقة غير متاحة.');
+    const r = await smartFetch(d.url, { onProgress: (g, t) => onProgress?.(g / (t || d.size || 1)) });
+    const z = await (await libs.jszip()).loadAsync(await r.blob());
+    const names = Object.keys(z.files).filter(n => !z.files[n].dir);
+    const pick = names.find(n => /\.hdr$/i.test(n)) || names.find(n => /\.exr$/i.test(n));
+    if (!pick) throw new Error('لم يُعثر على ملف HDR داخل الحزمة.');
+    return { blob: await z.files[pick].async('blob'), ext: pick.split('.').pop().toLowerCase() };
+  }
+  const f = await getJson('https://api.polyhaven.com/files/' + x.id);
+  const y = f.hdri?.[res]?.hdr || f.hdri?.[res]?.exr; if (!y) throw new Error('هذه الدقة غير متاحة.');
+  const r = await smartFetch(y.url, { onProgress: (g, t) => onProgress?.(g / (t || y.size || 1)) });
+  return { blob: await r.blob(), ext: f.hdri[res].hdr ? 'hdr' : 'exr' };
+}
+// توافق مع الاستخدام القديم
 export async function hdriFile(id, res, fmt = 'hdr') {
   const f = await getJson('https://api.polyhaven.com/files/' + id);
   const x = f.hdri?.[res]?.[fmt] || f.hdri?.[res]?.hdr; if (!x) throw new Error('هذه الدقة غير متاحة.');
   return x;
 }
-export async function hdriResolutions(id) { const f = await getJson('https://api.polyhaven.com/files/' + id); return Object.keys(f.hdri || {}).sort((a, b) => parseInt(a) - parseInt(b)); }
+
+/* ---------- الموديلات: Poly Haven (CC0) ---------- */
+let modelList = null;
+export async function models() {
+  if (!modelList) modelList = getJson('https://api.polyhaven.com/assets?t=models').then(o => Object.entries(o).map(([id, a]) => ({
+    src: 'ph', id, name: a.name, cats: (a.categories || []).map(c => c.toLowerCase()), tags: (a.tags || []).map(t => t.toLowerCase()), pop: a.download_count || 0,
+    date: (a.date_published || 0) * 1000, polycount: a.polycount || 0, thumb: `https://cdn.polyhaven.com/asset_img/thumbs/${id}.png?width=256&height=256`, url: `https://polyhaven.com/a/${id}`,
+  }))).catch(e => { modelList = null; throw e; });
+  return modelList;
+}
+// ملفات الموديل بصيغة ودقة خامات محددة: يعيد { fmt, res, files: [[relPath, url, size]] }
+export async function modelFiles(id, res = '2k', prefer = ['fbx', 'gltf', 'blend']) {
+  const f = await getJson('https://api.polyhaven.com/files/' + id);
+  for (const fmt of prefer) {
+    const byRes = f[fmt]; if (!byRes) continue;
+    const ress = Object.keys(byRes).sort((a, b) => parseInt(a) - parseInt(b));
+    const r = ress.includes(res) ? res : ress.filter(x => parseInt(x) <= parseInt(res)).pop() || ress[0];
+    const main = byRes[r]?.[fmt]; if (!main) continue;
+    const files = [[main.url.split('/').pop(), main.url, main.size || 0]];
+    for (const [p, inc] of Object.entries(main.include || {})) files.push([p, inc.url, inc.size || 0]);
+    return { fmt, res: r, files, formats: prefer.filter(k => f[k]) };
+  }
+  throw new Error('لا تتوفر صيغة مناسبة لهذا الموديل.');
+}
