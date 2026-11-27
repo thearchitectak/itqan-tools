@@ -110,21 +110,23 @@ function sfNorm(r) {
     url: r.viewerUrl || `https://sketchfab.com/3d-models/${r.uid}`, license: LIC_AR[lic] || (r.license?.label || ''), licSlug: lic, faces: r.faceCount || 0, pop: r.likeCount || 0, tags, ...classifyModel(r.name, tags, []) };
 }
 async function sfSearch({ q = '', cat = '', cursorUrl = '', commercial = true, staff = false, sort = '' }) {
-  let url = cursorUrl;
-  if (!url) {
-    const p = new URLSearchParams({ type: 'models', downloadable: 'true', count: '24' });
+  let p;
+  if (cursorUrl) p = new URL(cursorUrl).searchParams;
+  else {
+    p = new URLSearchParams({ type: 'models', downloadable: 'true', count: '24' });
     if (q) p.set('q', q);
     if (cat) p.set('categories', cat);
     if (staff) p.set('staffpicked', 'true');
     if (sort) p.set('sort_by', sort);
-    url = `${SF}/search?${p}`;
   }
-  const r = await fetch(url);
+  // عبر خادم الموقع (حتى لا يمنع المتصفح الاتصال المباشر بـ Sketchfab)
+  const r = await fetch('/api/sketchfab?' + p);
   if (!r.ok) throw new Error('تعذّر الاتصال بمكتبة Sketchfab (' + r.status + ').');
   const d = await r.json();
+  const url = d.next || '';
   let items = (d.results || []).map(sfNorm);
   if (commercial) items = items.filter(x => !x.licSlug || COMMERCIAL.includes(x.licSlug));
-  return { items, next: d.next || '' };
+  return { items, next: url };
 }
 
 // تسجيل الدخول: OAuth (إذا ضبط المدير معرّف التطبيق) أو مفتاح API الشخصي من حساب المستخدم
@@ -145,12 +147,12 @@ function oauthLogin(clientId) {
   });
 }
 async function sfDownloadInfo(uid, auth) {
-  const r = await fetch(`${SF}/models/${uid}/download`, { headers: { authorization: (auth.type === 'oauth' ? 'Bearer ' : 'Token ') + auth.value } });
+  const r = await fetch('/api/sketchfab', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ uid, auth: (auth.type === 'oauth' ? 'Bearer ' : 'Token ') + auth.value }) });
   if (r.status === 401 || r.status === 403) { setAuth(null); throw new Error('انتهت صلاحية تسجيل الدخول إلى Sketchfab أو المفتاح غير صحيح. سجّل الدخول مرة أخرى.'); }
   if (!r.ok) throw new Error('تعذّر طلب التنزيل من Sketchfab (' + r.status + ').');
   return r.json();
 }
-async function sfModelInfo(uid) { try { const r = await fetch(`${SF}/models/${uid}`); if (r.ok) return r.json(); } catch { } return null; }
+async function sfModelInfo(uid) { try { const r = await fetch('/api/sketchfab?model=' + encodeURIComponent(uid)); if (r.ok) return r.json(); } catch { } return null; }
 
 /* ---------- تحويل glTF إلى OBJ + MTL + خرائط PBR ---------- */
 const safe = (s) => String(s || 'mat').normalize('NFKD').replace(/[^\w-]/g, '_').replace(/_+/g, '_').slice(0, 40) || 'mat';
@@ -356,7 +358,7 @@ export function renderModelsTab({ openWriter, phImportScript }) {
   const more = h('button', { class: 'btn light hidden', type: 'button' }, 'عرض المزيد');
   const authBox = h('div', { class: 'note info md-auth' });
   const links = h('div', { class: 'note info rs-more-sites' });
-  let cat = '', sub = '', sfNext = '', phAll = [], phShown = 0, busy = false, loaded = false;
+  let cat = '', sub = '', sfNext = '', phAll = [], phShown = 0, sfShown = 0, busy = false, loaded = false;
 
   function drawAuth() {
     const a = getAuth(), cid = CONFIG.models?.sketchfabClientId || '';
@@ -413,7 +415,7 @@ export function renderModelsTab({ openWriter, phImportScript }) {
     if (busy) return; busy = true;
     if (!append) { grid.innerHTML = ''; sfNext = ''; phShown = 0; grid.append(h('p', { class: 'muted center' }, 'جارٍ البحث في مكتبات الموديلات…')); }
     const words = toModelQuery(q.value), src = srcSel.value;
-    let phRes = [], sfRes = [], err = '';
+    let phRes = [], sfRes = [], err = '', sfErr = '';
     try {
       if (src !== 'sf') { if (!phAll.length) phAll = await phList(); phRes = phFilter(words).sort((a, b) => b.pop - a.pop); }
     } catch (e) { err = e.message; }
@@ -422,19 +424,22 @@ export function renderModelsTab({ openWriter, phImportScript }) {
         const r = await sfSearch({ q: sfQuery(words), cat: cat ? MTAX_BY[cat].sf : '', cursorUrl: append ? sfNext : '', commercial: licSel.value === 'com', staff: staffChk.checked, sort: sortSel.value || (!words && !sub ? '-likeCount' : '') });
         sfRes = licSel.value === 'cc0' ? r.items.filter(x => x.licSlug === 'cc0') : r.items; sfNext = r.next;
       }
-    } catch (e) { err = err || e.message; }
+    } catch (e) { sfErr = e.message; err = err || e.message; }
+    sfShown = (append ? sfShown : 0) + sfRes.length;
     if (!append) {
       grid.innerHTML = '';
       const counts = {}; phAll.filter(x => x.cat === cat).forEach(x => counts[x.sub] = (counts[x.sub] || 0) + 1);
       drawCats(src === 'sf' ? null : counts);
     }
     const phPage = phRes.slice(phShown, phShown + 24); phShown += phPage.length;
-    // دمج: موديلات Poly Haven أولًا (تنزيل مباشر FBX) ثم Sketchfab
-    [...phPage, ...sfRes].forEach(x => grid.append(card(x)));
+    // دمج المصدرين بالتناوب (Poly Haven: تنزيل FBX مباشر — Sketchfab: أكبر مكتبة)
+    const merged = []; for (let i = 0; i < Math.max(phPage.length, sfRes.length); i++) { if (sfRes[i]) merged.push(sfRes[i]); if (phPage[i]) merged.push(phPage[i]); }
+    merged.forEach(x => grid.append(card(x)));
     if (!grid.children.length) grid.append(h('p', { class: 'muted center' }, err || 'لا توجد نتائج. جرّب كلمات أخرى، أو ابحث في المواقع الأخرى أدناه.'));
     const hasMore = phShown < phRes.length || !!sfNext;
     more.classList.toggle('hidden', !hasMore);
-    info.textContent = `Poly Haven: ${fmtN(phRes.length)} نتيجة${src !== 'ph' ? ' · Sketchfab: آلاف النتائج تُحمّل تباعًا' : ''}. اضغط أي موديل لتنزيله مع خاماته وسكربت استيراده إلى ماكس.`;
+    const sfNote = src === 'ph' ? '' : (sfErr ? ' · Sketchfab: تعذّر الاتصال الآن (' + sfErr + ')' : ` · Sketchfab: أكثر من مليون موديل، يُعرض منها ${fmtN(sfShown)} حتى الآن — اضغط «عرض المزيد» لتحميل دفعات جديدة`);
+    info.textContent = `Poly Haven: ${fmtN(phRes.length)} موديل${sfNote}. اضغط أي موديل لتنزيله مع خاماته وسكربت استيراده إلى ماكس.`;
     paintLinks(words);
     busy = false;
   }
@@ -471,7 +476,7 @@ export function renderModelsTab({ openWriter, phImportScript }) {
         if (!link) throw new Error('هذا الموديل غير متاح للتنزيل بصيغة glTF.');
         let zip;
         try {
-          const r = await fetch(link); if (!r.ok) throw new Error(String(r.status));
+          const r = await smartFetch(link);
           const total = +r.headers.get('content-length') || dl.gltf?.size || 0, rd = r.body.getReader(), parts = []; let got = 0;
           for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; st.textContent = `جارٍ التنزيل… ${total ? Math.round(100 * got / total) + '%' : Math.round(got / 1048576) + ' م.ب'}`; }
           zip = new Blob(parts); if (!dl.gltf?.url) zip = new File([zip], 'model.glb');

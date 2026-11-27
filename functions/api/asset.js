@@ -3,6 +3,7 @@
 const ALLOW = [
   'api.polyhaven.com', 'dl.polyhaven.org', 'cdn.polyhaven.com',
   'ambientcg.com', 'acg-download.struffelproductions.com', 'acg-media.struffelproductions.com',
+  'sketchfab-prod-media.s3.amazonaws.com', 'media.sketchfab.com',
 ];
 
 export async function onRequestGet({ request }) {
