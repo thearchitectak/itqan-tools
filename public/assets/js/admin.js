@@ -499,7 +499,18 @@ function vizSettings() {
       field('أعلى دقة مسموح بها', bind(sel([['1K', '1K'], ['2K', '2K'], ['4K', '4K']], V.maxSize), V, 'maxSize')),
       field('وحدات إضافية لدقة 4K', bind(inp({ type: 'number', min: 0 }), V.sizeCost, '4K', 'num')),
       field('الحد اليومي لكل كود (بالوحدات)', bind(inp({ type: 'number', min: 0 }), V, 'dailyPerCode', 'num'), 'يمكن تخصيصه لكل عميل عند إنشاء الكود. صفر = بلا حد'),
-      field('إن جُعلت الأداة مجانية: الحد اليومي لكل زائر', bind(inp({ type: 'number', min: 0 }), V, 'freeDailyPerIp', 'num'))));
+      field('إن جُعلت الأداة مجانية: الحد اليومي لكل زائر', bind(inp({ type: 'number', min: 0 }), V, 'freeDailyPerIp', 'num'))),
+    pluginMakerSettings());
+}
+
+function pluginMakerSettings() {
+  const P = cfg.pluginMaker = Object.assign({ provider: 'anthropic', dailyPerCode: 30 }, cfg.pluginMaker || {});
+  return h('div', { style: { marginTop: '18px', paddingTop: '14px', borderTop: '1px solid var(--line)' } },
+    h('h3', { style: { marginTop: 0 } }, 'مصنع بلجنز 3ds Max'),
+    h('p', { class: 'muted' }, 'يكتب الكود بالمزوّد المختار، ويتحول تلقائيًا إلى الآخر عند تعذّره. Claude أدق في كتابة MAXScript.'),
+    h('div', { class: 'opts' },
+      field('المزوّد المفضل', bind(sel([['anthropic', 'Claude (موصى به)'], ['gemini', 'Gemini']], P.provider), P, 'provider')),
+      field('الحد اليومي لكل كود (بالوحدات)', bind(inp({ type: 'number', min: 0 }), P, 'dailyPerCode', 'num'), 'المواصفات = وحدة، وبناء الكود أو إصلاحه = وحدتان')));
 }
 
 function feas(m) {

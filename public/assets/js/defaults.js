@@ -82,6 +82,8 @@ export const BUILTIN_TOOLS = [
   { id: 'mat-studio', category: 'render', icon: 'palette', color: '#7c3aed', badge: 'جديد', title: 'خامات الريندر من الشوت أو المكتبة', desc: 'ارفع صورة الشوت ليتعرّف على خاماتها ويجلب مطابقاتها بجودة حتى 16K من مكتبات مجانية، مجهّزة لـ Corona و V-Ray بالشرح والسكربت، وتُحفظ في مكتبة خاماتك.' },
   { id: 'lighting', category: 'render', icon: 'lamp-ceiling', color: '#7c3aed', badge: 'جديد', title: 'الإضاءة وإعدادات الريندر', desc: 'خريطة HDRI مناسبة للقطة، وملفات IES للسبوتات، وسكربت يضبط الإضاءة والريندر في 3ds Max حسب نوع اللقطة.' },
   { id: 'viz', category: 'render', icon: 'sparkles', color: '#db2777', badge: 'احترافية', paid: true, title: 'استوديو الإظهار بالذكاء الاصطناعي (Viz)', desc: 'حوّل الريندر إلى صورة واقعية، أو الاسكتش والموديل الخام إلى ريندر، وغيّر الوقت والجو، وعدّل أي جزء تحدده في الصورة — بالذكاء الاصطناعي وحتى دقة 4K.' },
+  { id: 'max-plugins', category: 'render', icon: 'puzzle', color: '#0f766e', badge: 'احترافية', paid: true, title: 'بلجنز 3ds Max من إتقان', desc: 'حزمة بلجنز جاهزة لـ 3ds Max بلوحات إعدادات كاملة: مولّد الأرضيات (باركيه وبلاط)، أدوات الكاميرا وخطوط التكوين، التوزيع العشوائي، إعادة التسمية، وأدوات تنظيف المشهد — في ملف تثبيت واحد.' },
+  { id: 'plugin-maker', category: 'render', icon: 'factory', color: '#0f766e', badge: 'احترافية', paid: true, title: 'مصنع بلجنز 3ds Max', desc: 'صِف الأداة التي تريدها، فيقترح الذكاء الاصطناعي معاملاتها لتراجعها وتعدّلها، ثم يبني بلجن MAXScript كاملًا بلوحة إعدادات قابلة للتعديل في أي وقت، مع إصلاح الأخطاء بلصق رسالة الخطأ.' },
   { id: 'tex-maps', category: 'render', icon: 'layers', color: '#7c3aed', title: 'تحويل صورة الخامة إلى خرائط', desc: 'حوّل صورة أي خامة إلى خرائط Normal و Roughness و Displacement و AO متكررة دون فواصل، مع الشرح لـ Corona و V-Ray.' },
 
   { id: 'stairs', category: 'arch', icon: 'footprints', color: '#1d4ed8', title: 'حاسبة السلالم', desc: 'احسب عدد الدرجات وارتفاع القائمة وعرض النائمة وطول السلم، وتحقّق منها وفق الكود.' },
@@ -250,6 +252,10 @@ export const DEFAULT_CONFIG = {
     sizeCost: { '1K': 0, '2K': 0, '4K': 1 }, // وحدات إضافية حسب الدقة
     dailyPerCode: 40,     // وحدات يومية لكل كود اشتراك (يمكن تخصيصها لكل كود)
     freeDailyPerIp: 3,    // إن جُعلت الأداة مجانية: وحدات يومية لكل زائر
+  },
+  pluginMaker: {
+    provider: 'anthropic', // المزوّد المفضل لكتابة الكود (مع التحويل التلقائي للآخر)
+    dailyPerCode: 30,      // وحدات يومية لكل كود: المواصفات = 1، الكود أو الإصلاح = 2
   },
   feasibility: {
     enabled: true,

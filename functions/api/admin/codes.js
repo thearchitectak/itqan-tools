@@ -15,6 +15,7 @@ const clean = (b, rec = {}) => {
     tools, expires,
     maxDevices: Math.max(0, Math.min(50, Number(b.maxDevices ?? rec.maxDevices ?? 1) || 0)),
     dailyLimit: Math.max(0, Math.min(10000, Number(b.dailyLimit ?? rec.dailyLimit ?? 0) || 0)), // 0 = الحد الافتراضي من الإعدادات
+    pluginDaily: Math.max(0, Math.min(10000, Number(b.pluginDaily ?? rec.pluginDaily ?? 0) || 0)), // حد مصنع البلجنز اليومي (0 = الافتراضي)
   };
 };
 

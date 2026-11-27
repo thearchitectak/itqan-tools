@@ -640,3 +640,25 @@ iframe.service-frame { width: 100%; min-height: 75vh; border: 1px solid var(--li
 .vz-hist img { width:100%; aspect-ratio:4/3; object-fit:cover; display:block }
 .vz-hist figcaption { font-size:12px; padding:4px 6px }
 .vz-hist .icon-btn { position:absolute; top:4px; inset-inline-end:4px; background:rgba(0,0,0,.55); color:#fff; border-radius:6px }
+
+/* بلجنز 3ds Max ومصنع البلجنز */
+.pg-hero { display:flex; gap:16px; align-items:center; justify-content:space-between; flex-wrap:wrap }
+.pg-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:14px; margin:14px 0 }
+.pg-grid .panel + .panel { margin-top:0 }
+.pg-card-h { display:flex; gap:10px; align-items:center; color:var(--tool-color) }
+.pg-card-h b { color:var(--ink) }
+.pg-list { margin:6px 0; padding-inline-start:20px; line-height:1.8; font-size:14px }
+.chips { display:flex; flex-wrap:wrap; gap:6px }
+.chip { border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; padding:5px 12px; font:inherit; font-size:13px; cursor:pointer }
+.chip:hover { border-color:var(--tool-color) }
+.pm-row { display:grid; grid-template-columns:1.2fr 1.2fr 110px 90px 90px 80px 100px 76px; gap:6px; align-items:center; margin-top:6px }
+.pm-row .input { padding:7px 8px; font-size:13px; min-width:0 }
+.pm-head { font-size:12px; color:var(--ink-2); font-weight:700 }
+.pm-act { display:flex; gap:4px }
+.pm-act .btn { padding:6px 8px }
+@media (max-width:900px) { .pm-row { grid-template-columns:1fr 1fr 1fr; } .pm-head { display:none } }
+.pm-code { font-family:ui-monospace,Consolas,monospace; font-size:12.5px; line-height:1.5; white-space:pre; tab-size:4; margin-top:8px }
+.pm-two { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:14px }
+.pm-two .btn { margin-top:6px }
+@media (max-width:760px) { .pm-two { grid-template-columns:1fr } }
+.pm-proj { display:grid; gap:10px; align-items:center; padding:8px 0; border-top:1px solid var(--line) }
