@@ -1,233 +1,785 @@
--- ITQAN Tools | ITQ Floor Generator (scripted modifier for 3ds Max 2016+)
--- Apply to a flat floor object (Plane, Editable Poly/Mesh lying in its local XY plane).
--- The floor outline is kept exactly (boards are clipped to it). Boards get random IDs, heights and UVs.
--- Tip: use a Plane with 1x1 segments, or a flat poly with few faces, for the fastest result.
+-- ITQAN Tools | ITQ Floor Generator v2 (scripted modifier for 3ds Max 2016+)
+-- Apply to a flat floor object (Plane, Editable Poly/Mesh lying in its local XY plane, any outline, holes allowed).
+-- Wood: straight, brick offsets, herringbone (single/double/triple), chevron, basketweave, mixed widths.
+-- Tiles / stone / marble: grid, running bond, diagonal, hexagon, octagon + dot, Versailles, pinwheel, herringbone, basketweave, chevron.
+-- Borders (marble frames) with square or mitred corners, bevel, gaps, random height / tilt, material IDs and UVs per tile.
+-- Only the outline of each tile is drawn: internal triangle edges are hidden.
 
 plugin simpleMeshMod ITQ_FloorGenerator
 	name:"ITQ Floor Generator"
 	classID:#(0x5a1d2e31, 0x7c4b9f02)
 	category:"ITQAN Tools"
-	version:1
+	version:2
 (
-	parameters main rollout:params
+	local WOOD_NAMES = #("Straight - random lengths", "Brick 1/2 offset", "Offset 1/3", "Offset 1/4", "Stacked (no offset)", "Herringbone", "Double herringbone", "Triple herringbone", "Chevron", "Basketweave", "Mixed widths")
+	local WOOD_IDS = #(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)
+	local TILE_NAMES = #("Grid", "Running bond 1/2", "Offset 1/3", "Diagonal 45", "Hexagon", "Octagon + dot", "Versailles (mixed sizes)", "Pinwheel (hopscotch)", "Herringbone", "Basketweave", "Chevron")
+	local TILE_IDS = #(5, 2, 3, 12, 13, 14, 15, 16, 6, 10, 9)
+	local VERS = #(#(0,0,2,3), #(2,0,4,2), #(4,0,6,1), #(4,1,5,2), #(5,1,6,3), #(2,2,3,3), #(3,2,5,4), #(0,3,2,4), #(2,3,3,5), #(5,3,6,4), #(0,4,2,6), #(2,5,3,6), #(3,4,6,6))
+	local MAX_TILES = 40000
+
+	-- working data (rebuilt on every update)
+	local gP, gD, gK, fP, fD, fK
+	local gbx0, gby0, gbx1, gby1, gOver
+	local gTris, gOpen, gTbb, gBuckets, gNX, gNY, gCX, gCY, gFX0, gFY0, gStamp, gQ
+	local gZ0, gTol, gTiny
+	local oV, oF, oI, oVis, oUV
+	local cId, cZ, cTilt, cUVo, cOuter
+	local gDrag = false, gForce = false, gPrev = false, gCache = undefined
+
+	parameters pPat rollout:rPat
 	(
-		boardLength type:#worldUnits ui:spLen default:120.0
-		boardWidth type:#worldUnits ui:spWid default:20.0
-		lengthVar type:#float ui:spLenVar default:40.0
-		layoutType type:#integer ui:ddLayout default:1
-		gapWidth type:#worldUnits ui:spGap default:0.3
-		gapDepth type:#worldUnits ui:spGapD default:0.3
-		boardAngle type:#float ui:spAng default:0.0
+		floorType type:#integer default:1
+		patternIdx type:#integer default:1
+		sizeL type:#worldUnits ui:spL default:120.0
+		sizeW type:#worldUnits ui:spW default:20.0
+		lengthVar type:#float ui:spVar default:30.0
+		chevAngle type:#float ui:spChev default:45.0
+		patAngle type:#float ui:spAng default:0.0
 		offsetX type:#worldUnits ui:spOffX default:0.0
 		offsetY type:#worldUnits ui:spOffY default:0.0
-		heightVar type:#worldUnits ui:spHVar default:0.0
+		autoUpdate type:#boolean ui:chkAuto default:true
+		rev type:#integer default:0
+	)
+	parameters pGap rollout:rGap
+	(
+		gapWidth type:#worldUnits ui:spGap default:0.3
+		gapDepth type:#worldUnits ui:spGapD default:0.3
+		bevelSize type:#worldUnits ui:spBev default:0.0
+		bevelHeight type:#worldUnits ui:spBevH default:0.0
+		fillGrout type:#boolean ui:chkGrout default:true
+		closeEdges type:#boolean ui:chkClose default:true
+	)
+	parameters pBorder rollout:rBorder
+	(
+		borderCount type:#integer ui:spBc default:0
+		borderWidth type:#worldUnits ui:spBw default:15.0
+		borderPiece type:#worldUnits ui:spBp default:60.0
+		cornerStyle type:#integer ui:ddCorner default:1
+		borderOwnID type:#boolean ui:chkBid default:true
+	)
+	parameters pVar rollout:rVar
+	(
+		heightVar type:#worldUnits ui:spHV default:0.0
+		tiltVar type:#float ui:spTilt default:0.0
 		numIDs type:#integer ui:spIDs default:1
-		gapID type:#boolean ui:chkGapID default:true
-		uvRandom type:#boolean ui:chkUV default:true
-		texLength type:#worldUnits ui:spTexL default:200.0
-		texWidth type:#worldUnits ui:spTexW default:20.0
 		seedVal type:#integer ui:spSeed default:12345
 	)
-	rollout params "ITQ Floor Generator"
+	parameters pMap rollout:rMap
 	(
-		group "Boards"
-		(
-			spinner spLen "Length:" type:#worldunits range:[0.1,100000,120] fieldwidth:56
-			spinner spWid "Width:" type:#worldunits range:[0.1,100000,20] fieldwidth:56
-			spinner spLenVar "Length random %:" type:#float range:[0,100,40] fieldwidth:56
-			dropdownlist ddLayout "Layout:" items:#("Random stagger", "1/2 offset (brick)", "1/3 offset", "1/4 offset", "Grid (no offset)")
-		)
-		group "Gaps"
-		(
-			spinner spGap "Gap width:" type:#worldunits range:[0,1000,0.3] fieldwidth:56
-			spinner spGapD "Gap depth:" type:#worldunits range:[0,1000,0.3] fieldwidth:56
-			checkbox chkGapID "Gap gets its own Material ID" checked:true
-		)
-		group "Placement"
-		(
-			spinner spAng "Rotation (deg):" type:#float range:[-360,360,0] fieldwidth:56
-			spinner spOffX "Offset along:" type:#worldunits range:[-100000,100000,0] fieldwidth:56
-			spinner spOffY "Offset across:" type:#worldunits range:[-100000,100000,0] fieldwidth:56
-		)
-		group "Variation"
-		(
-			spinner spHVar "Height random:" type:#worldunits range:[0,1000,0] fieldwidth:56
-			spinner spIDs "Material IDs:" type:#integer range:[1,100,1] fieldwidth:56
-			spinner spSeed "Seed:" type:#integer range:[0,999999,12345] fieldwidth:56
-			button btnSeed "New random seed" width:140
-		)
-		group "Mapping"
-		(
-			checkbox chkUV "Random UV offset per board" checked:true
-			spinner spTexL "Texture length:" type:#worldunits range:[0.1,100000,200] fieldwidth:56
-			spinner spTexW "Texture width:" type:#worldunits range:[0.1,100000,20] fieldwidth:56
-		)
-		label lblInfo "" align:#left
-		on btnSeed pressed do seedVal = random 1 999999
+		uvMode type:#integer ui:ddUV default:1
+		uvRot90 type:#boolean ui:chkRot default:false
+		texLength type:#worldUnits ui:spTexL default:200.0
+		texWidth type:#worldUnits ui:spTexW default:20.0
 	)
 
-	-- clip polygon (array of Point2) against an axis-aligned half-plane
-	fn clipAxis poly axis val keepGreater =
+	fn patId =
 	(
-		local out = #()
-		local n = poly.count
-		if n == 0 then return out
-		for i = 1 to n do
+		local ids = if floorType == 1 then WOOD_IDS else TILE_IDS
+		ids[amin #(amax #(patternIdx, 1), ids.count)]
+	)
+
+	rollout rPat "Pattern"
+	(
+		dropdownlist ddType "Floor type:" items:#("Wood / parquet", "Tiles / stone / marble")
+		dropdownlist ddPat "Pattern:" items:#()
+		spinner spL "Length / size:" type:#worldunits range:[0.1,100000,120] fieldwidth:56
+		spinner spW "Width / unit:" type:#worldunits range:[0.1,100000,20] fieldwidth:56
+		spinner spVar "Length random %:" type:#float range:[0,90,30] fieldwidth:56
+		spinner spChev "Chevron angle:" type:#float range:[10,80,45] fieldwidth:56
+		spinner spAng "Rotation (deg):" type:#float range:[-360,360,0] fieldwidth:56
+		spinner spOffX "Offset X:" type:#worldunits range:[-100000,100000,0] fieldwidth:56
+		spinner spOffY "Offset Y:" type:#worldunits range:[-100000,100000,0] fieldwidth:56
+		checkbox chkAuto "Auto update" checked:true across:2
+		button btnUpd "Update now" width:80 align:#right
+		label lblInfo "" align:#left
+		label lblInfo2 "" align:#left
+		on btnUpd pressed do (gForce = true; rev += 1)
+
+		fn syncUI =
 		(
-			local a = poly[i]
-			local b = poly[if i == n then 1 else i + 1]
-			local av = if axis == 1 then a.x else a.y
-			local bv = if axis == 1 then b.x else b.y
-			local aIn = if keepGreater then av >= val else av <= val
-			local bIn = if keepGreater then bv >= val else bv <= val
-			if aIn then append out a
-			if aIn != bIn then
-			(
-				local t = (val - av) / (bv - av)
-				append out (a + (b - a) * t)
-			)
+			ddType.selection = floorType
+			ddPat.items = if floorType == 1 then WOOD_NAMES else TILE_NAMES
+			ddPat.selection = amin #(amax #(patternIdx, 1), ddPat.items.count)
+			local pid = patId()
+			spVar.enabled = (pid == 1 or pid == 11)
+			spChev.enabled = (pid == 9)
+			spW.enabled = not (pid == 13 or pid == 14)
 		)
-		out
+		on rPat open do syncUI()
+		on ddType selected i do
+		(
+			floorType = i
+			patternIdx = 1
+			if i == 1 then (sizeL = 120.0; sizeW = 20.0; texLength = 200.0; texWidth = 20.0)
+			else (sizeL = 60.0; sizeW = 60.0; texLength = 60.0; texWidth = 60.0)
+			syncUI()
+		)
+		on ddPat selected i do (patternIdx = i; syncUI())
+		on spL buttondown do gDrag = true
+		on spL buttonup do (gDrag = false; rev += 1)
+		on spW buttondown do gDrag = true
+		on spW buttonup do (gDrag = false; rev += 1)
+		on spVar buttondown do gDrag = true
+		on spVar buttonup do (gDrag = false; rev += 1)
+		on spChev buttondown do gDrag = true
+		on spChev buttonup do (gDrag = false; rev += 1)
+		on spAng buttondown do gDrag = true
+		on spAng buttonup do (gDrag = false; rev += 1)
+		on spOffX buttondown do gDrag = true
+		on spOffX buttonup do (gDrag = false; rev += 1)
+		on spOffY buttondown do gDrag = true
+		on spOffY buttonup do (gDrag = false; rev += 1)
 	)
-	fn clipRect poly x0 y0 x1 y1 =
+	rollout rGap "Gaps and edges"
 	(
-		local p = clipAxis poly 1 x0 true
-		p = clipAxis p 1 x1 false
-		p = clipAxis p 2 y0 true
-		p = clipAxis p 2 y1 false
-		p
+		spinner spGap "Gap width:" type:#worldunits range:[0,1000,0.3] fieldwidth:56
+		spinner spGapD "Gap depth:" type:#worldunits range:[0,1000,0.3] fieldwidth:56
+		spinner spBev "Bevel size:" type:#worldunits range:[0,1000,0] fieldwidth:56
+		spinner spBevH "Bevel height:" type:#worldunits range:[0,1000,0] fieldwidth:56
+		checkbox chkGrout "Fill grout (gap bottom)" checked:true
+		checkbox chkClose "Close edges at the outline" checked:true
+		on spGap buttondown do gDrag = true
+		on spGap buttonup do (gDrag = false; rev += 1)
+		on spGapD buttondown do gDrag = true
+		on spGapD buttonup do (gDrag = false; rev += 1)
+		on spBev buttondown do gDrag = true
+		on spBev buttonup do (gDrag = false; rev += 1)
+		on spBevH buttondown do gDrag = true
+		on spBevH buttonup do (gDrag = false; rev += 1)
 	)
-	fn signedArea poly =
+	rollout rBorder "Borders (frames)"
 	(
-		local s = 0.0
-		for i = 1 to poly.count do (local a = poly[i]; local b = poly[if i == poly.count then 1 else i + 1]; s += a.x * b.y - b.x * a.y)
+		spinner spBc "Frame bands:" type:#integer range:[0,6,0] fieldwidth:56
+		spinner spBw "Band width:" type:#worldunits range:[0.1,100000,15] fieldwidth:56
+		spinner spBp "Piece length:" type:#worldunits range:[0,100000,60] fieldwidth:56
+		label lblBp "(0 = one piece per side)" align:#right
+		dropdownlist ddCorner "Corners:" items:#("Square corner blocks", "Mitred (45 deg)")
+		checkbox chkBid "Frames get their own Material ID" checked:true
+		on spBc buttondown do gDrag = true
+		on spBc buttonup do (gDrag = false; rev += 1)
+		on spBw buttondown do gDrag = true
+		on spBw buttonup do (gDrag = false; rev += 1)
+		on spBp buttondown do gDrag = true
+		on spBp buttonup do (gDrag = false; rev += 1)
+	)
+	rollout rVar "Variation"
+	(
+		spinner spHV "Height random:" type:#worldunits range:[0,1000,0] fieldwidth:56
+		spinner spTilt "Tilt random (deg):" type:#float range:[0,10,0] fieldwidth:56
+		spinner spIDs "Material IDs:" type:#integer range:[1,100,1] fieldwidth:56
+		spinner spSeed "Seed:" type:#integer range:[0,999999,12345] fieldwidth:56
+		button btnSeed "New random seed" width:140
+		on btnSeed pressed do seedVal = random 1 999999
+		on spHV buttondown do gDrag = true
+		on spHV buttonup do (gDrag = false; rev += 1)
+		on spTilt buttondown do gDrag = true
+		on spTilt buttonup do (gDrag = false; rev += 1)
+		on spIDs buttondown do gDrag = true
+		on spIDs buttonup do (gDrag = false; rev += 1)
+		on spSeed buttondown do gDrag = true
+		on spSeed buttonup do (gDrag = false; rev += 1)
+	)
+	rollout rMap "Mapping"
+	(
+		dropdownlist ddUV "UVs:" items:#("Per tile (random offset)", "Continuous across tiles")
+		checkbox chkRot "Random 90 deg rotation per tile"
+		spinner spTexL "Texture length:" type:#worldunits range:[0.1,100000,200] fieldwidth:56
+		spinner spTexW "Texture width:" type:#worldunits range:[0.1,100000,20] fieldwidth:56
+		on spTexL buttondown do gDrag = true
+		on spTexL buttonup do (gDrag = false; rev += 1)
+		on spTexW buttondown do gDrag = true
+		on spTexW buttonup do (gDrag = false; rev += 1)
+	)
+
+	------------------------------------------------------------ geometry helpers
+	fn area2 poly =
+	(
+		local s = 0.0, n = poly.count
+		for i = 1 to n do (local a = poly[i], b = poly[if i == n then 1 else i + 1]; s += a.x * b.y - b.x * a.y)
 		s * 0.5
 	)
-	fn rot2 p ca sa = [p.x * ca - p.y * sa, p.x * sa + p.y * ca]
+	fn rotP p ang = [p.x * (cos ang) - p.y * (sin ang), p.x * (sin ang) + p.y * (cos ang)]
+	fn posMod a b = (local r = mod a b; if r < 0 then r += b; r)
+	fn rectP x0 y0 x1 y1 = #([x0, y0], [x1, y0], [x1, y1], [x0, y1])
+
+	-- Sutherland-Hodgman: clip any polygon by a convex CCW window
+	fn clipPoly subj win =
+	(
+		local res = subj
+		local nw = win.count
+		for i = 1 to nw while res.count > 0 do
+		(
+			local a = win[i], b = win[if i == nw then 1 else i + 1]
+			local ex = b.x - a.x, ey = b.y - a.y
+			local src = res
+			res = #()
+			local n = src.count
+			for k = 1 to n do
+			(
+				local p = src[k], q = src[if k == n then 1 else k + 1]
+				local sp = ex * (p.y - a.y) - ey * (p.x - a.x)
+				local sq = ex * (q.y - a.y) - ey * (q.x - a.x)
+				if sp >= 0 then append res p
+				if (sp >= 0) != (sq >= 0) then (local t = sp / (sp - sq); append res (p + (q - p) * t))
+			)
+		)
+		res
+	)
+	fn cleanPoly poly tol =
+	(
+		local res = #()
+		for p in poly do
+		(
+			if res.count == 0 then append res p
+			else (local d = p - res[res.count]; if (abs d.x) > tol or (abs d.y) > tol then append res p)
+		)
+		if res.count > 1 then (local d = res[1] - res[res.count]; if (abs d.x) <= tol and (abs d.y) <= tol then deleteItem res res.count)
+		res
+	)
+	-- inset a convex CCW polygon by dist (returns #() when it collapses)
+	fn insetPoly poly dist =
+	(
+		if dist <= 0 then return poly
+		local n = poly.count
+		local lns = #()
+		for i = 1 to n do
+		(
+			local a = poly[i], b = poly[if i == n then 1 else i + 1]
+			local dx = b.x - a.x, dy = b.y - a.y
+			local ln = sqrt (dx * dx + dy * dy)
+			if ln > 1e-9 then (local nx = -dy / ln, ny = dx / ln; append lns #(nx, ny, nx * a.x + ny * a.y + dist, dx, dy))
+		)
+		local m = lns.count
+		if m < 3 then return #()
+		local res = #()
+		for i = 1 to m do
+		(
+			local l1 = lns[if i == 1 then m else i - 1], l2 = lns[i]
+			local det = l1[1] * l2[2] - l1[2] * l2[1]
+			if abs det > 1e-9 then append res [(l1[3] * l2[2] - l1[2] * l2[3]) / det, (l1[1] * l2[3] - l1[3] * l2[1]) / det]
+		)
+		if res.count != m or (area2 res) <= gTiny then return #()
+		-- reject inverted results (an edge that flipped direction)
+		local ok2 = true
+		for i = 1 to m while ok2 do
+		(
+			local a = res[i], b = res[if i == m then 1 else i + 1]
+			if ((b.x - a.x) * lns[i][4] + (b.y - a.y) * lns[i][5]) <= 0 then ok2 = false
+		)
+		if ok2 then res else #()
+	)
+	fn onSeg p q a b tol =
+	(
+		local dx = b.x - a.x, dy = b.y - a.y
+		local ln = sqrt (dx * dx + dy * dy)
+		if ln < 1e-9 then false
+		else ((abs (dx * (p.y - a.y) - dy * (p.x - a.x))) / ln < tol and (abs (dx * (q.y - a.y) - dy * (q.x - a.x))) / ln < tol)
+	)
+	fn onPolyEdge p q poly tol =
+	(
+		local hit = false, n = poly.count
+		for i = 1 to n while not hit do hit = onSeg p q poly[i] poly[if i == n then 1 else i + 1] tol
+		hit
+	)
+	fn onOpenTri p q ti tol =
+	(
+		local t = gTris[ti], o = gOpen[ti], hit = false
+		for i = 1 to 3 while not hit do (if o[i] then hit = onSeg p q t[i] t[if i == 3 then 1 else i + 1] tol)
+		hit
+	)
+
+	------------------------------------------------------------ pattern generators (pattern frame)
+	fn addTile poly dirDeg kind =
+	(
+		if gP.count >= MAX_TILES then (gOver = true; return false)
+		local mnx = 1e30, mny = 1e30, mxx = -1e30, mxy = -1e30
+		for p in poly do (if p.x < mnx then mnx = p.x; if p.x > mxx then mxx = p.x; if p.y < mny then mny = p.y; if p.y > mxy then mxy = p.y)
+		if mxx < gbx0 or mnx > gbx1 or mxy < gby0 or mny > gby1 then return false
+		if (area2 poly) < 0 then poly = for i = poly.count to 1 by -1 collect poly[i]
+		append gP poly; append gD dirDeg; append gK kind
+		true
+	)
+	fn addRect x0 y0 x1 y1 dirDeg kind = addTile (rectP x0 y0 x1 y1) dirDeg kind
+
+	fn genRows pid =
+	(
+		local lb = amax #(sizeL, 0.1), wb = amax #(sizeW, 0.1)
+		local r = (floor (gby0 / wb)) as integer
+		local rowY = r * wb
+		while rowY < gby1 and not gOver do
+		(
+			local rw = wb
+			if pid == 11 then rw = wb * (#(1.0, 1.0, 1.5, 2.0))[random 1 4]
+			local stag = case pid of
+			(
+				1: random 0.0 lb
+				11: random 0.0 lb
+				2: (posMod r 2) * lb / 2.0
+				3: (posMod r 3) * lb / 3.0
+				4: (posMod r 4) * lb / 4.0
+				default: 0.0
+			)
+			local x = (floor ((gbx0 - stag) / lb)) * lb + stag - lb
+			while x < gbx1 and not gOver do
+			(
+				local ln = lb
+				if (pid == 1 or pid == 11) and lengthVar > 0 then ln = lb * (1.0 + (random (-lengthVar) lengthVar) / 100.0)
+				ln = amax #(ln, lb * 0.1)
+				addRect x rowY (x + ln) (rowY + rw) 0.0 1
+				x += ln
+			)
+			rowY += rw
+			r += 1
+		)
+	)
+	fn genHerring nStrips =
+	(
+		local lb = amax #(sizeL, 0.1), ws = amax #(sizeW, 0.1)
+		local wn = ws * nStrips
+		if wn >= lb then lb = wn * 2.0
+		local k0 = (floor ((gbx0 - gby1) / (2.0 * lb))) as integer - 2
+		local k1 = (ceil ((gbx1 - gby0) / (2.0 * lb))) as integer + 2
+		local t0 = (floor ((gbx0 + gby0 - 2.0 * lb) / (2.0 * wn))) as integer - 2
+		local t1 = (ceil ((gbx1 + gby1) / (2.0 * wn))) as integer + 2
+		for k = k0 to k1 while not gOver do
+		(
+			for t = t0 to t1 while not gOver do
+			(
+				local x0 = k * lb + t * wn, y0 = -k * lb + t * wn
+				for s = 0 to nStrips - 1 do
+				(
+					addRect x0 (y0 + s * ws) (x0 + lb) (y0 + (s + 1) * ws) 0.0 1
+					addRect (x0 + s * ws) (y0 + wn) (x0 + (s + 1) * ws) (y0 + wn + lb) 90.0 1
+				)
+			)
+		)
+	)
+	fn genChevron =
+	(
+		local th = amax #(10.0, amin #(chevAngle, 80.0))
+		local cw = (amax #(sizeL, 0.1)) * (cos th), hh = (amax #(sizeW, 0.1)) / (cos th), sl = tan th
+		local j0 = (floor (gbx0 / cw)) as integer - 1, j1 = (ceil (gbx1 / cw)) as integer + 1
+		for j = j0 to j1 while not gOver do
+		(
+			local odd = (posMod j 2) == 1
+			local sj = if odd then -sl else sl
+			local yb = if odd then cw * sl else 0.0
+			local xa = j * cw, xb = (j + 1) * cw
+			local m0 = (floor ((gby0 - yb - cw * sl) / hh)) as integer - 1
+			local m1 = (ceil ((gby1 - yb + cw * sl) / hh)) as integer + 1
+			for m = m0 to m1 while not gOver do
+				addTile #([xa, yb + m * hh], [xb, yb + m * hh + sj * cw], [xb, yb + (m + 1) * hh + sj * cw], [xa, yb + (m + 1) * hh]) (if odd then -th else th) 1
+		)
+	)
+	fn genBasket =
+	(
+		local ws = amax #(sizeW, 0.1)
+		local nn = amax #(2, (floor (sizeL / ws + 0.5)) as integer)
+		local bs = nn * ws
+		local i0 = (floor (gbx0 / bs)) as integer - 1, i1 = (ceil (gbx1 / bs)) as integer + 1
+		local j0 = (floor (gby0 / bs)) as integer - 1, j1 = (ceil (gby1 / bs)) as integer + 1
+		for i = i0 to i1 while not gOver do for j = j0 to j1 do
+		(
+			local x0 = i * bs, y0 = j * bs
+			if (posMod (i + j) 2) == 0 then (for s = 0 to nn - 1 do addRect x0 (y0 + s * ws) (x0 + bs) (y0 + (s + 1) * ws) 0.0 1)
+			else (for s = 0 to nn - 1 do addRect (x0 + s * ws) y0 (x0 + (s + 1) * ws) (y0 + bs) 90.0 1)
+		)
+	)
+	fn genHex =
+	(
+		local sz = amax #(sizeL, 0.1)
+		local hr = sz / (sqrt 3.0), dx = 1.5 * hr
+		local i0 = (floor (gbx0 / dx)) as integer - 1, i1 = (ceil (gbx1 / dx)) as integer + 1
+		local j0 = (floor (gby0 / sz)) as integer - 1, j1 = (ceil (gby1 / sz)) as integer + 1
+		for i = i0 to i1 while not gOver do for j = j0 to j1 do
+		(
+			local cx = i * dx, cy = j * sz + (if (posMod i 2) == 1 then sz / 2.0 else 0.0)
+			addTile (for a in #(0, 60, 120, 180, 240, 300) collect [cx + hr * (cos a), cy + hr * (sin a)]) 0.0 1
+		)
+	)
+	fn genOct =
+	(
+		local sz = amax #(sizeL, 0.1)
+		local oc = sz / (2.0 + (sqrt 2.0)), hs = sz / 2.0
+		local i0 = (floor (gbx0 / sz)) as integer - 1, i1 = (ceil (gbx1 / sz)) as integer + 1
+		local j0 = (floor (gby0 / sz)) as integer - 1, j1 = (ceil (gby1 / sz)) as integer + 1
+		for i = i0 to i1 while not gOver do for j = j0 to j1 do
+		(
+			local cx = (i + 0.5) * sz, cy = (j + 0.5) * sz
+			addTile #([cx - hs + oc, cy - hs], [cx + hs - oc, cy - hs], [cx + hs, cy - hs + oc], [cx + hs, cy + hs - oc], [cx + hs - oc, cy + hs], [cx - hs + oc, cy + hs], [cx - hs, cy + hs - oc], [cx - hs, cy - hs + oc]) 0.0 1
+			local px = i * sz, py = j * sz
+			addTile #([px + oc, py], [px, py + oc], [px - oc, py], [px, py - oc]) 45.0 3
+		)
+	)
+	fn genVersailles =
+	(
+		local u = (amax #(sizeW, 0.2)) / 2.0, md = 6.0 * u
+		local j0 = (floor (gby0 / md)) as integer - 1, j1 = (ceil (gby1 / md)) as integer + 1
+		for j = j0 to j1 while not gOver do
+		(
+			local sx = 3.0 * u * j
+			local i0 = (floor ((gbx0 - sx) / md)) as integer - 1, i1 = (ceil ((gbx1 - sx) / md)) as integer + 1
+			for i = i0 to i1 do
+			(
+				local ox = md * i + sx, oy = md * j
+				for v in VERS do addRect (ox + v[1] * u) (oy + v[2] * u) (ox + v[3] * u) (oy + v[4] * u) 0.0 1
+			)
+		)
+	)
+	fn genPinwheel =
+	(
+		local a = amax #(sizeL, 0.1)
+		local b = amin #(amax #(sizeW, 0.05), a * 0.95)
+		local dd = a * a + b * b
+		local imn = 1e30, imx = -1e30, jmn = 1e30, jmx = -1e30
+		for c in #([gbx0, gby0], [gbx1, gby0], [gbx1, gby1], [gbx0, gby1]) do
+		(
+			local ii = (a * c.x + b * c.y) / dd, jj = (-b * c.x + a * c.y) / dd
+			imn = amin #(imn, ii); imx = amax #(imx, ii); jmn = amin #(jmn, jj); jmx = amax #(jmx, jj)
+		)
+		for i = (floor imn) as integer - 2 to (ceil imx) as integer + 2 while not gOver do
+			for j = (floor jmn) as integer - 2 to (ceil jmx) as integer + 2 do
+			(
+				local x = i * a - j * b, y = i * b + j * a
+				addRect x y (x + a) (y + a) 0.0 1
+				addRect (x + a) y (x + a + b) (y + b) 0.0 3
+			)
+	)
+	fn genBase pid =
+	(
+		case pid of
+		(
+			6: genHerring 1
+			7: genHerring 2
+			8: genHerring 3
+			9: genChevron()
+			10: genBasket()
+			12: genRows 5
+			13: genHex()
+			14: genOct()
+			15: genVersailles()
+			16: genPinwheel()
+			default: genRows pid
+		)
+	)
+	-- generate pattern pid covering a box of the pattern frame, in a sub-frame rotated by ang
+	fn genRotated pid ang bx0 by0 bx1 by1 =
+	(
+		local cs = for c in #([bx0, by0], [bx1, by0], [bx1, by1], [bx0, by1]) collect rotP c (-ang)
+		gbx0 = 1e30; gby0 = 1e30; gbx1 = -1e30; gby1 = -1e30
+		for c in cs do (gbx0 = amin #(gbx0, c.x); gbx1 = amax #(gbx1, c.x); gby0 = amin #(gby0, c.y); gby1 = amax #(gby1, c.y))
+		local st = gP.count + 1
+		genBase pid
+		if ang != 0 then for i = st to gP.count do (gP[i] = for p in gP[i] collect rotP p ang; gD[i] += ang)
+	)
+
+	------------------------------------------------------------ borders (object space)
+	fn addFinal poly dirDeg kind =
+	(
+		if poly.count >= 3 and (abs (area2 poly)) > gTiny then
+		(
+			if (area2 poly) < 0 then poly = for i = poly.count to 1 by -1 collect poly[i]
+			append fP poly; append fD dirDeg; append fK kind
+		)
+	)
+	fn genBorders bx0 by0 bx1 by1 =
+	(
+		local bw = amax #(borderWidth, 0.1)
+		for k = 1 to borderCount do
+		(
+			local ox0 = bx0 + (k - 1) * bw, oy0 = by0 + (k - 1) * bw, ox1 = bx1 - (k - 1) * bw, oy1 = by1 - (k - 1) * bw
+			local ix0 = ox0 + bw, iy0 = oy0 + bw, ix1 = ox1 - bw, iy1 = oy1 - bw
+			if ix1 - ix0 > gTol and iy1 - iy0 > gTol then
+			(
+				local sides
+				if cornerStyle == 1 then
+				(
+					addFinal (rectP ox0 oy0 ix0 iy0) 0.0 2
+					addFinal (rectP ix1 oy0 ox1 iy0) 0.0 2
+					addFinal (rectP ix1 iy1 ox1 oy1) 0.0 2
+					addFinal (rectP ox0 iy1 ix0 oy1) 0.0 2
+					sides = #(#(rectP ix0 oy0 ix1 iy0, 0.0, true), #(rectP ix0 iy1 ix1 oy1, 0.0, true), #(rectP ox0 iy0 ix0 iy1, 90.0, false), #(rectP ix1 iy0 ox1 iy1, 90.0, false))
+				)
+				else
+				(
+					sides = #(#(#([ox0, oy0], [ox1, oy0], [ix1, iy0], [ix0, iy0]), 0.0, true), #(#([ix0, iy1], [ix1, iy1], [ox1, oy1], [ox0, oy1]), 0.0, true), #(#([ox0, oy0], [ix0, iy0], [ix0, iy1], [ox0, oy1]), 90.0, false), #(#([ix1, iy0], [ox1, oy0], [ox1, oy1], [ix1, iy1]), 90.0, false))
+				)
+				for sd in sides do
+				(
+					if borderPiece > gTol then
+					(
+						local s = if sd[3] then ox0 else oy0
+						local e1 = if sd[3] then ox1 else oy1
+						while s < e1 - gTol do
+						(
+							local win = if sd[3] then rectP s (by0 - 1.0) (s + borderPiece) (by1 + 1.0) else rectP (bx0 - 1.0) s (bx1 + 1.0) (s + borderPiece)
+							addFinal (cleanPoly (clipPoly sd[1] win) gTol) sd[2] 2
+							s += borderPiece
+						)
+					)
+					else addFinal sd[1] sd[2] 2
+				)
+			)
+		)
+	)
+
+	------------------------------------------------------------ mesh output
+	fn zAt p =
+	(
+		local z = cZ[1] * p.x + cZ[2] * p.y + cZ[3] + cTilt[1] * (p.x - cTilt[3]) + cTilt[2] * (p.y - cTilt[4])
+		amax #(z, gZ0)
+	)
+	fn uvAt p =
+	(
+		local rx = p.x - cUVo[1], ry = p.y - cUVo[2]
+		[(rx * cUVo[3] + ry * cUVo[4]) / texLength + cUVo[5], (-rx * cUVo[4] + ry * cUVo[3]) / texWidth + cUVo[6], 0]
+	)
+	fn planeOf p1 z1 p2 z2 p3 z3 =
+	(
+		-- z = a*x + b*y + c through three points
+		local det = (p2.x - p1.x) * (p3.y - p1.y) - (p3.x - p1.x) * (p2.y - p1.y)
+		if abs det < 1e-12 then #(0.0, 0.0, z1)
+		else
+		(
+			local a = ((z2 - z1) * (p3.y - p1.y) - (z3 - z1) * (p2.y - p1.y)) / det
+			local b = ((p2.x - p1.x) * (z3 - z1) - (p3.x - p1.x) * (z2 - z1)) / det
+			#(a, b, z1 - a * p1.x - b * p1.y)
+		)
+	)
+	fn addWall p q =
+	(
+		local zp = zAt p, zq = zAt q
+		if (zp - gZ0) > gTiny or (zq - gZ0) > gTiny then
+		(
+			local s = oV.count
+			append oV [p.x, p.y, zp]; append oV [p.x, p.y, gZ0]; append oV [q.x, q.y, gZ0]; append oV [q.x, q.y, zq]
+			local d = q - p
+			local dl = (sqrt (d.x * d.x + d.y * d.y)) / texLength
+			append oUV [0, (zp - gZ0) / texWidth, 0]; append oUV [0, 0, 0]; append oUV [dl, 0, 0]; append oUV [dl, (zq - gZ0) / texWidth, 0]
+			append oF [s + 1, s + 2, s + 3]; append oI cId; append oVis #(true, true, false)
+			append oF [s + 1, s + 3, s + 4]; append oI cId; append oVis #(false, true, true)
+		)
+	)
+	fn cellX x = amin #(amax #(((floor ((x - gFX0) / gCX)) as integer) + 1, 1), gNX)
+	fn cellY y = amin #(amax #(((floor ((y - gFY0) / gCY)) as integer) + 1, 1), gNY)
+	fn emitPiece win isOuter =
+	(
+		local mnx = 1e30, mny = 1e30, mxx = -1e30, mxy = -1e30
+		for p in win do (if p.x < mnx then mnx = p.x; if p.x > mxx then mxx = p.x; if p.y < mny then mny = p.y; if p.y > mxy then mxy = p.y)
+		gQ += 1
+		for cx = (cellX mnx) to (cellX mxx) do for cy = (cellY mny) to (cellY mxy) do
+		(
+			for ti in gBuckets[(cy - 1) * gNX + cx] where gStamp[ti] != gQ do
+			(
+				gStamp[ti] = gQ
+				local bb = gTbb[ti]
+				if not (bb[3] < mnx or bb[1] > mxx or bb[4] < mny or bb[2] > mxy) then
+				(
+					local r = cleanPoly (clipPoly gTris[ti] win) gTol
+					if r.count >= 3 and (area2 r) > gTiny then
+					(
+						local n = r.count, base = oV.count
+						for p in r do (append oV [p.x, p.y, zAt p]; append oUV (uvAt p))
+						local ev = if gPrev then (for i = 1 to n collect true) else for i = 1 to n collect
+						(
+							local p = r[i], q = r[if i == n then 1 else i + 1]
+							(onPolyEdge p q win gTol) or (onOpenTri p q ti gTol)
+						)
+						for k = 2 to n - 1 do
+						(
+							append oF [base + 1, base + k, base + k + 1]
+							append oI cId
+							append oVis #(k == 2 and ev[1], ev[k], (k + 1 == n) and ev[n])
+						)
+						for i = 1 to n do
+						(
+							local p = r[i], q = r[if i == n then 1 else i + 1]
+							if not gPrev and ((isOuter and (onPolyEdge p q cOuter gTol)) or (closeEdges and (onOpenTri p q ti gTol))) then addWall p q
+						)
+					)
+				)
+			)
+		)
+	)
+
+	-- writes the output arrays into the modifier mesh (also used to reapply the cached result)
+	fn applyOut msh doVis =
+	(
+		setMesh msh vertices:oV faces:oF materialIDs:oI
+		for i = 1 to oF.count do
+		(
+			if doVis then
+			(
+				local v = oVis[i]
+				setEdgeVis msh i 1 v[1]
+				setEdgeVis msh i 2 v[2]
+				setEdgeVis msh i 3 v[3]
+			)
+			setFaceSmoothGroup msh i 0
+		)
+		meshop.setMapSupport msh 1 true
+		meshop.setNumMapVerts msh 1 oUV.count
+		for i = 1 to oUV.count do meshop.setMapVert msh 1 i oUV[i]
+		meshop.setNumMapFaces msh 1 oF.count
+		for i = 1 to oF.count do meshop.setMapFace msh 1 i oF[i]
+	)
 
 	on modifyMesh do
 	(
+		-- manual mode: reuse the last full result until "Update now"
+		if not autoUpdate and not gForce and gCache != undefined then
+		(
+			oV = gCache[1]; oF = gCache[2]; oI = gCache[3]; oVis = gCache[4]; oUV = gCache[5]
+			applyOut mesh true
+			return OK
+		)
+		gPrev = gDrag
 		local src = copy mesh
 		local nf = src.numfaces
 		if nf == 0 then return OK
 		seed seedVal
-		local ang = boardAngle
-		local ca = cos (-ang), sa = sin (-ang)    -- into board space
-		local cb = cos ang, sb = sin ang          -- back to object space
-		-- source triangles in board space, and the floor height
-		local tris = #()
+		local szMin = amax #(amin #(sizeL, sizeW), 0.01)
+		gTol = amax #(1e-5, szMin * 0.0005)
+		gTiny = gTol * gTol
+		-- source triangles (any outline, holes allowed); open edges = the floor outline
+		local openE = meshop.getOpenEdges src
+		gTris = #(); gOpen = #(); gTbb = #()
 		local zSum = 0.0
-		local bx0 = 1e30, by0 = 1e30, bx1 = -1e30, by1 = -1e30
+		local fx0 = 1e30, fy0 = 1e30, fx1 = -1e30, fy1 = -1e30
 		for f = 1 to nf do
 		(
 			local fc = getFace src f
-			local tri = #()
-			for k = 1 to 3 do
+			local va = getVert src fc.x, vb = getVert src fc.y, vc = getVert src fc.z
+			zSum += va.z + vb.z + vc.z
+			local t = #([va.x, va.y], [vb.x, vb.y], [vc.x, vc.y])
+			local o = #(openE[(f - 1) * 3 + 1], openE[(f - 1) * 3 + 2], openE[(f - 1) * 3 + 3])
+			local ar = area2 t
+			if abs ar > gTiny then
 			(
-				local v = getVert src fc[k]
-				zSum += v.z
-				local p = rot2 [v.x, v.y] ca sa
-				append tri p
-				if p.x < bx0 then bx0 = p.x
-				if p.y < by0 then by0 = p.y
-				if p.x > bx1 then bx1 = p.x
-				if p.y > by1 then by1 = p.y
+				if ar < 0 then (t = #(t[1], t[3], t[2]); o = #(o[3], o[2], o[1]))
+				local bb = #(amin #(t[1].x, t[2].x, t[3].x), amin #(t[1].y, t[2].y, t[3].y), amax #(t[1].x, t[2].x, t[3].x), amax #(t[1].y, t[2].y, t[3].y))
+				append gTris t; append gOpen o; append gTbb bb
+				fx0 = amin #(fx0, bb[1]); fy0 = amin #(fy0, bb[2]); fx1 = amax #(fx1, bb[3]); fy1 = amax #(fy1, bb[4])
 			)
-			if (signedArea tri) < 0 then tri = #(tri[1], tri[3], tri[2])
-			if abs (signedArea tri) > 1e-6 then append tris tri
 		)
-		local z0 = zSum / (nf * 3.0)
-		local L = amax #(boardLength, 0.1), W = amax #(boardWidth, 0.1), G = amax #(gapWidth, 0.0)
-		local verts = #(), faces = #(), ids = #(), uvs = #()
-		local topZ = z0 + gapDepth
-		local maxID = amax #(numIDs, 1)
-		local nBoards = 0
-		local rowStart = by0 - (mod (by0 - offsetY) W) - W
-		local row = 0
-		local y = rowStart
-		while y < by1 do
+		if gTris.count == 0 then return OK
+		gZ0 = zSum / (nf * 3.0)
+		-- spatial buckets for the triangles
+		local cell = amax #(sizeL, sizeW, 0.1) * 2.0
+		gNX = amin #(amax #((ceil ((fx1 - fx0) / cell)) as integer, 1), 150)
+		gNY = amin #(amax #((ceil ((fy1 - fy0) / cell)) as integer, 1), 150)
+		gFX0 = fx0; gFY0 = fy0
+		gCX = amax #((fx1 - fx0) / gNX, 1e-6); gCY = amax #((fy1 - fy0) / gNY, 1e-6)
+		gBuckets = for i = 1 to gNX * gNY collect #()
+		for ti = 1 to gTris.count do
 		(
-			row += 1
-			local stag = case layoutType of
+			local bb = gTbb[ti]
+			for cx = (cellX bb[1]) to (cellX bb[3]) do for cy = (cellY bb[2]) to (cellY bb[4]) do append gBuckets[(cy - 1) * gNX + cx] ti
+		)
+		gStamp = for i = 1 to gTris.count collect 0
+		gQ = 0
+
+		-- 1) tiles
+		gP = #(); gD = #(); gK = #(); fP = #(); fD = #(); fK = #(); gOver = false
+		local bw = amax #(borderWidth, 0.1)
+		local nb = amax #(borderCount, 0)
+		local rx0 = fx0 + nb * bw, ry0 = fy0 + nb * bw, rx1 = fx1 - nb * bw, ry1 = fy1 - nb * bw
+		if rx1 - rx0 > gTol and ry1 - ry0 > gTol then
+		(
+			local org = [rx0 + offsetX, ry0 + offsetY]
+			local cs = for c in #([rx0, ry0], [rx1, ry0], [rx1, ry1], [rx0, ry1]) collect rotP (c - org) (-patAngle)
+			local qx0 = amin #(cs[1].x, cs[2].x, cs[3].x, cs[4].x), qx1 = amax #(cs[1].x, cs[2].x, cs[3].x, cs[4].x)
+			local qy0 = amin #(cs[1].y, cs[2].y, cs[3].y, cs[4].y), qy1 = amax #(cs[1].y, cs[2].y, cs[3].y, cs[4].y)
+			local pid = patId()
+			local inner = if (pid >= 6 and pid <= 8) then -45.0 else if pid == 12 then 45.0 else 0.0
+			genRotated pid inner qx0 qy0 qx1 qy1
+			local rwin = rectP rx0 ry0 rx1 ry1
+			for i = 1 to gP.count do
 			(
-				1: random 0.0 L
-				2: (mod row 2) * L / 2.0
-				3: (mod row 3) * L / 3.0
-				4: (mod row 4) * L / 4.0
-				default: 0.0
+				local poly = for p in gP[i] collect (org + rotP p patAngle)
+				if nb > 0 then poly = cleanPoly (clipPoly poly rwin) gTol
+				addFinal poly (gD[i] + patAngle) gK[i]
 			)
-			local x = bx0 - (mod (bx0 - offsetX - stag) L) - L
-			while x < bx1 do
+		)
+		if nb > 0 then genBorders fx0 fy0 fx1 fy1
+
+		-- 2) geometry
+		oV = #(); oF = #(); oI = #(); oVis = #(); oUV = #()
+		local nIDs = amax #(numIDs, 1)
+		local gapID = nIDs + 2, accID = nIDs + 1
+		local topBase = gZ0 + gapDepth
+		local halfGap = (amax #(gapWidth, 0.0)) / 2.0
+		local nT = 0
+		for i = 1 to fP.count do
+		(
+			local poly = insetPoly fP[i] halfGap
+			if poly.count >= 3 then
 			(
-				local len = L
-				if layoutType == 1 and lengthVar > 0 then len = L * (1.0 + (random (-lengthVar) lengthVar) / 100.0)
-				len = amax #(len, L * 0.1)
-				local rx0 = x, ry0 = y, rx1 = x + len - G, ry1 = y + W - G
-				local h = topZ + (if heightVar > 0 then random 0.0 heightVar else 0.0)
-				local id = if maxID > 1 then random 1 maxID else 1
-				local uo = if uvRandom then random 0.0 texLength else 0.0
-				local vo = if uvRandom then random 0.0 texWidth else 0.0
-				local used = false
-				for tri in tris do
+				nT += 1
+				local kind = fK[i]
+				local hgt = topBase + (if heightVar > 0 then random 0.0 heightVar else 0.0)
+				local cxm = 0.0, cym = 0.0
+				for p in poly do (cxm += p.x; cym += p.y)
+				cxm /= poly.count; cym /= poly.count
+				local tx = if tiltVar > 0 then tan (random (-tiltVar) tiltVar) else 0.0
+				local ty = if tiltVar > 0 then tan (random (-tiltVar) tiltVar) else 0.0
+				cTilt = #(tx, ty, cxm, cym)
+				cId = case kind of
 				(
-					local poly = clipRect tri rx0 ry0 rx1 ry1
-					if poly.count >= 3 and (signedArea poly) > 1e-6 then
+					2: (if borderOwnID then accID else random 1 nIDs)
+					3: accID
+					default: random 1 nIDs
+				)
+				local dg = fD[i]
+				if uvRot90 then dg += 90.0 * (random 0 3)
+				local uo = random 0.0 1.0, vo = random 0.0 1.0
+				if uvMode == 2 then cUVo = #(0.0, 0.0, cos dg, sin dg, 0.0, 0.0)
+				else cUVo = #(cxm, cym, cos dg, sin dg, uo, vo)
+				cOuter = poly
+				local inr = if not gPrev and bevelSize > 0 and bevelHeight > 0 then insetPoly poly bevelSize else #()
+				if inr.count == poly.count and inr.count >= 3 then
+				(
+					local zo = amax #(hgt - bevelHeight, gZ0)
+					cZ = #(0.0, 0.0, hgt)
+					emitPiece inr false
+					local n = poly.count
+					for k = 1 to n do
 					(
-						used = true
-						-- top face (fan)
-						local base = verts.count
-						for p in poly do
-						(
-							local q = rot2 p cb sb
-							append verts [q.x, q.y, h]
-							append uvs [(p.x - rx0 + uo) / texLength, (p.y - ry0 + vo) / texWidth, 0]
-						)
-						for k = 2 to poly.count - 1 do (append faces [base + 1, base + k, base + k + 1]; append ids id)
-						-- side walls only on board edges (the gaps)
-						local eps = 0.001
-						for k = 1 to poly.count do
-						(
-							local a = poly[k]
-							local b = poly[if k == poly.count then 1 else k + 1]
-							local onEdge = ((abs (a.x - rx0) < eps and abs (b.x - rx0) < eps) or (abs (a.x - rx1) < eps and abs (b.x - rx1) < eps) or (abs (a.y - ry0) < eps and abs (b.y - ry0) < eps) or (abs (a.y - ry1) < eps and abs (b.y - ry1) < eps))
-							if onEdge and h > z0 then
-							(
-								local qa = rot2 a cb sb, qb = rot2 b cb sb
-								local s = verts.count
-								append verts [qa.x, qa.y, h]; append verts [qa.x, qa.y, z0]; append verts [qb.x, qb.y, z0]; append verts [qb.x, qb.y, h]
-								local d = length (b - a)
-								append uvs [0, 0, 0]; append uvs [0, (h - z0) / texWidth, 0]; append uvs [d / texLength, (h - z0) / texWidth, 0]; append uvs [d / texLength, 0, 0]
-								append faces [s + 1, s + 2, s + 3]; append ids id
-								append faces [s + 1, s + 3, s + 4]; append ids id
-							)
-						)
+						local k2 = if k == n then 1 else k + 1
+						cZ = planeOf poly[k] zo poly[k2] zo inr[k] hgt
+						emitPiece #(poly[k], poly[k2], inr[k2], inr[k]) true
 					)
 				)
-				if used then nBoards += 1
-				x += len
+				else
+				(
+					cZ = #(0.0, 0.0, hgt)
+					emitPiece poly true
+				)
 			)
-			y += W
 		)
-		-- the gap bottom: the original floor at its own height
-		if G > 0 or gapDepth > 0 then
+		-- 3) grout: the original floor at its own height
+		if fillGrout and not gPrev then
 		(
-			local gid = if gapID then maxID + 1 else 1
-			for tri in tris do
+			cId = gapID
+			for ti = 1 to gTris.count do
 			(
-				local s = verts.count
-				for p in tri do (local q = rot2 p cb sb; append verts [q.x, q.y, z0]; append uvs [p.x / texLength, p.y / texWidth, 0])
-				append faces [s + 1, s + 2, s + 3]; append ids gid
+				local t = gTris[ti], o = gOpen[ti], s = oV.count
+				for p in t do (append oV [p.x, p.y, gZ0]; append oUV [p.x / texLength, p.y / texWidth, 0])
+				append oF [s + 1, s + 2, s + 3]; append oI gapID; append oVis #(o[1], o[2], o[3])
 			)
 		)
-		if faces.count == 0 then return OK
-		setMesh mesh vertices:verts faces:faces materialIDs:ids
-		meshop.setMapSupport mesh 1 true
-		meshop.setNumMapVerts mesh 1 uvs.count
-		for i = 1 to uvs.count do meshop.setMapVert mesh 1 i uvs[i]
-		meshop.setNumMapFaces mesh 1 faces.count
-		for i = 1 to faces.count do meshop.setMapFace mesh 1 i faces[i]
-		for i = 1 to faces.count do setFaceSmoothGroup mesh i 0
-		try (params.lblInfo.text = (nBoards as string) + " boards, " + (faces.count as string) + " faces") catch ()
+		if oF.count == 0 then return OK
+		applyOut mesh (not gPrev)
+		if not gPrev then (gCache = #(oV, oF, oI, oVis, oUV); gForce = false)
+		try
+		(
+			rPat.lblInfo.text = (if gPrev then "Preview: " else "") + (nT as string) + " tiles, " + (oF.count as string) + " faces" + (if gOver then " (limit reached)" else "")
+			rPat.lblInfo2.text = "IDs: tiles 1-" + (nIDs as string) + ", frame/dot " + (accID as string) + ", grout " + (gapID as string)
+		)
+		catch ()
+		-- free memory
+		gP = undefined; gD = undefined; gK = undefined; fP = undefined; gBuckets = undefined; gStamp = undefined
 		OK
 	)
 )

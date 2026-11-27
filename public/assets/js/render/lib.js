@@ -1,5 +1,6 @@
 // مكتبات الخامات المجانية (CC0): Poly Haven و ambientCG — البحث والتنزيل بكل الدقات.
 import { libs } from '../ui.js';
+import { classify } from './taxonomy.js';
 
 /* ---------- الجلب: مباشرة من المكتبة، ثم عبر وسيط الموقع إن منع المتصفح ذلك ---------- */
 const viaProxy = new Set();
@@ -28,6 +29,10 @@ const AR = {
   'أسفلت': 'asphalt', 'اسفلت': 'asphalt', 'تراب': 'soil ground', 'أرض': 'ground', 'رمل': 'sand', 'عشب': 'grass', 'نجيل': 'grass', 'حصى': 'gravel', 'زلط': 'gravel', 'طين': 'mud',
   'سقف': 'roof', 'قرميد': 'roof tiles', 'زجاج': 'glass', 'بلاستيك': 'plastic', 'فلين': 'cork', 'بامبو': 'bamboo', 'خيزران': 'rattan wicker', 'لحاء': 'bark',
   'أبيض': 'white', 'ابيض': 'white', 'أسود': 'black', 'اسود': 'black', 'رمادي': 'grey', 'بيج': 'beige', 'بني': 'brown', 'أحمر': 'red', 'أخضر': 'green', 'أزرق': 'blue', 'كريمي': 'cream',
+  'ستانلس ستيل': 'stainless', 'كروم': 'chrome', 'ذهب': 'gold', 'فضة': 'silver', 'فضي': 'silver', 'برونز': 'bronze', 'نحاس أصفر': 'brass', 'نحاس أحمر': 'copper', 'شبكي': 'mesh', 'شبك': 'mesh', 'مخرم': 'perforated', 'صاج': 'sheet metal', 'مموج': 'corrugated', 'شيكر': 'diamond plate', 'جريلات': 'grate',
+  'ترافرتين': 'travertine', 'أونكس': 'onyx', 'اونكس': 'onyx', 'أردواز': 'slate', 'اردواز': 'slate', 'جيري': 'limestone', 'رملي': 'sandstone', 'إنترلوك': 'pavers', 'انترلوك': 'pavers', 'رصيف': 'paving', 'أرصفة': 'paving', 'بردورة': 'curb', 'كوبل': 'cobblestone',
+  'تيراكوتا': 'terracotta', 'سداسي': 'hexagon', 'هيرينغبون': 'herringbone', 'ميترو': 'subway', 'منقوش': 'pattern', 'قش': 'thatched', 'شينجل': 'shingles', 'فرو': 'fur', 'صوف': 'wool', 'ساتان': 'satin', 'جينز': 'denim', 'خوص': 'wicker', 'حصير': 'tatami', 'حبال': 'rope',
+  'فلين': 'cork', 'مطاط': 'rubber', 'إسفنج': 'foam', 'ثلج': 'snow', 'جليد': 'ice', 'طحالب': 'moss', 'أوراق': 'leaves', 'ورق': 'paper', 'كرتون': 'cardboard', 'كونتر': 'plywood', 'حبيبي': 'chipboard', 'قشرة': 'veneer', 'لحاء': 'bark', 'مدهون': 'painted', 'واجهة': 'facade',
   'مصقول': 'polished', 'لامع': 'glossy', 'مطفي': 'matte', 'خشن': 'rough', 'قديم': 'old weathered', 'متشقق': 'cracked', 'نظيف': 'clean', 'مكشوف': 'exposed', 'مقلم': 'striped',
 };
 export function toQuery(text) {
@@ -52,12 +57,13 @@ async function phAll() {
     tags: [...(a.tags || []), ...(a.categories || []), ...String(a.category || '').toLowerCase().split(/[\/&,\s]+/)].map(t => String(t).toLowerCase()),
     desc: (a.description || '').toLowerCase(), size_m: Array.isArray(a.dimensions) && a.dimensions[0] ? [a.dimensions[0] / 1000, a.dimensions[1] / 1000] : null,
     pop: a.download_count || 0, date: (a.date_published || 0) * 1000, type: 'Material', url: `https://polyhaven.com/a/${id}`, license: 'CC0 — Poly Haven',
-  }))).catch(e => { phList = null; throw e; });
+    phCats: (a.categories || []).map(c => String(c).toLowerCase()),
+  })).map(classify)).catch(e => { phList = null; throw e; });
   return phList;
 }
 function score(item, words) {
   if (!words.length) return 1;
-  const hay = item.name.toLowerCase() + ' ' + item.tags.join(' ') + ' ' + (item.desc || '');
+  const hay = item.name.toLowerCase() + ' ' + item.tags.join(' ') + ' ' + (item.desc || '') + ' ' + (item.cat || '') + ' ' + (item.sub || '');
   let s = 0;
   for (const w of words) { if (item.tags.includes(w)) s += 3; else if (item.name.toLowerCase().includes(w)) s += 3; else if (hay.includes(w)) s += 1; }
   return s;
@@ -92,7 +98,7 @@ async function acgAll() {
     tags: (a.tags || []).map(t => String(t).toLowerCase()).concat(String(a.displayCategory || '').toLowerCase().split(/\s+/)), desc: '',
     size_m: a.dimensionX ? [a.dimensionX / 100, (a.dimensionY || a.dimensionX) / 100] : null, pop: a.downloadCount || 100000 - i,
     date: Date.parse(a.releaseDate || '') || 0, url: `https://ambientcg.com/a/${a.assetId}`, license: 'CC0 — ambientCG',
-  }))).catch(e => { acgList = null; throw e; });
+  }))).then(list => list.map(classify)).catch(e => { acgList = null; throw e; });
   return acgList;
 }
 // روابط التنزيل تُجلب عند الحاجة فقط (تخفيفًا لحجم الفهرس)
@@ -112,25 +118,38 @@ export async function catalog() {
 }
 
 // بحث موحّد في المكتبتين، مرتب بالتطابق ثم الشهرة (الخامات فقط، دون الملصقات والأطالس)
-export async function searchMaterials(text, { limit = 48, words, types = ['Material'] } = {}) {
+export async function searchMaterials(text, { limit = 48, words, types = ['Material'], tax = null } = {}) {
   words = words || toQuery(text);
   const all = await catalog();
-  const out = all.filter(x => types.includes(x.type || 'Material')).map(x => ({ ...x, _s: score(x, words) })).filter(x => !words.length || x._s > 0);
+  const out = all.filter(x => types.includes(x.type || 'Material') && (!tax?.cat || x.cat === tax.cat) && (!tax?.sub || x.sub === tax.sub)).map(x => ({ ...x, _s: score(x, words) })).filter(x => !words.length || x._s > 0);
   out.sort((a, b) => b._s - a._s || b.pop - a.pop);
   return out.slice(0, limit);
 }
 
 // تصفح كامل مع تصفية وترتيب وتقسيم إلى صفحات
 // opts: { words, catWords, src: ''|'ph'|'acg', type: 'Material'|'Decal'|'Atlas', sort: 'relevance'|'popular'|'new'|'name', offset, limit }
-export async function browseMaterials({ words = [], catWords = [], src = '', type = 'Material', sort = 'relevance', offset = 0, limit = 48 } = {}) {
+export async function browseMaterials({ words = [], tcat = '', tsub = '', group = '', src = '', type = 'Material', sort = 'relevance', offset = 0, limit = 48 } = {}) {
   const all = await catalog();
   let list = all.filter(x => (x.type || 'Material') === type && (!src || x.src === src));
-  if (catWords.length) list = list.filter(x => catWords.some(w => x.tags.includes(w) || x.name.toLowerCase().includes(w)));
+  if (type === 'Material') { if (tcat) list = list.filter(x => x.cat === tcat); if (tsub) list = list.filter(x => x.sub === tsub); }
+  else if (group) list = list.filter(x => acgGroup(x) === group);
   if (words.length) list = list.map(x => ({ ...x, _s: score(x, words) })).filter(x => x._s > 0);
   const cmp = { popular: (a, b) => b.pop - a.pop, new: (a, b) => b.date - a.date, name: (a, b) => a.name.localeCompare(b.name), relevance: (a, b) => (b._s || 0) - (a._s || 0) || b.pop - a.pop }[sort] || ((a, b) => b.pop - a.pop);
   list.sort(cmp);
   return { items: list.slice(offset, offset + limit), total: list.length, totalAll: all.length };
 }
+// عدّ الخامات لكل قسم رئيسي وفرعي (لنوع ومصدر محددين)
+export async function taxCounts(type = 'Material', src = '') {
+  const all = await catalog(), c = { all: 0, cat: {}, sub: {}, group: {} };
+  for (const x of all) {
+    if ((x.type || 'Material') !== type || (src && x.src !== src)) continue;
+    c.all++;
+    if (type === 'Material') { c.cat[x.cat] = (c.cat[x.cat] || 0) + 1; const k = x.cat + '/' + x.sub; c.sub[k] = (c.sub[k] || 0) + 1; }
+    else { const g = acgGroup(x); c.group[g] = (c.group[g] || 0) + 1; }
+  }
+  return c;
+}
+export const acgGroup = (x) => String(x.id || '').replace(/\d+[A-Z]?(_.*)?$/, '').replace(/\d+$/, '');
 export async function catalogCounts() {
   const all = await catalog(), c = { all: all.length, ph: 0, acg: 0, Material: 0, Decal: 0, Atlas: 0 };
   for (const x of all) { c[x.src]++; c[x.type || 'Material']++; }

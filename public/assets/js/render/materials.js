@@ -1,16 +1,31 @@
 // أداة «خامات الريندر»: من صورة الشوت أو بالبحث في المكتبة، ثم التجهيز والحفظ في مكتبة خامات إتقان.
 import { h, ico, toast, select, seg, dropzone } from '../ui.js';
 import { aiPicker, vision } from '../ai-tools.js';
-import { searchMaterials, browseMaterials, catalog, toQuery, models, modelFiles, resolutionsOf, fetchMaps, RES_ORDER, smartFetch } from './lib.js';
+import { searchMaterials, browseMaterials, catalog, toQuery, taxCounts, models, modelFiles, resolutionsOf, fetchMaps, RES_ORDER, smartFetch } from './lib.js';
 import { keyOf, makeInfo, materialFiles, makeWriter, canPickFolder, savedFolder, chooseFolder, ensurePermission, ROOT_NAME } from './pack.js';
 import { imageToMaps } from './maps.js';
+import { TAX, TAX_BY, DECAL_AR, catLabel, subLabel } from './taxonomy.js';
+import { renderModelsTab } from './models.js';
 import { analysisCanvas, regionGrow, rectMask, regionFeatures, rank, similarity, colorWords } from './match.js';
 
-const CATS = [['', 'الكل'], ['marble', 'رخام'], ['wood', 'خشب'], ['parquet floor', 'باركيه'], ['tiles', 'بلاط'], ['concrete', 'خرسانة'], ['plaster', 'محارة ودهان'], ['brick', 'طوب'], ['stone', 'حجر'], ['metal', 'معادن'], ['fabric', 'أقمشة'], ['leather', 'جلد'], ['carpet', 'سجاد'], ['asphalt', 'أسفلت'], ['ground', 'أرض وتربة'], ['grass', 'نجيل'], ['gravel', 'حصى'], ['roof', 'أسقف']];
 const CAT_AR = { wood: 'خشب', floor_wood: 'أرضية خشبية', marble: 'رخام', stone: 'حجر', concrete: 'خرسانة', plaster: 'محارة', paint: 'دهان', brick: 'طوب', tiles: 'بلاط', ceramic: 'سيراميك', terrazzo: 'تيرازو', metal: 'معدن', fabric: 'قماش', leather: 'جلد', carpet: 'سجاد', wallpaper: 'ورق حائط', glass: 'زجاج', plastic: 'بلاستيك', asphalt: 'أسفلت', ground: 'أرض', grass: 'نجيل', gravel: 'حصى', sand: 'رمل', roofing: 'سقف', other: 'أخرى' };
 const CAT_EN = { floor_wood: 'wood floor', wood: 'wood', marble: 'marble', stone: 'stone', concrete: 'concrete', plaster: 'plaster', paint: 'plaster', brick: 'brick', tiles: 'tiles', ceramic: 'tiles', terrazzo: 'terrazzo', metal: 'metal', fabric: 'fabric', leather: 'leather', carpet: 'carpet', wallpaper: 'fabric', asphalt: 'asphalt', ground: 'ground', grass: 'grass', gravel: 'gravel', sand: 'sand', roofing: 'roof' };
-const CAT_FROM = { marble: 'marble', wood: 'wood', 'parquet floor': 'floor_wood', tiles: 'tiles', concrete: 'concrete', plaster: 'plaster', brick: 'brick', stone: 'stone', metal: 'metal', fabric: 'fabric', leather: 'leather', carpet: 'carpet', asphalt: 'asphalt', ground: 'ground', grass: 'grass', gravel: 'gravel', roof: 'roofing' };
 const RES_AR = { '2k': '2K', '4k': '4K', '8k': '8K', '16k': '16K' };
+// تحويل التصنيف الجديد إلى نوع الخامة المستخدم في إعداد ماكس (Corona/V-Ray)
+export function legacyCat(m) {
+  const c = m?.cat, s = m?.sub;
+  switch (c) {
+    case 'wood': return s === 'floor' ? 'floor_wood' : 'wood';
+    case 'stone': return s === 'marble' || s === 'onyx' ? 'marble' : s === 'terrazzo' ? 'terrazzo' : 'stone';
+    case 'tiles': return s === 'ceramic' ? 'ceramic' : 'tiles';
+    case 'paving': case 'facade': return c === 'paving' ? 'stone' : 'brick';
+    case 'plaster': return s === 'painted' ? 'paint' : s === 'wallpaper' ? 'wallpaper' : 'plaster';
+    case 'ground': return ['grass', 'gravel', 'sand'].includes(s) ? s : 'ground';
+    case 'other': return s === 'plastic' ? 'plastic' : s === 'glass' ? 'glass' : 'other';
+    case undefined: case '': return '';
+    default: return c;
+  }
+}
 const fmtMB = (b) => (b / 1048576).toFixed(b > 1048576 * 10 ? 0 : 1) + ' م.ب';
 
 export function renderMaterials(body) {
@@ -102,14 +117,10 @@ export function renderMaterials(body) {
 
   /* ---------- بطاقة نتيجة ---------- */
   const card = (m, meta, onPick, sim) => h('button', { type: 'button', class: 'rs-card', title: m.name, onclick: () => onPick ? onPick(m) : addToCart(m, meta) },
-    h('img', { src: m.thumb, alt: '', loading: 'lazy' }), h('span', {}, m.name), h('small', {}, m.src === 'ph' ? 'Poly Haven' : 'ambientCG'),
+    h('img', { src: m.thumb, alt: '', loading: 'lazy' }), h('span', {}, m.name), h('small', {}, (m.cat ? (subLabel(m.cat, m.sub) || catLabel(m.cat)) + ' · ' : '') + (m.src === 'ph' ? 'Poly Haven' : 'ambientCG')),
     sim != null ? h('em', { class: 'rs-sim ' + (sim >= 70 ? 'hi' : sim >= 55 ? 'mid' : 'lo') }, `تشابه ${sim}%`) : null);
 
   /* ---------- تبويب المكتبة: تصفح كامل لآلاف الخامات ---------- */
-  const CAT_MATCH = { marble: ['marble'], wood: ['wood', 'plywood', 'bark'], 'parquet floor': ['parquet', 'planks', 'floorboards', 'laminate'], tiles: ['tiles', 'tile', 'ceramic', 'mosaic'], concrete: ['concrete', 'cement'],
-    plaster: ['plaster', 'stucco', 'paint', 'painted'], brick: ['brick', 'bricks'], stone: ['stone', 'rock', 'granite', 'cobblestone', 'slate', 'limestone'], metal: ['metal', 'steel', 'iron', 'copper', 'rust', 'aluminium', 'aluminum', 'brass'],
-    fabric: ['fabric', 'cloth', 'textile', 'linen', 'velvet', 'wool', 'cotton'], leather: ['leather'], carpet: ['carpet', 'rug'], asphalt: ['asphalt', 'road'], ground: ['ground', 'soil', 'dirt', 'sand', 'mud', 'forest'],
-    grass: ['grass', 'moss'], gravel: ['gravel', 'pebbles'], roof: ['roof', 'roofing', 'shingles'] };
   const q = h('input', { class: 'input', type: 'search', placeholder: 'ابحث بالعربية أو الإنجليزية: رخام أبيض مصقول، باركيه بلوط، طوب أحمر…' });
   const grid = h('div', { class: 'rs-grid' });
   const libInfo = h('p', { class: 'muted', style: { margin: '6px 0' } });
@@ -117,39 +128,46 @@ export function renderMaterials(body) {
   const srcSel = select([['', 'كل المصادر'], ['ph', 'Poly Haven'], ['acg', 'ambientCG']], '');
   const typeSel = select([['Material', 'خامات PBR'], ['Decal', 'ملصقات وعيوب (Decals)'], ['Atlas', 'أطالس (أوراق وأغصان وعناصر مقصوصة)']], 'Material');
   const sortSel = select([['relevance', 'الأنسب ثم الأشهر'], ['popular', 'الأشهر'], ['new', 'الأحدث'], ['name', 'الاسم']], 'relevance');
-  let cat = '', page = 0;
+  let cat = '', sub = '', group = '', page = 0;
   const PER = 60;
-  const chips = h('div', { class: 'rs-chips' });
+  const chips = h('div', { class: 'rs-chips' }), subChips = h('div', { class: 'rs-chips rs-sub' });
+  const fmtN = (n) => (n || 0).toLocaleString('ar-SA-u-nu-latn');
+  const chip = (label, n, on, fn) => h('button', { type: 'button', class: on ? 'on' : '', onclick: fn }, label, n != null ? h('small', {}, ' ' + fmtN(n)) : null);
   const drawChips = async () => {
-    chips.innerHTML = '';
-    let counts = {};
-    try {
-      const all = await catalog(), base = all.filter(x => (x.type || 'Material') === typeSel.value && (!srcSel.value || x.src === srcSel.value));
-      counts[''] = base.length;
-      for (const [v] of CATS) if (v) counts[v] = base.filter(x => CAT_MATCH[v].some(w => x.tags.includes(w) || x.name.toLowerCase().includes(w))).length;
-    } catch { }
-    for (const [v, t] of CATS) {
-      if (v && typeSel.value !== 'Material') continue;
-      chips.append(h('button', { type: 'button', class: v === cat ? 'on' : '', onclick: () => { cat = v; runSearch(); } }, t, counts[v] != null ? h('small', {}, ` ${counts[v].toLocaleString('ar-SA-u-nu-latn')}`) : null));
+    chips.innerHTML = ''; subChips.innerHTML = '';
+    let c; try { c = await taxCounts(typeSel.value, srcSel.value); } catch { return; }
+    if (typeSel.value === 'Material') {
+      chips.append(chip('الكل', c.all, !cat, () => { cat = ''; sub = ''; runSearch(); }),
+        ...TAX.filter(t => c.cat[t.id]).map(t => chip(t.ar, c.cat[t.id], cat === t.id, () => { cat = t.id; sub = ''; runSearch(); })));
+      const t = TAX_BY[cat];
+      if (t && t.subs.length) {
+        const subs = t.subs.filter(([k]) => c.sub[cat + '/' + k]);
+        if (subs.length > 1) subChips.append(chip('كل ' + t.ar, c.cat[cat], !sub, () => { sub = ''; runSearch(); }),
+          ...subs.map(([k, ar]) => chip(ar, c.sub[cat + '/' + k], sub === k, () => { sub = k; runSearch(); })));
+      }
+    } else {
+      chips.append(chip('الكل', c.all, !group, () => { group = ''; runSearch(); }),
+        ...Object.entries(c.group).sort((x, y) => y[1] - x[1]).map(([g, n]) => chip(DECAL_AR[g] || g.replace(/([a-z])([A-Z])/g, '$1 $2'), n, group === g, () => { group = g; runSearch(); })));
     }
   };
   const runSearch = async (append) => {
     if (!append) { page = 0; grid.innerHTML = ''; grid.append(h('p', { class: 'muted center' }, 'جارٍ تحميل فهرس الخامات من Poly Haven و ambientCG… (أول مرة فقط أبطأ)')); }
     try {
       const words = toQuery(q.value);
-      const r = await browseMaterials({ words, catWords: cat ? CAT_MATCH[cat] : [], src: srcSel.value, type: typeSel.value, sort: words.length ? sortSel.value : (sortSel.value === 'relevance' ? 'popular' : sortSel.value), offset: page * PER, limit: PER });
+      const r = await browseMaterials({ words, tcat: cat, tsub: sub, group, src: srcSel.value, type: typeSel.value, sort: words.length ? sortSel.value : (sortSel.value === 'relevance' ? 'popular' : sortSel.value), offset: page * PER, limit: PER });
       if (!append) { grid.innerHTML = ''; drawChips(); }
       if (!r.total) grid.append(h('p', { class: 'muted center' }, 'لا توجد نتائج. جرّب كلمات أخرى أو بالإنجليزية، أو ابحث في المواقع الأخرى أدناه.'));
-      r.items.forEach(m => grid.append(card(m, { category: CAT_FROM[cat] || '' })));
+      r.items.forEach(m => grid.append(card(m, { category: legacyCat(m) })));
       const shown = Math.min(r.total, (page + 1) * PER);
-      libInfo.textContent = `${r.total.toLocaleString('ar-SA-u-nu-latn')} نتيجة — يُعرض منها ${shown.toLocaleString('ar-SA-u-nu-latn')}. الفهرس الكامل: ${r.totalAll.toLocaleString('ar-SA-u-nu-latn')} عنصر.`;
+      const where = cat ? ` في «${sub ? subLabel(cat, sub) : catLabel(cat)}»` : '';
+      libInfo.textContent = `${fmtN(r.total)} نتيجة${where} — يُعرض منها ${fmtN(shown)}. الفهرس الكامل: ${fmtN(r.totalAll)} عنصر.`;
       more.classList.toggle('hidden', shown >= r.total);
       paintLinks(words);
     } catch (e) { grid.innerHTML = ''; grid.append(h('p', { class: 'note err' }, e.message)); }
   };
   more.onclick = () => { page++; runSearch(true); };
   let tmr; q.oninput = () => { clearTimeout(tmr); tmr = setTimeout(() => runSearch(), 450); };
-  for (const el of [srcSel, typeSel, sortSel]) el.onchange = () => { if (el === typeSel) cat = ''; runSearch(); };
+  for (const el of [srcSel, typeSel, sortSel]) el.onchange = () => { if (el === typeSel) { cat = ''; sub = ''; group = ''; } runSearch(); };
   // مواقع إضافية دون واجهة برمجية: بحث مباشر فيها بالكلمات نفسها
   const links = h('div', { class: 'note info rs-more-sites' });
   const SITES = [['cgbookcase.com', 'cgbookcase'], ['3dtextures.me', '3DTextures'], ['texturecan.com', 'TextureCan'], ['sharetextures.com', 'ShareTextures'], ['poliigon.com', 'Poliigon (المجاني منه)'], ['textures.com', 'Textures.com'], ['architextures.org', 'Architextures']];
@@ -161,76 +179,20 @@ export function renderMaterials(body) {
   };
   const libTab = h('div', {}, q,
     h('div', { class: 'rs-filters' }, h('label', { class: 'field' }, h('span', {}, 'النوع'), typeSel), h('label', { class: 'field' }, h('span', {}, 'المصدر'), srcSel), h('label', { class: 'field' }, h('span', {}, 'الترتيب'), sortSel)),
-    chips, libInfo, grid, h('div', { class: 'actions center' }, more), links,
+    chips, subChips, libInfo, grid, h('div', { class: 'actions center' }, more), links,
     h('p', { class: 'muted credit' }, 'Powered by Poly Haven و ambientCG — كل الخامات بترخيص CC0: مجانية للاستخدام التجاري دون إذن.'));
 
-  /* ---------- تبويب الموديلات (Poly Haven، CC0) ---------- */
-  const MCAT_AR = { furniture: 'أثاث', seating: 'مقاعد', table: 'طاولات', tables: 'طاولات', decorative: 'ديكور', decor: 'ديكور', lighting: 'إضاءة', lights: 'إضاءة', nature: 'طبيعة', plants: 'نباتات', props: 'متفرقات', containers: 'أوعية', electronics: 'أجهزة', kitchen: 'مطبخ', food: 'طعام', tools: 'أدوات', industrial: 'صناعي', outdoor: 'خارجي', shelves: 'أرفف', storage: 'تخزين', bathroom: 'حمّام', 'rocks': 'صخور', 'architecture': 'عناصر معمارية', 'building': 'مبانٍ', vehicles: 'مركبات', clothing: 'ملابس', books: 'كتب', 'household': 'منزلي', office: 'مكتبي', vases: 'مزهريات', 'trees': 'أشجار' };
-  const mq = h('input', { class: 'input', type: 'search', placeholder: 'ابحث بالإنجليزية: chair, sofa, plant, lamp, vase…' });
-  const mGrid = h('div', { class: 'rs-grid' }), mInfo = h('p', { class: 'muted' }), mChips = h('div', { class: 'rs-chips' }), mMore = h('button', { class: 'btn light hidden', type: 'button' }, 'عرض المزيد');
-  const mRes = select([['1k', '1K (أخف)'], ['2k', '2K (افتراضي)'], ['4k', '4K'], ['8k', '8K']], '2k');
-  let mCat = '', mShown = 48, mList = [];
-  const drawModels = () => {
-    mGrid.innerHTML = '';
-    mList.slice(0, mShown).forEach(x => {
-      const st = h('small', { class: 'rs-st' }, x.polycount ? `${x.polycount.toLocaleString('ar-SA-u-nu-latn')} مضلع` : 'Poly Haven');
-      const btn = h('button', { type: 'button', class: 'rs-card', title: x.name }, h('img', { src: x.thumb, alt: '', loading: 'lazy' }), h('span', {}, x.name), st);
-      btn.onclick = () => saveModel(x, st, btn);
-      mGrid.append(btn);
-    });
-    mMore.classList.toggle('hidden', mShown >= mList.length);
-    mInfo.textContent = `${mList.length.toLocaleString('ar-SA-u-nu-latn')} موديل. اضغط أي موديل لتنزيله بصيغة FBX مع خاماته وسكربت استيراد إلى ماكس.`;
-  };
-  async function loadModels() {
-    mGrid.innerHTML = ''; mGrid.append(h('p', { class: 'muted center' }, 'جارٍ تحميل الموديلات…'));
-    try {
-      const all = await models(), t = mq.value.trim().toLowerCase();
-      if (!mChips.children.length) {
-        const freq = {}; all.forEach(x => x.cats.forEach(c => freq[c] = (freq[c] || 0) + 1));
-        const top = Object.entries(freq).sort((a, b) => b[1] - a[1]).slice(0, 16);
-        mChips.append(h('button', { type: 'button', class: 'on', onclick: (e) => { mCat = ''; [...mChips.children].forEach(c => c.classList.remove('on')); e.currentTarget.classList.add('on'); loadModels(); } }, 'الكل', h('small', {}, ` ${all.length}`)),
-          ...top.map(([c, n]) => h('button', { type: 'button', onclick: (e) => { mCat = c; [...mChips.children].forEach(x => x.classList.remove('on')); e.currentTarget.classList.add('on'); loadModels(); } }, MCAT_AR[c] || c, h('small', {}, ` ${n}`))));
-      }
-      mList = all.filter(x => (!mCat || x.cats.includes(mCat)) && (!t || x.name.toLowerCase().includes(t) || x.tags.some(g => g.includes(t)) || x.cats.some(c => c.includes(t)))).sort((a, b) => b.pop - a.pop);
-      mShown = 48; drawModels();
-    } catch (e) { mGrid.innerHTML = ''; mGrid.append(h('p', { class: 'note err' }, e.message)); }
-  }
-  mMore.onclick = () => { mShown += 48; drawModels(); };
-  let mt; mq.oninput = () => { clearTimeout(mt); mt = setTimeout(loadModels, 400); };
-  async function saveModel(x, st, btn) {
-    if (btn.disabled) return;
-    let writer;
+  /* ---------- تبويب الموديلات: Poly Haven + Sketchfab، مصنفة ببحث عربي ---------- */
+  async function openWriter() {
     if (dest === 'folder') {
       try { if (!root) root = await chooseFolder(); if (!(await ensurePermission(root))) throw new Error('لم يُمنح إذن الكتابة في المجلد.'); folderName.textContent = root.name; }
-      catch (e) { if (e.name === 'AbortError') return; return toast(e.message, true); }
-      writer = makeWriter('folder', root);
-    } else writer = makeWriter('zip');
-    btn.disabled = true;
-    try {
-      st.textContent = 'جارٍ تجهيز الملفات…';
-      const mf = await modelFiles(x.id, mRes.value);
-      const key = keyOf(x.name) + '_' + x.id.slice(0, 24), base = `Models/${key}/`;
-      const total = mf.files.reduce((a, f) => a + (f[2] || 0), 0) || 1, got = {};
-      const out = [];
-      for (const [rel, url] of mf.files) {
-        const r = await smartFetch(url, { onProgress: (g) => { got[rel] = g; st.textContent = `جارٍ التنزيل… ${Math.round(100 * Object.values(got).reduce((a, b) => a + b, 0) / total)}%`; } });
-        out.push([base + rel, await r.blob()]);
-      }
-      const main = mf.files[0][0];
-      out.push([base + `Import_${key}.ms`, new Blob(['﻿' + modelImportScript(x, main, mf.fmt).replace(/\r?\n/g, '\r\n')], { type: 'text/plain' })]);
-      out.push([base + 'model_info.txt', new Blob(['﻿' + [`name=${x.name}`, `source=Poly Haven`, `url=${x.url}`, 'license=CC0 1.0 (public domain)', `format=${mf.fmt}`, `texture_resolution=${mf.res}`, `polycount=${x.polycount || ''}`].join('\r\n')], { type: 'text/plain' })]);
-      try { out.push([base + 'preview.png', await (await smartFetch(x.thumb)).blob()]); } catch { }
-      await writer.add(out);
-      await writer.finish(`ITQAN_Model_${key}.zip`);
-      st.textContent = `✓ حُفظ (${mf.fmt.toUpperCase()}، خامات ${mf.res.toUpperCase()})`; st.classList.add('ok');
-      if (mf.fmt !== 'fbx') toast('هذا الموديل غير متاح بصيغة FBX، فنُزّل بصيغة ' + mf.fmt.toUpperCase() + '. افتحه في ماكس من File ← Import.', false, 8000);
-    } catch (e) { st.textContent = 'تعذّر: ' + e.message; st.classList.add('bad'); }
-    btn.disabled = false;
+      catch (e) { if (e.name !== 'AbortError') toast(e.message, true); return null; }
+      return makeWriter('folder', root);
+    }
+    return makeWriter('zip');
   }
-  const modelsTab = h('div', {},
-    h('div', { class: 'note info' }, 'موديلات ثلاثية الأبعاد واقعية من Poly Haven بترخيص CC0 (أثاث وديكور ونباتات وإكسسوارات…) بمقاسها الحقيقي. تُحفظ في مجلد Models داخل مكتبة إتقان مع خاماتها وسكربت يستوردها إلى ماكس بضغطة.'),
-    h('div', { class: 'rs-filters' }, mq, h('label', { class: 'field' }, h('span', {}, 'دقة الخامات'), mRes)), mChips, mInfo, mGrid, h('div', { class: 'actions center' }, mMore),
-    h('p', { class: 'muted credit' }, 'Powered by Poly Haven — موديلات CC0 مجانية للاستخدام التجاري.'));
+  const mdl = renderModelsTab({ openWriter, phImportScript: modelImportScript });
+  const modelsTab = mdl.el;
 
   /* ---------- تبويب صورة الشوت ---------- */
   // الفكرة: اللقطة فيها خامات كثيرة، فلا تُحلَّل كاملة كخامة واحدة. يحدد المستخدم كل سطح (نقرة أو مستطيل)،
@@ -292,15 +254,20 @@ export function renderMaterials(body) {
     const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(hh)); c.getContext('2d').drawImage(shotImg, x0, y0, w, hh, 0, 0, c.width, c.height); return c;
   };
   // جمع المرشحين: بالكلمات (من الذكاء الاصطناعي أو من نوع الخامة)
-  const CAT_WORDS = CATS.filter(c => c[0]).map(c => c[0]);
   async function poolFor(wordSets, per) {
     const seen = new Map();
-    wordSets = wordSets.map(ws => Object.assign(ws.filter(Boolean), { _cat: ws._cat || '', _w: ws._w || 1 })).filter(ws => ws.length);
-    const lists = await Promise.allSettled(wordSets.map(ws => searchMaterials('', { words: ws, limit: per })));
+    wordSets = wordSets.map(ws => Object.assign(ws.filter(Boolean), { _cat: ws._cat || '', _w: ws._w || 1, _tax: ws._tax || null })).filter(ws => ws.length || ws._tax);
+    const lists = await Promise.allSettled(wordSets.map(ws => searchMaterials('', { words: ws, limit: per, tax: ws._tax })));
     lists.forEach((r, i) => { if (r.status === 'fulfilled') for (const m of r.value) { const k = m.src + m.id, w = wordSets[i]._w || 1; const o = seen.get(k); if (!o) seen.set(k, { ...m, _cat: wordSets[i]._cat || '', _w: w }); else if (w < o._w) o._w = w; } });
     return [...seen.values()];
   }
   const tagCat = (ws, cat) => Object.assign(ws, { _cat: cat });
+  // نوع الخامة من الذكاء الاصطناعي ← قسم المكتبة، حتى لا تظهر مثلًا بلاطات عند البحث عن حجر
+  const AI_TAX = { wood: { cat: 'wood' }, floor_wood: { cat: 'wood', sub: 'floor' }, marble: { cat: 'stone', sub: 'marble' }, stone: { cat: 'stone' }, concrete: { cat: 'concrete' }, plaster: { cat: 'plaster' }, paint: { cat: 'plaster', sub: 'painted' },
+    brick: { cat: 'brick' }, tiles: { cat: 'tiles' }, ceramic: { cat: 'tiles' }, terrazzo: { cat: 'stone', sub: 'terrazzo' }, metal: { cat: 'metal' }, fabric: { cat: 'fabric' }, leather: { cat: 'leather' }, carpet: { cat: 'carpet' },
+    wallpaper: { cat: 'plaster', sub: 'wallpaper' }, glass: { cat: 'other', sub: 'glass' }, plastic: { cat: 'other', sub: 'plastic' }, asphalt: { cat: 'asphalt' }, ground: { cat: 'ground' }, grass: { cat: 'ground', sub: 'grass' },
+    gravel: { cat: 'ground', sub: 'gravel' }, sand: { cat: 'ground', sub: 'sand' }, roofing: { cat: 'roofing' } };
+  const withTax = (sets, tax) => sets.map(ws => Object.assign(ws, { _tax: tax }));
 
   // صف نتائج تحديد واحد
   function selectionRow(sel, idx) {
@@ -316,7 +283,7 @@ export function renderMaterials(body) {
     const show = (ranked, cat) => {
       grid.innerHTML = '';
       const list = cat ? ranked.filter(r => r.m._cat === cat) : ranked;
-      list.slice(0, 8).forEach(({ m, d }) => grid.append(card(m, { ...meta, category: meta.category || CAT_FROM[m._cat] || '' }, null, similarity(d))));
+      list.slice(0, 8).forEach(({ m, d }) => grid.append(card(m, { ...meta, category: meta.category || legacyCat(m) }, null, similarity(d))));
       if (!list.length) grid.append(h('p', { class: 'muted' }, 'لا توجد نتائج لهذا النوع.'));
     };
     const finish = (best) => {
@@ -340,10 +307,13 @@ export function renderMaterials(body) {
           const base = (CAT_EN[desc.category] || '').split(' ').filter(Boolean);
           status.textContent = 'جارٍ البحث في المكتبات والمقارنة البصرية…';
           const wt = (ws, w) => Object.assign(ws, { _w: w });
-          pool = await poolFor([wt(kw.join(' ').toLowerCase().split(/\s+/), 0.7), wt(alt.join(' ').toLowerCase().split(/\s+/), 0.85), [...base, ...colorWords(feat).join(' ').split(' ')], base], 24);
+          const sets = () => [wt(kw.join(' ').toLowerCase().split(/\s+/), 0.7), wt(alt.join(' ').toLowerCase().split(/\s+/), 0.85), [...base, ...colorWords(feat).join(' ').split(' ')], base];
+          const tx = AI_TAX[desc.category];
+          pool = tx ? await poolFor([...withTax(sets(), tx), Object.assign([], { _tax: tx, _w: 1.1 })], 24) : [];
+          if (pool.length < 8) pool = await poolFor(sets(), 24);
         } else {
           status.textContent = 'جارٍ المقارنة البصرية مع خامات المكتبات… (أول مرة أبطأ، ثم تُحفظ البصمات على جهازك)';
-          pool = await poolFor(CAT_WORDS.map(c => tagCat(c.split(' '), c)), 14);
+          pool = await poolFor(TAX.filter(t => t.id !== 'other' && t.id !== 'facade').map(t => Object.assign([], { _cat: t.id, _tax: { cat: t.id } })), 14);
         }
         const ranked = (await rank(feat, pool, { onProgress: (p) => status.textContent = `جارٍ المقارنة البصرية… ${Math.round(p * 100)}%` })).map(r => ({ ...r, d: r.d * (r.m._w || 1) })).sort((a, b) => a.d - b.d);
         if (!ranked.length) { status.textContent = 'لم أجد مرشحين. استخدم تبويب «البحث في المكتبة».'; return; }
@@ -351,18 +321,19 @@ export function renderMaterials(body) {
         if (!picker.isAi) {
           const votes = {}; ranked.slice(0, 6).forEach((r, i) => { if (r.m._cat) votes[r.m._cat] = (votes[r.m._cat] || 0) + (6 - i) ** 2; });
           const top = Object.entries(votes).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]);
-          info.textContent = top.length ? 'تبدو أقرب إلى: ' + top.map(c => CATS.find(x => x[0] === c)?.[1]).join('، ') : '';
+          info.textContent = top.length ? 'تبدو أقرب إلى: ' + top.map(c => catLabel(c)).join('، ') : '';
           chips.innerHTML = ''; chips.append(h('span', { class: 'muted', style: { alignSelf: 'center' } }, 'النوع:'));
           const all = h('button', { type: 'button', class: 'on' }, 'الأقرب بصريًا');
           const btns = [all];
           all.onclick = () => { btns.forEach(b => b.classList.remove('on')); all.classList.add('on'); meta.category = ''; show(ranked); };
           chips.append(all);
-          for (const [v, t] of CATS.filter(c => c[0])) {
+          for (const tt of TAX.filter(x => x.id !== 'facade')) {
+            const v = tt.id, t = tt.ar;
             const b = h('button', { type: 'button' }, t); btns.push(b);
             b.onclick = async () => {
-              btns.forEach(x => x.classList.remove('on')); b.classList.add('on'); meta.category = CAT_FROM[v] || '';
+              btns.forEach(x => x.classList.remove('on')); b.classList.add('on'); meta.category = legacyCat({ cat: v });
               status.textContent = 'جارٍ البحث في هذا النوع…';
-              const more = await poolFor([tagCat(v.split(' '), v), tagCat([...v.split(' '), ...colorWords(feat).join(' ').split(' ')], v)], 40);
+              const more = await poolFor([Object.assign([], { _cat: v, _tax: { cat: v } }), Object.assign(colorWords(feat).join(' ').split(' ').filter(Boolean), { _cat: v, _tax: { cat: v } })], 60);
               const r2 = await rank(feat, more); status.textContent = `أقرب خامات «${t}» بصريًا للجزء المحدد:`; show(r2, v); finish(r2[0] ? similarity(r2[0].d) : 0);
             };
             chips.append(b);
@@ -405,7 +376,10 @@ export function renderMaterials(body) {
     (async () => {
       try {
         const kw = [...new Set((mat.keywords || []).flatMap(k => String(k).toLowerCase().split(/\s+/)))], base = (CAT_EN[mat.category] || '').split(' ').filter(Boolean);
-        const pool = await poolFor([kw, [...base, ...String(mat.color || '').toLowerCase().split(/\s+/)].filter(Boolean), base].filter(w => w.length), 20);
+        const tx = AI_TAX[mat.category];
+        const sets = () => [kw, [...base, ...String(mat.color || '').toLowerCase().split(/\s+/)].filter(Boolean), base].filter(w => w.length);
+        let pool = tx ? await poolFor([...withTax(sets(), tx), Object.assign([], { _tax: tx, _w: 1.1 })], 20) : [];
+        if (pool.length < 8) pool = await poolFor(sets(), 20);
         const feat = sel ? regionFeatures(shotImg, A, sel) : null;
         const ranked = feat ? await rank(feat, pool) : pool.map(m => ({ m, d: NaN }));
         grid.innerHTML = '';
@@ -449,7 +423,7 @@ export function renderMaterials(body) {
   /* ---------- التبويبات ---------- */
   const tabs = h('div', { class: 'tabs' });
   const holder = h('div');
-  const showTab = (k) => { holder.innerHTML = ''; holder.append(k === 'shot' ? shotTab : k === 'models' ? modelsTab : libTab); [...tabs.children].forEach(b => b.classList.toggle('on', b.dataset.k === k)); if (k === 'lib' && !grid.children.length) runSearch(); if (k === 'models' && !mGrid.children.length) loadModels(); };
+  const showTab = (k) => { holder.innerHTML = ''; holder.append(k === 'shot' ? shotTab : k === 'models' ? modelsTab : libTab); [...tabs.children].forEach(b => b.classList.toggle('on', b.dataset.k === k)); if (k === 'lib' && !grid.children.length) runSearch(); if (k === 'models') mdl.activate(); };
   for (const [k, t, ic] of [['shot', 'من صورة الشوت', 'image'], ['lib', 'مكتبة الخامات', 'search'], ['models', 'الموديلات', 'box']]) tabs.append(h('button', { type: 'button', 'data-k': k, onclick: () => showTab(k) }, ico(ic, 16), t));
   body.append(h('div', { class: 'rs' }, destBox, h('div', { class: 'panel' }, tabs, holder), cartBox));
   showTab('shot'); drawCart();

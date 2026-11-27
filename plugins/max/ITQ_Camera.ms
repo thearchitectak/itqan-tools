@@ -125,11 +125,21 @@ rollout ITQ_CameraTools "ITQ Camera Tools" width:240
 		button a916 "9:16 portrait" width:96
 		spinner spLong "Long side (px):" range:[100,20000,2000] type:#integer fieldwidth:50
 	)
-	group "Composition guides"
+	group "Composition guides (combine any)"
 	(
-		dropdownlist ddG items:#("Rule of thirds", "Golden ratio", "Diagonals", "Golden triangles", "Center + thirds")
-		colorpicker cpG "Color:" color:(color 255 200 40) across:2
-		checkbutton cbG "Show" width:80
+		checkbox g1 "Rule of thirds" across:2 checked:true
+		checkbox g2 "Golden grid"
+		checkbox g3 "Golden cross" across:2
+		checkbox g4 "Diagonals"
+		checkbox g5 "Golden triangles" across:2
+		checkbox g6 "Center cross"
+		checkbox g7 "Golden spiral" across:2
+		checkbox g8 "Fibonacci circles"
+		checkbox cbFH "Flip horizontal" across:2
+		checkbox cbFV "Flip vertical"
+		spinner spTh "Line thickness:" range:[1,3,1] type:#integer fieldwidth:30 align:#left across:2
+		colorpicker cpG "Color:" color:(color 255 200 40) align:#right
+		checkbutton cbG "Show guides" width:200
 	)
 	label lbl "" align:#left
 
@@ -152,8 +162,38 @@ rollout ITQ_CameraTools "ITQ Camera Tools" width:240
 	on a11 pressed do asp 1 1
 	on a45 pressed do asp 4 5
 	on a916 pressed do asp 9 16
-	on ddG selected i do (ITQ_GuideType = i; completeRedraw())
-	on cpG changed c do (ITQ_GuideColor = c; completeRedraw())
-	on cbG changed s do (ITQ_GuideType = ddG.selection; ITQ_GuideColor = cpG.color; ITQ_ToggleGuides state:s; displaySafeFrames = true)
-	on ITQ_CameraTools open do (try (cbG.state = ITQ_GuidesOn; ddG.selection = ITQ_GuideType) catch ())
+	fn guideBoxes = #(g1, g2, g3, g4, g5, g6, g7, g8)
+	fn pushGuides =
+	(
+		ITQ_GuideSet = for c in guideBoxes() collect c.checked
+		ITQ_GuideFlipH = cbFH.checked
+		ITQ_GuideFlipV = cbFV.checked
+		ITQ_GuideThick = spTh.value
+		ITQ_GuideColor = cpG.color
+		completeRedraw()
+	)
+	on g1 changed st do pushGuides()
+	on g2 changed st do pushGuides()
+	on g3 changed st do pushGuides()
+	on g4 changed st do pushGuides()
+	on g5 changed st do pushGuides()
+	on g6 changed st do pushGuides()
+	on g7 changed st do pushGuides()
+	on g8 changed st do pushGuides()
+	on cbFH changed st do pushGuides()
+	on cbFV changed st do pushGuides()
+	on spTh changed v do pushGuides()
+	on cpG changed c do pushGuides()
+	on cbG changed st do (pushGuides(); displaySafeFrames = true; ITQ_ToggleGuides state:st)
+	on ITQ_CameraTools open do
+	(
+		try
+		(
+			local bx = guideBoxes()
+			for i = 1 to bx.count do bx[i].checked = ITQ_GuideSet[i]
+			cbFH.checked = ITQ_GuideFlipH; cbFV.checked = ITQ_GuideFlipV; spTh.value = ITQ_GuideThick; cpG.color = ITQ_GuideColor
+			cbG.state = ITQ_GuidesOn
+		)
+		catch ()
+	)
 )

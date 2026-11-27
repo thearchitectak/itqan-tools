@@ -500,7 +500,15 @@ function vizSettings() {
       field('وحدات إضافية لدقة 4K', bind(inp({ type: 'number', min: 0 }), V.sizeCost, '4K', 'num')),
       field('الحد اليومي لكل كود (بالوحدات)', bind(inp({ type: 'number', min: 0 }), V, 'dailyPerCode', 'num'), 'يمكن تخصيصه لكل عميل عند إنشاء الكود. صفر = بلا حد'),
       field('إن جُعلت الأداة مجانية: الحد اليومي لكل زائر', bind(inp({ type: 'number', min: 0 }), V, 'freeDailyPerIp', 'num'))),
-    pluginMakerSettings());
+    pluginMakerSettings(), modelsSettings());
+}
+
+function modelsSettings() {
+  const M = cfg.models = Object.assign({ sketchfabClientId: '' }, cfg.models || {});
+  return h('div', { style: { marginTop: '18px', paddingTop: '14px', borderTop: '1px solid var(--line)' } },
+    h('h3', { style: { marginTop: 0 } }, 'مكتبة الموديلات (Sketchfab)'),
+    h('p', { class: 'muted' }, 'البحث في Sketchfab يعمل دون إعداد. للتنزيل المباشر يشترط Sketchfab أن يسجّل كل مستخدم دخوله بحسابه: بدون معرّف تطبيق يلصق المستخدم مفتاح API من حسابه، ومع معرّف تطبيق OAuth يظهر له زر «تسجيل الدخول بحساب Sketchfab». اطلب معرّف التطبيق من Sketchfab (Developers ← OAuth)، واجعل عنوان الرجوع: ' + location.origin + '/sketchfab-callback.html'),
+    h('div', { class: 'opts' }, field('معرّف تطبيق OAuth (Client ID)', bind(inp({ dir: 'ltr', placeholder: 'اختياري' }), M, 'sketchfabClientId'))));
 }
 
 function pluginMakerSettings() {

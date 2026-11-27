@@ -19,7 +19,7 @@ Hard rules for every script you write:
 - Never use "return" inside a try(...) block (MAXScript implements return with exceptions, so catch swallows it). Use a result variable.
 - MAXScript is case-insensitive: a local variable must never have the same name as any function in the file, and never use built-in names as variables (e, pi, ok, mesh, length, distance, angle, random, seed, copy, delete, select, box, plane, point, line, text, name, material, pos, scale, transform, center, width, height, color, units, selection, objects, geometry, red, green, blue, white, black).
 - Every user setting is a parameter in a "parameters main rollout:params" block, bound to a control with ui:, with sensible defaults, ranges and type:#worldUnits for distances. Group controls with "group". English UI labels (short). Add a "Seed" spinner for anything random and call seed() with it so results are deterministic.
-- Keep it fast: avoid per-vertex string ops, preallocate arrays where possible, guard against empty input and huge counts (cap with a sensible limit and show it in a label).
+- Keep it fast and smooth in the viewport: for heavy geometry add an "Auto update" checkbox with an "Update now" button (reuse the last result while it is off), and build a lighter preview while a spinner is being dragged (spinner buttondown/buttonup events), the full result on release. Avoid per-vertex string ops, preallocate arrays where possible, guard against empty input and huge counts (cap with a sensible limit and show it in a label).
 - Clean, commented code. A header comment with the plugin name, what it does and how to use it.
 - Output ONLY the complete script inside one \`\`\`maxscript code block. No explanation outside the block.`;
 
