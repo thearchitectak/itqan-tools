@@ -1,0 +1,10 @@
+// الإصدارات المدعومة لكل أداة تعمل داخل البرامج (مصدر واحد يُعرض في الموقع وفي الملفات)
+export const COMPAT = {
+  'max-plugins': { app: '3ds Max', from: 2016, to: 2027, extra: 'Corona و V-Ray وأي ريندر' },
+  'plugin-maker': { app: '3ds Max', from: 2020, to: 2027, extra: 'البلجنز الناتجة MAXScript' },
+  'project-manager': { app: '3ds Max', from: 2025, to: 2027, extra: 'Python 3 و PySide6 المضمّنان في ماكس — والبرنامج المستقل: Windows 10 / 11 (64-bit)' },
+  'mat-studio': { app: '3ds Max', from: 2016, to: 2027, extra: 'Corona (كل الإصدارات) و V-Ray 3 فأحدث — استيراد الموديلات: 2017 فأحدث' },
+  'tex-maps': { app: '3ds Max', from: 2016, to: 2027, extra: 'Corona (كل الإصدارات) و V-Ray 3 فأحدث' },
+  'lighting': { app: '3ds Max', from: 2016, to: 2027, extra: 'Corona (كل الإصدارات) و V-Ray 3 فأحدث' },
+};
+export const compatText = (id) => { const c = COMPAT[id]; return c ? `${c.app} ${c.from} – ${c.to}` : ''; };

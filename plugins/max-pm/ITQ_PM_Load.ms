@@ -1,4 +1,6 @@
--- ITQAN Tools | Project Manager loader (Python + PySide6, 3ds Max 2025 or newer)
+-- ITQAN Tools | Project Manager loader (Python + PySide6, 3ds Max 2025 - 2027)
+-- Supported: 3ds Max 2025 - 2027 (Python 3 + PySide6 are built into these versions)
+if (maxVersion())[1] >= 27000 do
 (
 	try (if heapSize < 536870912 then heapSize = 536870912) catch ()
 	local d = (getDir #userScripts) + "\\ITQAN\\pm\\python"
@@ -10,5 +12,5 @@
 macroScript ITQ_ProjectManager_MS category:"ITQAN Tools" buttonText:"Project Manager" tooltip:"ITQAN Project Manager (assets, missing files, project)"
 (
 	try (python.Execute "import itq_pm; itq_pm.show()")
-	catch (messageBox ("ITQAN Project Manager needs 3ds Max 2025 or newer (Python 3 + PySide6).\n\n" + (getCurrentException())) title:"ITQAN Tools")
+	catch (messageBox ("ITQAN Project Manager needs 3ds Max 2025 - 2027 (Python 3 + PySide6).\n\n" + (getCurrentException())) title:"ITQAN Tools")
 )

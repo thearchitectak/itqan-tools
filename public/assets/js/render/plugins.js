@@ -43,13 +43,14 @@ export function renderMaxPlugins(body) {
   };
   body.append(
     h('div', { class: 'panel pg-hero' },
-      h('div', {}, h('h2', { style: { margin: '0 0 6px' } }, 'حزمة ITQAN Tools لـ 3ds Max'), h('p', { class: 'muted', style: { margin: 0 } }, 'بلجنز مكتوبة بـ MAXScript تعمل على 3ds Max من إصدار 2016 حتى أحدث إصدار، مع Corona و V-Ray. '), ver),
+      h('div', {}, h('h2', { style: { margin: '0 0 6px' } }, 'حزمة ITQAN Tools لـ 3ds Max'), h('p', { class: 'muted', style: { margin: 0 } }, 'بلجنز مكتوبة بـ MAXScript تعمل على 3ds Max من 2016 إلى 2027، مع Corona و V-Ray وأي ريندر. '), ver),
       btn),
     h('div', { class: 'pg-grid' }, ...READY.map(p => h('div', { class: 'panel pg-card' },
       h('div', { class: 'pg-card-h' }, ico(p.icon, 22), h('div', {}, h('b', {}, p.title), h('div', { class: 'muted', style: { fontSize: '12px' } }, p.kind))),
       h('p', {}, p.desc),
       h('ul', { class: 'pg-list' }, ...p.params.map(x => h('li', {}, x))),
-      h('p', { class: 'muted', style: { fontSize: '13px', margin: 0 } }, h('b', {}, 'الاستخدام: '), p.use)))),
+      h('p', { class: 'muted', style: { fontSize: '13px', margin: 0 } }, h('b', {}, 'الاستخدام: '), p.use),
+      h('small', { class: 'compat-chip' }, '✓ ', h('bdi', { dir: 'ltr' }, '3ds Max 2016 – 2027'))))),
     h('div', { class: 'panel' }, h('h3', { style: { marginTop: 0 } }, 'طريقة التثبيت'), h('ol', { class: 'pg-list' }, ...STEPS.map(s => h('li', {}, s))),
       h('p', { class: 'muted', style: { margin: '8px 0 0', fontSize: '13px' } }, 'لإزالة الأدوات: افتح لوحة ITQAN واضغط Uninstall ثم أعد تشغيل 3ds Max. المشاهد التي استُخدم فيها مولّد الأرضيات تحتاج إلى وجود البلجن عند فتحها، فاحتفظ بالحزمة أو حوّل الأرضية إلى Editable Poly قبل مشاركة الملف.')));
 }
@@ -77,7 +78,7 @@ export function renderProjectManager(body) {
   };
   body.append(
     h('div', { class: 'panel pg-hero' },
-      h('div', {}, h('h2', { style: { margin: '0 0 6px' } }, 'مدير المشاريع — ITQAN Project Manager'), h('p', { class: 'muted', style: { margin: 0 } }, 'لوحة تُثبَّت داخل 3ds Max 2025 أو أحدث، بواجهة عربية (أو إنجليزية)، وتعمل مع Corona و V-Ray. '), ver),
+      h('div', {}, h('h2', { style: { margin: '0 0 6px' } }, 'مدير المشاريع — ITQAN Project Manager'), h('p', { class: 'muted', style: { margin: 0 } }, 'لوحة تُثبَّت داخل 3ds Max من 2025 إلى 2027، بواجهة عربية (أو إنجليزية)، وتعمل مع Corona و V-Ray. '), ver),
       btn),
     pmAppPanel(),
     h('div', { class: 'pm-shots' }, h('img', { src: '/assets/img/pm-library.jpg', alt: 'تبويب المكتبة', loading: 'lazy' }), h('img', { src: '/assets/img/pm-scene.jpg', alt: 'تبويب المشهد والمشروع', loading: 'lazy' })),
@@ -87,7 +88,7 @@ export function renderProjectManager(body) {
       h('li', {}, 'تظهر اللوحة وتطلب كود الاشتراك أول مرة. الكود يعمل على عدد الأجهزة المحدد في اشتراكك.'),
       h('li', {}, 'أضف مجلدات مكتباتك من زر «+». ويُستحسن إضافة مجلد مكتبة إتقان (ITQAN_Materials) الذي تحفظ فيه الخامات والموديلات من الموقع.'),
       h('li', {}, 'لفتحها لاحقًا: Customize ← Customize User Interface ← Toolbars ← Category: ITQAN Tools ← Project Manager، واسحب الزر إلى أي شريط.')),
-      h('p', { class: 'muted', style: { margin: '8px 0 0', fontSize: '13px' } }, 'يتحقق من الاشتراك عبر الإنترنت مرة كل 12 ساعة، ويستمر في العمل دون إنترنت لعدة أيام. يتطلب 3ds Max 2025 أو أحدث (Python 3 و PySide6 مضمّنان فيه).')));
+      h('p', { class: 'muted', style: { margin: '8px 0 0', fontSize: '13px' } }, 'يتحقق من الاشتراك عبر الإنترنت مرة كل 12 ساعة، ويستمر في العمل دون إنترنت لعدة أيام. يعمل على 3ds Max من 2025 إلى 2027 (Python 3 و PySide6 مضمّنان فيها)، ولا يعمل على الإصدارات الأقدم لأنها لا تحتوي عليهما.')));
 }
 
 function pmAppPanel() {
@@ -101,7 +102,8 @@ function pmAppPanel() {
   };
   return h('div', { class: 'panel pg-hero' },
     h('div', {}, h('h3', { style: { margin: '0 0 6px' } }, 'البرنامج المستقل لويندوز' + (CONFIG.pmApp?.version ? ' — الإصدار ' + CONFIG.pmApp.version : '')),
-      h('p', { class: 'muted', style: { margin: 0 } }, 'يعمل دون فتح 3ds Max: فهرس دائم وبحث لحظي في مكتباتك الضخمة، ووسوم وتصنيفات خاصة بك، والبحث عن المكررات، وإعادة التسمية الجماعية، وصفحة لمشاريعك تقرأ ملفات ماكس وتكتشف الملفات المفقودة دون فتحها وتؤرشف المشروع في ZIP. ويرسل أي عنصر إلى 3ds Max المفتوح بضغطة، أو اسحبه إلى أي برنامج. الكود نفسه يعمل في البرنامج وفي اللوحة داخل ماكس.')),
+      h('p', { class: 'muted', style: { margin: 0 } }, 'يعمل دون فتح 3ds Max: فهرس دائم وبحث لحظي في مكتباتك الضخمة، ووسوم وتصنيفات خاصة بك، والبحث عن المكررات، وإعادة التسمية الجماعية، وصفحة لمشاريعك تقرأ ملفات ماكس وتكتشف الملفات المفقودة دون فتحها وتؤرشف المشروع في ZIP. ويرسل أي عنصر إلى 3ds Max المفتوح بضغطة، أو اسحبه إلى أي برنامج. الكود نفسه يعمل في البرنامج وفي اللوحة داخل ماكس.'),
+      h('p', { class: 'compat-line', style: { marginTop: '8px' } }, h('b', {}, 'يعمل على: '), 'Windows 10 / 11 (64-bit) — والإدراج المباشر في 3ds Max من 2025 إلى 2027')),
     btn);
 }
 
@@ -127,7 +129,7 @@ function mzpFor(spec, code) {
   const run = ['name "' + (spec.name || cls).replace(/"/g, '') + '"', 'version 1.0', 'extract to "$userScripts\\ITQAN\\Custom\\"', `run "$userScripts\\ITQAN\\Custom\\${cls}_install.ms"`, `drop "$userScripts\\ITQAN\\Custom\\${cls}_install.ms"`, 'clear temp on MAX exit'].join('\r\n') + '\r\n';
   const nm = (spec.name || cls).replace(/["\\]/g, ''), where = spec.type === 'tool' ? 'Customize User Interface > Toolbars > Category: ITQAN Tools' : spec.type === 'object' ? 'Create panel > Geometry > ITQAN Tools' : 'Modifier List';
   const inst = [
-    `-- ITQAN Tools | installer for ${nm}`, '(', '	try (if heapSize < 536870912 then heapSize = 536870912) catch ()',
+    `-- ITQAN Tools | installer for ${nm}`, '-- Supported: 3ds Max 2020 - 2027', '(', '	try (if heapSize < 536870912 then heapSize = 536870912) catch ()',
     String.raw`	local s = (getDir #userStartupScripts) + "\\ITQ_Custom_` + cls + '.ms"',
     '	local f = createFile s',
     String.raw`	format "try (if heapSize < 536870912 then heapSize = 536870912) catch ()\n" to:f`,

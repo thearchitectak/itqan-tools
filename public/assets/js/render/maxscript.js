@@ -250,6 +250,7 @@ export function materialScript(info, renderer) {
   const fn = isC ? 'itq_corona' : 'itq_vray';
   const rName = isC ? 'Corona Renderer' : 'V-Ray';
   return `-- ITQAN Tools (أدوات إتقان) | ${rName} material: ${info.key}
+-- Supported: 3ds Max 2016 - 2027 | Corona (all versions) / V-Ray 3 or newer
 -- Source: ${info.source} | License: ${info.license}
 -- How to use: select objects in 3ds Max, then drag this file into the viewport
 -- (or Scripting > Run Script). The material is created from the maps in this folder,
@@ -274,6 +275,7 @@ ${impLine(info, isC)}	if m == undefined then messageBox "${rName} is not install
 // سكربت الإعداد في المجلد الرئيسي: ينشئ مكتبتي ITQAN_Corona.mat و ITQAN_VRay.mat ويزامنهما تلقائيًا عند تشغيل ماكس
 export function setupScript() {
   return `-- ITQAN Tools (أدوات إتقان) | Material Library Setup
+-- Supported: 3ds Max 2016 - 2027 | Corona (all versions) / V-Ray 3 or newer
 -- Run this file ONCE in 3ds Max (drag into the viewport or Scripting > Run Script).
 -- It will:
 --   1) build two material libraries from the "Materials" folder next to this file:
@@ -428,6 +430,7 @@ export function renderScript(o) {
   const S = SCENES[o.scene] || SCENES.exterior_day, isC = o.renderer === 'corona', fin = o.quality === 'final';
   const iesList = (o.ies || []).map(x => `#(@"${x.file.replace(/\//g, '\\')}", ${x.lm}, ${x.cct})`).join(', ');
   return `-- ITQAN Tools (أدوات إتقان) | Lighting & render setup
+-- Supported: 3ds Max 2016 - 2027 | Corona (all versions) / V-Ray 3 or newer
 -- Renderer: ${isC ? 'Corona' : 'V-Ray'} | Scene: ${o.scene} | Quality: ${fin ? 'final' : 'preview'} | ${o.width}x${o.height}
 -- Run in 3ds Max 2025 (drag into the viewport or Scripting > Run Script).
 -- Optional: to create IES spotlights, first place Point helpers (Create > Helpers > Point) where the spots are,

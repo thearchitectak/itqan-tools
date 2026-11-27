@@ -96,9 +96,124 @@ def _shell_thumb(path, size=SIZE):
         return None
 
 
+# ---------------------------------------------------------------- IES preview (light on a wall)
+def _ies_candela(path):
+    """(vertical angles, average candela per angle) from an IES (LM-63) file."""
+    with open(path, "r", encoding="latin-1", errors="ignore") as f:
+        text = f.read()
+    i = text.upper().find("TILT=")
+    if i < 0:
+        return None
+    rest = text[i:].split("\n", 1)[1] if "\n" in text[i:] else ""
+    nums = []
+    for tok in rest.replace(",", " ").split():
+        try:
+            nums.append(float(tok))
+        except ValueError:
+            pass
+    if len(nums) < 13:
+        return None
+    nv, nh = int(nums[3]), int(nums[4])
+    k = 13
+    va = nums[k:k + nv]
+    k += nv + nh
+    cand = nums[k:k + nv * nh]
+    if len(va) != nv or len(cand) != nv * nh or nv < 2:
+        return None
+    avg = [sum(cand[h * nv + v] for h in range(nh)) / nh for v in range(nv)]
+    return va, avg
+
+
+def render_ies(path, size=SIZE):
+    data = _ies_candela(path)
+    if not data:
+        return None
+    va, cd = data
+
+    def inten(theta):
+        if theta <= va[0]:
+            return cd[0]
+        for j in range(1, len(va)):
+            if theta <= va[j]:
+                t = (theta - va[j - 1]) / max(va[j] - va[j - 1], 1e-6)
+                return cd[j - 1] + (cd[j] - cd[j - 1]) * t
+        return 0.0
+    import math
+    n = 96  # computed at low resolution, then smoothly scaled
+    d = 0.35  # light-to-wall distance (in image heights)
+    vals = [0.0] * (n * n)
+    for y in range(n):
+        py = (y + 0.5) / n * 1.6 - 0.1      # below the light (top margin)
+        for x in range(n):
+            px = (x + 0.5) / n * 1.6 - 0.8
+            r = math.sqrt(px * px + py * py + d * d)
+            if py <= 0:
+                continue
+            theta = math.degrees(math.acos(max(-1.0, min(1.0, py / r))))
+            vals[y * n + x] = inten(theta) * d / (r * r * r)
+    m = sorted(vals)[int(len(vals) * 0.995)] or 1.0
+    buf = bytearray(n * n * 4)
+    for i, v in enumerate(vals):
+        e = min(1.0, v / m) ** 0.6
+        buf[i * 4 + 0] = int(40 + 175 * e)   # B
+        buf[i * 4 + 1] = int(42 + 203 * e)   # G
+        buf[i * 4 + 2] = int(48 + 207 * e)   # R
+        buf[i * 4 + 3] = 255
+    img = QtGui.QImage(bytes(buf), n, n, n * 4, QtGui.QImage.Format_RGB32).copy()
+    img = img.scaled(size, size, QtCore.Qt.IgnoreAspectRatio, QtCore.Qt.SmoothTransformation)
+    p = QtGui.QPainter(img)
+    p.setRenderHint(QtGui.QPainter.Antialiasing)
+    p.setBrush(QtGui.QColor("#fde68a"))
+    p.setPen(QtCore.Qt.NoPen)
+    p.drawEllipse(QtCore.QPointF(size / 2.0, size * 0.06), size * 0.03, size * 0.03)
+    p.end()
+    return img
+
+
+# ---------------------------------------------------------------- 3ds Max reads anything (HDR, EXR, PSD, TIF…) — main thread only
+def max_thumb(asset, size=SIZE):
+    src = asset.preview or asset.path
+    try:
+        mtime = os.path.getmtime(src)
+    except Exception:
+        return None
+    cf = _cache_file(src, mtime)
+    if os.path.isfile(cf):
+        img = QtGui.QImage(cf)
+        if not img.isNull():
+            return img
+    try:
+        from pymxs import runtime as rt
+        b = rt.openBitMap(src)
+        if b is None:
+            return None
+        w, h = float(b.width), float(b.height)
+        sc = min(size / w, size / h, 1.0)
+        sm = rt.Bitmap(max(1, int(w * sc)), max(1, int(h * sc)))
+        rt.copy(b, sm)
+        os.makedirs(os.path.dirname(cf), exist_ok=True)
+        sm.filename = cf
+        rt.save(sm)
+        rt.close(sm)
+        rt.close(b)
+        img = QtGui.QImage(cf)
+        return img if not img.isNull() else None
+    except Exception:
+        return None
+
+
+def needs_max(asset):
+    """True when only 3ds Max can make the thumbnail (HDR/EXR/PSD… that Qt and Windows cannot read)."""
+    src = (asset.preview or asset.path).lower()
+    return src.endswith((".hdr", ".exr", ".psd", ".tif", ".tiff", ".tga", ".dds", ".tx", ".bmp", ".webp", ".jpg", ".jpeg", ".png"))
+
+
 def make_thumb(asset):
-    """Runs in a worker thread. Returns a QImage (cached on disk)."""
-    src = asset.preview or ""
+    """Runs in a worker thread. Returns a QImage (cached on disk), or None when no real thumbnail could be made here."""
+    if asset.kind == "ies":
+        src = asset.path
+    else:
+        src = asset.preview or ""
     key_path = src or asset.path
     try:
         mtime = os.path.getmtime(key_path)
@@ -110,12 +225,23 @@ def make_thumb(asset):
         if not img.isNull():
             return img
     img = None
-    if src and os.path.isfile(src):
-        img = _read_scaled(src)
-    if img is None and asset.kind in ("scene", "model") and not asset.is_dir:
-        img = _shell_thumb(asset.path)
+    if asset.kind == "ies":
+        try:
+            img = render_ies(asset.path)
+        except Exception:
+            img = None
+    elif src and os.path.isfile(src):
+        if not src.lower().endswith((".hdr", ".exr")):
+            img = _read_scaled(src)
+        if img is None:
+            img = _shell_thumb(src)
+    elif asset.kind in ("scene", "model", "hdri", "map") and not asset.is_dir:
+        if not asset.path.lower().endswith((".hdr", ".exr")):
+            img = _read_scaled(asset.path) if asset.kind == "map" else None
+        if img is None:
+            img = _shell_thumb(asset.path)
     if img is None:
-        return type_icon(asset.kind, asset.ext)
+        return None
     try:
         os.makedirs(os.path.dirname(cf), exist_ok=True)
         img.convertToFormat(QtGui.QImage.Format_RGB32).save(cf, "JPG", 88)

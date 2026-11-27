@@ -1,3 +1,4 @@
+import { COMPAT, compatText } from './compat.js';
 import { h, $, $$, ico, esc, iconMarkup, safeImg } from './ui.js';
 import { icon } from './icons.js';
 import { getCategories, getGroups, groupOf, mergeConfig, resolveTools } from './defaults.js';
@@ -77,7 +78,7 @@ function toolCard(t) {
     t.badge ? h('span', { class: 'badge' }, t.badge) : null,
     t.paid ? h('span', { class: 'pro-badge' + (hasTool(t.id) ? ' on' : ''), title: hasTool(t.id) ? 'مفعّلة باشتراكك' : 'تعمل بكود اشتراك', html: icon(hasTool(t.id) ? 'badge-check' : 'lock', 13) }, hasTool(t.id) ? ' مفعّلة' : ' احترافية') : null,
     safeImg(t.image) ? h('span', { class: 'ic img' }, h('img', { src: safeImg(t.image), alt: '' })) : h('span', { class: 'ic', style: { background: t.color }, html: iconMarkup(t.icon, t.iconSvg, 26) }),
-    h('h3', {}, t.title), h('p', {}, t.desc));
+    h('h3', {}, t.title), h('p', {}, t.desc), COMPAT[t.id] ? h('small', { class: 'compat-chip', title: 'الإصدارات المدعومة' }, '✓ ', h('bdi', { dir: 'ltr' }, compatText(t.id))) : null);
 }
 
 const countLabel = n => (n === 1 ? 'أداة واحدة' : n === 2 ? 'أداتان' : `${n} ${n <= 10 ? 'أدوات' : 'أداة'}`);
@@ -198,7 +199,8 @@ export function toolShell(t) {
   const app = $('#app'); app.innerHTML = '';
   const body = h('div', { class: 'tool-body' });
   const page = h('div', { class: 'container tool-page', style: { '--tool-color': t.color } },
-    h('div', { class: 'tool-head' }, h('span', { class: 'ic', style: { background: t.color }, html: iconMarkup(t.icon, t.iconSvg, 34) }), h('h1', {}, t.title), h('p', {}, t.desc)),
+    h('div', { class: 'tool-head' }, h('span', { class: 'ic', style: { background: t.color }, html: iconMarkup(t.icon, t.iconSvg, 34) }), h('h1', {}, t.title), h('p', {}, t.desc),
+      COMPAT[t.id] ? h('p', { class: 'compat-line' }, h('b', {}, 'يعمل على: '), h('bdi', { dir: 'ltr' }, compatText(t.id)), COMPAT[t.id].extra ? ' — ' + COMPAT[t.id].extra : '') : null),
     body);
   page.style.setProperty('--tool-color', t.color);
   app.append(page);

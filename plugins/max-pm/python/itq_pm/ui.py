@@ -33,8 +33,8 @@ class ThumbJob(QtCore.QRunnable):
         try:
             img = thumbs.make_thumb(self.asset)
         except Exception:
-            img = thumbs.type_icon(self.asset.kind, self.asset.ext)
-        self.sig.thumb.emit(self.asset.path, img)
+            img = None
+        self.sig.thumb.emit(self.asset.path, img if img is not None else QtGui.QImage())
 
 
 class ListJob(QtCore.QRunnable):
@@ -80,11 +80,31 @@ class AssetModel(QtCore.QAbstractListModel):
         self.pool.setMaxThreadCount(max(2, min(6, QtCore.QThread.idealThreadCount())))
         self.placeholder = {}
         self.favs = set()
+        self.by_path = {}
+        # thumbnails only 3ds Max can read (HDR, EXR, PSD…) are made on the main thread, one at a time
+        self.max_queue = []
+        self.max_timer = QtCore.QTimer(self)
+        self.max_timer.setInterval(40)
+        self.max_timer.timeout.connect(self._max_step)
 
     def set_assets(self, assets):
         self.beginResetModel()
         self.assets = assets
+        self.by_path = {a.path: a for a in assets}
+        self.max_queue = []
         self.endResetModel()
+
+    def _max_step(self):
+        if not self.max_queue:
+            self.max_timer.stop()
+            return
+        a = self.max_queue.pop(0)
+        img = thumbs.max_thumb(a)
+        if img is None or img.isNull():
+            self.pix[a.path] = self._place(a)
+            self._changed(a.path)
+        else:
+            self._on_thumb(a.path, img)
 
     def set_size(self, s):
         self.size = s
@@ -121,16 +141,29 @@ class AssetModel(QtCore.QAbstractListModel):
             return a
         return None
 
-    def _on_thumb(self, path, img):
-        self.pending.discard(path)
-        if img.isNull():
-            return
-        self.pix[path] = _square(img, self.size)
+    def _changed(self, path):
         for i, a in enumerate(self.assets):
             if a.path == path:
                 ix = self.index(i)
                 self.dataChanged.emit(ix, ix, [QtCore.Qt.DecorationRole])
                 break
+
+    def _on_thumb(self, path, img):
+        self.pending.discard(path)
+        if img.isNull():
+            a = self.by_path.get(path)
+            if a is None:
+                return
+            if pymxs is not None and thumbs.needs_max(a):
+                if a not in self.max_queue:
+                    self.max_queue.append(a)
+                    self.max_timer.start()
+            else:
+                self.pix[path] = self._place(a)
+                self._changed(path)
+            return
+        self.pix[path] = _square(img, self.size)
+        self._changed(path)
 
     def flags(self, idx):
         f = super().flags(idx)
@@ -221,7 +254,7 @@ class PMWidget(QtWidgets.QWidget):
         foot = QtWidgets.QHBoxLayout()
         lic = self.s.get("licence", {}) or {}
         who = lic.get("name") or core.LIC_NAME
-        self.footer = QtWidgets.QLabel((tr("licensed_to") + who + "  ·  " if who else "") + "v" + __version__)
+        self.footer = QtWidgets.QLabel((tr("licensed_to") + who + "  ·  " if who else "") + "v" + __version__ + "  ·  3ds Max 2025 – 2027")
         self.footer.setStyleSheet("color:#888;font-size:11px")
         langb = QtWidgets.QToolButton()
         langb.setText(tr("lang"))

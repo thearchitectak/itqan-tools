@@ -432,6 +432,7 @@ export function renderMaterials(body) {
 // سكربت استيراد موديل إلى 3ds Max (FBX بإعدادات افتراضية مع تحويل الوحدات تلقائيًا)
 function modelImportScript(x, main, fmt) {
   return `-- ITQAN Tools | Import model: ${x.name.replace(/[^\x20-\x7e]/g, '')} (Poly Haven, CC0)
+-- Supported: 3ds Max 2016 - 2027 (FBX import)
 -- Drag this file into the 3ds Max viewport (or Scripting > Run Script).
 (
 	local dir = getFilenamePath (getThisScriptFilename())

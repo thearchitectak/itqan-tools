@@ -181,7 +181,7 @@ class MainWindow(QtWidgets.QMainWindow):
         lic = self.s.get("licence") or {}
         hm.addAction((tr("licensed_to") + (lic.get("name") or core.LIC_NAME or lic.get("code", ""))) or "—").setEnabled(False)
         hm.addAction(tr("logout"), self._logout)
-        hm.addAction("ITQAN Tools v" + __version__, lambda: QtGui.QDesktopServices.openUrl(QtCore.QUrl(core.SITE)))
+        hm.addAction("ITQAN Tools v" + __version__ + "  ·  Windows 10/11 (64-bit) · 3ds Max 2025 – 2027", lambda: QtGui.QDesktopServices.openUrl(QtCore.QUrl(core.SITE)))
 
         split = QtWidgets.QSplitter(QtCore.Qt.Horizontal)
         self.tree = QtWidgets.QTreeWidget()
@@ -477,7 +477,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.d_meta.setText("%s · %s" % (self.tr(dict(KINDS).get(a.kind, a.kind)), human(a.size) if a.size else "—"))
         self.d_path.setText(a.path)
         self.d_tags.setText(", ".join(index.tags_of(a.path)))
-        img = thumbs.make_thumb(a)
+        img = thumbs.make_thumb(a) or thumbs.type_icon(a.kind, a.ext)
         self.d_img.setPixmap(_square(img, 240))
 
     def _save_tags(self):
@@ -571,8 +571,8 @@ class MainWindow(QtWidgets.QMainWindow):
             n = 0
             for a in assets:
                 try:
-                    thumbs.make_thumb(a)
-                    n += 1
+                    if thumbs.make_thumb(a) is not None:
+                        n += 1
                 except Exception:
                     pass
             self.bus.thumbs_done.emit(n)
@@ -635,7 +635,7 @@ class MainWindow(QtWidgets.QMainWindow):
         scenes.sort(key=lambda p: -os.path.getmtime(p))
         for p in scenes:
             a = scan.asset_for(p)
-            it = QtWidgets.QListWidgetItem(QtGui.QIcon(_square(thumbs.make_thumb(a), 150)), os.path.basename(p))
+            it = QtWidgets.QListWidgetItem(QtGui.QIcon(_square(thumbs.make_thumb(a) or thumbs.type_icon(a.kind, a.ext), 150)), os.path.basename(p))
             it.setData(QtCore.Qt.UserRole, p)
             it.setToolTip(p)
             self.p_scenes.addItem(it)

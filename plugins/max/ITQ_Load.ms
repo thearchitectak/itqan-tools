@@ -1,4 +1,5 @@
 -- ITQAN Tools | loads every tool (called from the startup script)
+-- Supported: 3ds Max 2016 - 2027 (any renderer: Corona, V-Ray, Arnold, Scanline)
 (
 	-- reserve a large MAXScript memory heap once, so heavy tools (Floor Generator) never stall on garbage collection
 	try (if heapSize < 536870912 then heapSize = 536870912) catch ()

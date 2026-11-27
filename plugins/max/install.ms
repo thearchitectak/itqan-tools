@@ -1,4 +1,8 @@
 -- ITQAN Tools | installer (run by the .mzp package, or drag this file into 3ds Max)
+-- Supported: 3ds Max 2016 - 2027 (any renderer: Corona, V-Ray, Arnold, Scanline)
+if ((maxVersion())[1] < 18000) then
+	messageBox "ITQAN Tools needs 3ds Max 2016 or newer (supported: 3ds Max 2016 - 2027)." title:"ITQAN Tools"
+else
 (
 	local d = (getDir #userScripts) + "\\ITQAN\\"
 	local s = (getDir #userStartupScripts) + "\\ITQAN_Tools_Startup.ms"

@@ -254,6 +254,7 @@ function objImportScript(x, baseName, table, size) {
   const ascii = (s) => String(s || '').replace(/[^\x20-\x7e]/g, '').replace(/"/g, "'");
   const rows = table.map(t => `#("${t.name}", "${t.base}", "${t.normal}", "${t.rough}", "${t.metal}", "${t.ao}", "${t.opacity}", ${Number(t.roughness).toFixed(3)}, ${Number(t.metalness).toFixed(3)}, (color ${parseInt(t.color.slice(0, 2), 16)} ${parseInt(t.color.slice(2, 4), 16)} ${parseInt(t.color.slice(4, 6), 16)}))`).join(',\n\t\t');
   return `-- ITQAN Tools | Import model: ${ascii(x.name)}
+-- Supported: 3ds Max 2017 - 2027 (OBJ import + Physical Material)
 -- Source: ${ascii(x.url)}
 -- Author: ${ascii(x.author)} | License: ${ascii(x.licSlug || x.license)} — keep this credit with the model (Provided by Sketchfab).
 -- Drag this file into the 3ds Max viewport (or Scripting > Run Script).
@@ -467,7 +468,7 @@ export function renderModelsTab({ openWriter, phImportScript }) {
           out.push([base + rel, await r.blob()]);
         }
         out.push([base + `Import_${key}.ms`, new Blob(['﻿' + phImportScript(x, mf.files[0][0], mf.fmt).replace(/\r?\n/g, '\r\n')], { type: 'text/plain' })]);
-        out.push([base + 'model_info.txt', new Blob(['﻿' + [`name=${x.name}`, 'source=Poly Haven', `url=${x.url}`, 'license=CC0 1.0 (public domain)', `format=${mf.fmt}`, `texture_resolution=${mf.res}`, `category=${MTAX_BY[x.cat]?.ar} / ${mSubLabel(x.cat, x.sub)}`].join('\r\n')], { type: 'text/plain' })]);
+        out.push([base + 'model_info.txt', new Blob(['﻿' + [`name=${x.name}`, 'source=Poly Haven', `url=${x.url}`, 'license=CC0 1.0 (public domain)', `format=${mf.fmt}`, `texture_resolution=${mf.res}`, 'max_versions=3ds Max 2016 - 2027', `category=${MTAX_BY[x.cat]?.ar} / ${mSubLabel(x.cat, x.sub)}`].join('\r\n')], { type: 'text/plain' })]);
       } else {
         st.textContent = 'جارٍ طلب التنزيل من Sketchfab…';
         const [dl, meta] = await Promise.all([sfDownloadInfo(x.id, getAuth()), sfModelInfo(x.id)]);

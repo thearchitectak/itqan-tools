@@ -1,4 +1,5 @@
 -- ITQAN Tools | Camera tools: create from view, eye height, vertical correction, focal and aspect presets
+-- Supported: 3ds Max 2016 - 2027 (any renderer: Corona, V-Ray, Arnold, Scanline)
 global ITQ_CameraTools
 
 fn ITQ_SetProp obj names val =

@@ -38,13 +38,42 @@ def _find_preview(folder, names=PREVIEW_NAMES):
     return ""
 
 
+MAP_HINTS = ("_basecolor.", "_diffuse.", "_albedo.", "_color.", "_col.", "_diff.")
+
+
+def material_preview(folder):
+    """Best image to show for a material folder: preview.jpg, else its base colour / diffuse map."""
+    pv = _find_preview(folder)
+    if pv:
+        return pv
+    best = ""
+    try:
+        for root, dirs, files in os.walk(folder):
+            dirs[:] = [d for d in dirs if d.lower() != "imperfections"]
+            for f in files:
+                low = f.lower()
+                if any(h in low for h in MAP_HINTS) and os.path.splitext(low)[1] in IMG:
+                    return os.path.join(root, f)
+                if not best and os.path.splitext(low)[1] in IMG:
+                    best = os.path.join(root, f)
+            if root.count(os.sep) - folder.count(os.sep) > 2:
+                break
+    except Exception:
+        pass
+    return best
+
+
 def package_kind(folder):
-    """A folder can be one asset: an ITQAN material (material_info.txt) or a model package (model_info.txt / Import_*.ms)."""
+    """A folder can be one asset: an ITQAN material (material_info.txt, or <key>_Corona / <key>_VRay subfolders)
+    or a model package (model_info.txt / Import_*.ms)."""
     try:
         names = [n.lower() for n in os.listdir(folder)]
     except Exception:
         return ""
     if "material_info.txt" in names or "material.ini" in names:
+        return "material"
+    key = os.path.basename(folder.rstrip("\\/")).lower()
+    if key + "_corona" in names or key + "_vray" in names:
         return "material"
     if "model_info.txt" in names or any(n.startswith("import_") and n.endswith(".ms") for n in names):
         return "model"
@@ -84,7 +113,9 @@ def file_kind(path):
 def asset_for(path):
     if os.path.isdir(path):
         k = package_kind(path)
-        return Asset(path, k, True, _find_preview(path)) if k else None
+        if not k:
+            return None
+        return Asset(path, k, True, material_preview(path) if k == "material" else _find_preview(path))
     k = file_kind(path)
     if not k:
         return None

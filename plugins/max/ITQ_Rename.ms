@@ -1,4 +1,5 @@
 -- ITQAN Tools | Batch rename the selection
+-- Supported: 3ds Max 2016 - 2027 (any renderer: Corona, V-Ray, Arnold, Scanline)
 global ITQ_Rename
 
 rollout ITQ_Rename "ITQ Batch Rename" width:240

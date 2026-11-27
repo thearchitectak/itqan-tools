@@ -1,4 +1,5 @@
 -- ITQAN Tools | Composition guides drawn inside the render frame of the active viewport
+-- Supported: 3ds Max 2016 - 2027 (any renderer: Corona, V-Ray, Arnold, Scanline)
 -- Guides: rule of thirds, golden ratio grid, golden cross, diagonals, golden triangles, center,
 -- golden (Fibonacci) spiral, Fibonacci circles. Several can be shown together; flip and thickness options.
 global ITQ_GuideSet

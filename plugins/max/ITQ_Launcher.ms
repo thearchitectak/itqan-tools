@@ -1,4 +1,5 @@
 -- ITQAN Tools | Launcher panel and macroScripts (Customize > Toolbars > Category "ITQAN Tools")
+-- Supported: 3ds Max 2016 - 2027 (any renderer: Corona, V-Ray, Arnold, Scanline)
 global ITQ_Launcher
 global ITQ_Version
 global ITQ_LicName
@@ -23,6 +24,7 @@ rollout ITQ_Launcher "ITQAN Tools" width:220
 (
 	label lTitle "ITQAN Tools for 3ds Max"
 	label lVer "" 
+	label lSup "3ds Max 2016 - 2027" 
 	button bFloor "Floor Generator (modifier)" width:190 height:26
 	button bCam "Camera Tools + Guides" width:190 height:26
 	button bRand "Randomizer" width:190 height:26

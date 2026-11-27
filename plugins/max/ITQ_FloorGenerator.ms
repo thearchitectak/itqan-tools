@@ -1,4 +1,5 @@
--- ITQAN Tools | ITQ Floor Generator v2 (scripted modifier for 3ds Max 2016+)
+-- ITQAN Tools | ITQ Floor Generator v2 (scripted modifier)
+-- Supported: 3ds Max 2016 - 2027 (any renderer: Corona, V-Ray, Arnold, Scanline)
 -- Apply to a flat floor object (Plane, Editable Poly/Mesh lying in its local XY plane, any outline, holes allowed).
 -- Wood: straight, brick offsets, herringbone (single/double/triple), chevron, basketweave, mixed widths.
 -- Tiles / stone / marble: grid, running bond, diagonal, hexagon, octagon + dot, Versailles, pinwheel, herringbone, basketweave, chevron.
