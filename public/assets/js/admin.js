@@ -14,7 +14,7 @@ async function api(path, opts = {}) {
 }
 
 async function boot() {
-  try { const d = await api('/api/admin/config'); cfg = mergeConfig(d.config); envS = d.env; usage = d.usage; render(); }
+  try { const d = await api('/api/admin/config'); cfg = mergeConfig(d.config); envS = d.env; usage = d.usage; try { localStorage.setItem('itq-admin', '1'); } catch { } render(); }
   catch (e) { if (e.status === 401) loginView(); else root.innerHTML = `<div class="container"><div class="note err" style="margin-top:40px">${e.status === 404 ? 'واجهة الخادم غير متاحة. تأكد أن الموقع منشور على Cloudflare Pages مع مجلد functions.' : e.message}</div></div>`; }
 }
 
@@ -50,14 +50,14 @@ const ta = (rows = 4) => h('textarea', { class: 'input', rows });
 const sw = (checked, on) => { const i = h('input', { type: 'checkbox', checked }); i.onchange = () => { on(i.checked); markDirty(); }; return h('label', { class: 'switch' }, i, h('span')); };
 const sel = (opts, v) => h('select', { class: 'input' }, opts.map(([a, b]) => h('option', { value: a, selected: a === v }, b)));
 
-const TABS = [['overview', 'نظرة عامة', 'gauge'], ['site', 'هوية الموقع', 'globe'], ['design', 'التصميم والصفحة الرئيسية', 'palette'], ['groups', 'المجموعات والأقسام', 'layers'], ['profile', 'الملف التعريفي وطرق الدفع', 'hand-heart'], ['tools', 'الأدوات', 'layout-grid'], ['services', 'الخدمات الإضافية', 'plus'], ['eng', 'الأدوات الهندسية', 'hard-hat'], ['aitools', 'الذكاء الاصطناعي في الأدوات', 'wand-sparkles'], ['feas', 'دراسة الجدوى', 'sparkles'], ['backup', 'النسخ الاحتياطي', 'save']];
+const TABS = [['overview', 'نظرة عامة', 'gauge'], ['stats', 'الإحصائيات', 'chart-column'], ['subs', 'الاشتراكات والأكواد', 'key-round'], ['site', 'هوية الموقع', 'globe'], ['design', 'التصميم والصفحة الرئيسية', 'palette'], ['groups', 'المجموعات والأقسام', 'layers'], ['profile', 'الملف التعريفي وطرق الدفع', 'hand-heart'], ['tools', 'الأدوات', 'layout-grid'], ['services', 'الخدمات الإضافية', 'plus'], ['eng', 'الأدوات الهندسية', 'hard-hat'], ['aitools', 'الذكاء الاصطناعي في الأدوات', 'wand-sparkles'], ['feas', 'دراسة الجدوى', 'sparkles'], ['backup', 'النسخ الاحتياطي', 'save']];
 
 function render() {
   root.innerHTML = '';
   const side = h('div', { class: 'side' }, TABS.map(([id, t, ic]) => h('button', { class: id === tab ? 'on' : '', onclick: () => { tab = id; render(); } }, ico(ic, 18), t)),
     h('button', { onclick: async () => { await api('/api/admin/logout', { method: 'POST' }); location.reload(); } }, ico('log-out', 18), 'تسجيل الخروج'));
   const main = h('div');
-  ({ overview, site, design, groups, profile, tools, services, eng, aitools, feas, backup })[tab](main);
+  ({ overview, stats, subs, site, design, groups, profile, tools, services, eng, aitools, feas, backup })[tab](main);
   const saveBtn = h('button', { class: 'btn' }, ico('save', 18), 'حفظ التغييرات');
   saveBtn.onclick = async () => {
     saveBtn.disabled = true;
@@ -83,6 +83,189 @@ function overview(m) {
     h('div', { class: 'panel' }, h('h3', { style: { marginTop: 0 } }, 'كيف تضيف أدوات جديدة؟'),
       h('p', {}, 'من تبويب «الخدمات الإضافية» يمكنك إضافة خدمة جديدة فورًا دون برمجة: إما رابطًا لخدمة خارجية، أو صفحة كاملة بكود HTML و JavaScript تعمل داخل الموقع في إطار معزول.'),
       h('p', {}, 'أما الأدوات المدمجة الكبيرة فتُضاف إلى الكود المصدري في المستودع (ملف public/assets/js/defaults.js وملف الأداة)، ثم تُنشر تلقائيًا عبر Cloudflare.')));
+}
+
+/* ===================== الاشتراكات والأكواد ===================== */
+const paidTools = () => BUILTIN_TOOLS.filter(t => !!(cfg.tools[t.id]?.paid ?? t.paid)).map(t => ({ id: t.id, title: cfg.tools[t.id]?.title || t.title }));
+const toolTitle = (id) => id === '*' ? 'كل الأدوات الاحترافية' : (cfg.tools[id]?.title || BUILTIN_TOOLS.find(t => t.id === id)?.title || id);
+const arDate = (iso) => iso ? new Date(iso).toLocaleDateString('ar-SA-u-nu-latn-ca-gregory', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
+const STATE_AR = { active: ['فعّال', 'ok'], expired: ['منتهٍ', 'warn'], suspended: ['موقوف', 'bad'] };
+const digits = (p) => String(p || '').replace(/\D/g, '');
+function customerMsg(c) {
+  const tools = (c.tools || []).map(toolTitle).join('، ');
+  return `مرحبًا ${c.name || ''}،\nشكرًا لاشتراكك في ${cfg.site.name}.\n\nكود التفعيل: ${c.code}\nالأدوات: ${tools}\nالصلاحية: ${c.expires ? 'حتى ' + arDate(c.expires) : 'دون تاريخ انتهاء'}${c.maxDevices ? `\nعدد الأجهزة: ${c.maxDevices}` : ''}\n\nطريقة التفعيل: افتح ${location.origin}/#/subscribe ثم أدخل الكود في خانة «لديك كود اشتراك؟».`;
+}
+function copy(text) { navigator.clipboard?.writeText(text).then(() => toast('تم النسخ.')).catch(() => prompt('انسخ النص:', text)); }
+
+function subs(m) {
+  const S = cfg.subs;
+  const durs = inp({ placeholder: 'شهر، 3 أشهر، سنة، مدى الحياة' }); durs.value = (S.durations || []).join('، ');
+  durs.oninput = () => { S.durations = durs.value.split(/[،,]/).map(x => x.trim()).filter(Boolean); markDirty(); };
+  const pt = paidTools();
+  m.append(h('div', { class: 'panel' }, h('h2', { style: { marginTop: 0 } }, 'إعدادات الاشتراك'),
+    h('div', { class: 'row', style: { gap: '18px', flexWrap: 'wrap', marginBottom: '10px' } }, h('label', { class: 'row' }, sw(S.enabled !== false, v => S.enabled = v), 'تفعيل نظام الاشتراكات'), h('label', { class: 'row' }, sw(S.navLink !== false, v => S.navLink = v), 'رابط «الأدوات الاحترافية» في القائمة العلوية')),
+    h('div', { class: 'opts' },
+      field('رقم واتساب (بالصيغة الدولية)', bind(inp({ dir: 'ltr', placeholder: '+201000904702' }), S, 'whatsapp')),
+      field('عنوان صفحة الاشتراك', bind(inp(), S, 'title')),
+      h('div', { class: 'field', style: { gridColumn: '1/-1' } }, h('span', {}, 'نص تعريفي في صفحة الاشتراك'), bind(ta(2), S, 'intro')),
+      h('div', { class: 'field', style: { gridColumn: '1/-1' } }, h('span', {}, 'النص الظاهر على الأداة المقفلة'), bind(ta(2), S, 'lockText')),
+      h('div', { class: 'field', style: { gridColumn: '1/-1' } }, h('span', {}, 'رسالة واتساب الجاهزة'), bind(ta(4), S, 'message'), h('small', {}, 'تُستبدل {tools} بأسماء الأدوات المختارة، و{name} باسم العميل، و{duration} بالمدة المطلوبة.')),
+      field('مدد الاشتراك المعروضة للعميل (افصل بينها بفاصلة)', durs)),
+    h('p', { class: 'muted' }, pt.length ? 'الأدوات المدفوعة حاليًا: ' + pt.map(t => t.title).join('، ') : 'لا توجد أدوات مدفوعة بعد. فعّل خيار «مدفوعة» لأي أداة من تبويب «الأدوات».')));
+
+  /* ---- إنشاء كود ---- */
+  const cName = inp({ placeholder: 'اسم العميل' }), cPhone = inp({ dir: 'ltr', placeholder: '+9665…' }), cNote = inp({ placeholder: 'ملاحظة داخلية (اختيارية)' });
+  const cDev = inp({ type: 'number', min: 0, max: 50, value: 1, dir: 'ltr' });
+  const cDur = sel([['30', 'شهر'], ['90', '3 أشهر'], ['180', '6 أشهر'], ['365', 'سنة'], ['0', 'مدى الحياة'], ['date', 'تاريخ محدد…']], '30');
+  const cDate = inp({ type: 'date', dir: 'ltr', class: 'input hidden' }); cDur.onchange = () => cDate.classList.toggle('hidden', cDur.value !== 'date');
+  const picks = new Set();
+  const allChk = h('input', { type: 'checkbox' });
+  const toolBox = h('div', { class: 'chk-grid' },
+    h('label', { class: 'check' }, allChk, h('b', {}, 'كل الأدوات الاحترافية (الحالية والمستقبلية)')),
+    pt.map(t => { const c = h('input', { type: 'checkbox' }); c.onchange = () => c.checked ? picks.add(t.id) : picks.delete(t.id); return h('label', { class: 'check' }, c, t.title); }));
+  allChk.onchange = () => toolBox.querySelectorAll('input').forEach((c, i) => { if (i) c.disabled = allChk.checked; });
+  const result = h('div');
+  const mk = h('button', { class: 'btn', type: 'button' }, ico('plus', 18), 'إنشاء الكود');
+  mk.onclick = async () => {
+    const tools = allChk.checked ? ['*'] : [...picks];
+    if (!tools.length) return toast('اختر الأدوات التي يفتحها الكود.', true);
+    const body = { name: cName.value.trim(), phone: cPhone.value.trim(), note: cNote.value.trim(), tools, maxDevices: +cDev.value || 0 };
+    if (cDur.value === 'date') { if (!cDate.value) return toast('حدد تاريخ الانتهاء.', true); body.expires = cDate.value + 'T23:59:59+03:00'; } else body.days = +cDur.value;
+    mk.disabled = true;
+    try {
+      const { code } = await api('/api/admin/codes', { method: 'POST', body: JSON.stringify(body) });
+      result.innerHTML = ''; result.append(codeResult(code)); loadCodes();
+      cName.value = cPhone.value = cNote.value = '';
+    } catch (e) { toast(e.message, true, 6000); }
+    mk.disabled = false;
+  };
+  m.append(h('div', { class: 'panel' }, h('h2', { style: { marginTop: 0 } }, 'إنشاء كود اشتراك'),
+    h('div', { class: 'opts' }, field('اسم العميل', cName), field('رقم واتساب العميل', cPhone), field('المدة', h('div', { class: 'row' }, cDur, cDate)), field('عدد الأجهزة المسموح بها (0 = دون حد)', cDev), h('div', { class: 'field', style: { gridColumn: '1/-1' } }, h('span', {}, 'ملاحظة'), cNote)),
+    h('div', { class: 'field' }, h('span', {}, 'الأدوات التي يفتحها الكود'), pt.length ? toolBox : h('p', { class: 'muted' }, 'فعّل خيار «مدفوعة» لأداة واحدة على الأقل من تبويب «الأدوات» واحفظ التغييرات أولًا.')),
+    h('div', { class: 'actions' }, mk), result));
+
+  /* ---- قائمة الأكواد ---- */
+  const q = inp({ type: 'search', placeholder: 'ابحث بالكود أو الاسم أو الرقم…' });
+  const fState = sel([['', 'كل الحالات'], ['active', 'فعّال'], ['expired', 'منتهٍ'], ['suspended', 'موقوف']], '');
+  const listBox = h('div', { class: 'codes' }, h('p', { class: 'muted' }, 'جارٍ تحميل الأكواد…'));
+  let all = [];
+  const draw = () => {
+    const t = q.value.trim().toLowerCase(), fs = fState.value;
+    const rows = all.filter(c => (!fs || c.state === fs) && (!t || [c.code, c.name, c.phone, c.note].join(' ').toLowerCase().includes(t)));
+    listBox.innerHTML = '';
+    if (!rows.length) { listBox.append(h('p', { class: 'muted' }, all.length ? 'لا توجد نتائج.' : 'لا توجد أكواد بعد.')); return; }
+    rows.forEach(c => listBox.append(codeRow(c)));
+  };
+  async function loadCodes() { try { all = (await api('/api/admin/codes')).codes || []; draw(); } catch (e) { listBox.innerHTML = ''; listBox.append(h('div', { class: 'note err' }, e.message)); } }
+  const act = async (c, body, okMsg) => {
+    try { const { code } = await api('/api/admin/codes', { method: 'PUT', body: JSON.stringify({ code: c.code, ...body }) }); Object.assign(c, code); draw(); if (okMsg) toast(okMsg); }
+    catch (e) { toast(e.message, true); }
+  };
+  function codeRow(c) {
+    const [stT, stC] = STATE_AR[c.state] || ['—', ''];
+    const devs = (c.devices || []).length;
+    const edit = h('div', { class: 'code-edit hidden' });
+    const row = h('div', { class: 'code-row-card' },
+      h('div', { class: 'code-main' },
+        h('code', { dir: 'ltr', title: 'نسخ', onclick: () => copy(c.code) }, c.code),
+        h('span', { class: 'st ' + stC }, stT),
+        h('b', {}, c.name || 'دون اسم'), c.phone ? h('span', { class: 'muted', dir: 'ltr' }, c.phone) : null),
+      h('div', { class: 'code-meta muted' },
+        h('span', {}, 'الأدوات: ', (c.tools || []).map(toolTitle).join('، ')),
+        h('span', {}, 'الصلاحية: ', c.expires ? arDate(c.expires) : 'مدى الحياة'),
+        h('span', {}, `الأجهزة: ${devs}${c.maxDevices ? ' من ' + c.maxDevices : ''}`),
+        h('span', {}, 'آخر استخدام: ', c.lastUse ? arDate(c.lastUse) : 'لم يُفعَّل بعد'),
+        c.note ? h('span', {}, 'ملاحظة: ', c.note) : null),
+      h('div', { class: 'code-actions' },
+        h('a', { class: 'btn light sm', href: `https://wa.me/${digits(c.phone)}?text=${encodeURIComponent(customerMsg(c))}`, target: '_blank', rel: 'noopener', title: c.phone ? '' : 'لم يُسجَّل رقم العميل؛ ستختار المحادثة في واتساب' }, ico('send', 14), 'إرسال للعميل'),
+        h('button', { class: 'btn light sm', type: 'button', onclick: () => copy(customerMsg(c)) }, ico('copy', 14), 'نسخ الرسالة'),
+        h('button', { class: 'btn light sm', type: 'button', onclick: () => { const d = prompt('تمديد الصلاحية بعدد أيام (0 = مدى الحياة):', '30'); if (d !== null) act(c, { action: 'extend', days: +d || 0 }, 'تم التمديد.'); } }, ico('calendar-plus', 14), 'تمديد'),
+        c.active === false ? h('button', { class: 'btn light sm', type: 'button', onclick: () => act(c, { action: 'activate' }, 'تم تفعيل الكود.') }, ico('play', 14), 'تفعيل')
+          : h('button', { class: 'btn light sm', type: 'button', onclick: () => { if (confirm('إيقاف هذا الكود؟ تُقفل أدواته لدى العميل خلال يوم على الأكثر.')) act(c, { action: 'suspend' }, 'تم إيقاف الكود.'); } }, ico('ban', 14), 'إيقاف'),
+        devs ? h('button', { class: 'btn light sm', type: 'button', onclick: () => { if (confirm('مسح الأجهزة المسجلة؟ سيتمكن العميل من التفعيل على أجهزة جديدة.')) act(c, { action: 'resetDevices' }, 'تم مسح الأجهزة.'); } }, ico('rotate-ccw', 14), 'مسح الأجهزة') : null,
+        h('button', { class: 'btn light sm', type: 'button', onclick: () => { edit.classList.toggle('hidden'); if (!edit.childNodes.length) edit.append(editForm(c)); } }, ico('pencil', 14), 'تعديل'),
+        h('button', { class: 'btn light sm danger', type: 'button', onclick: async () => { if (!confirm(`حذف الكود ${c.code} نهائيًا؟`)) return; try { await api('/api/admin/codes?code=' + encodeURIComponent(c.code), { method: 'DELETE' }); all = all.filter(x => x !== c); draw(); toast('تم الحذف.'); } catch (e) { toast(e.message, true); } } }, ico('trash-2', 14), 'حذف')),
+      edit);
+    return row;
+  }
+  function editForm(c) {
+    const n = inp(), ph = inp({ dir: 'ltr' }), no = inp(), dv = inp({ type: 'number', min: 0, max: 50, dir: 'ltr' }), ex = inp({ type: 'date', dir: 'ltr' });
+    n.value = c.name || ''; ph.value = c.phone || ''; no.value = c.note || ''; dv.value = c.maxDevices ?? 1; ex.value = c.expires ? c.expires.slice(0, 10) : '';
+    const set = new Set(c.tools || []);
+    const box = h('div', { class: 'chk-grid' }, [{ id: '*', title: 'كل الأدوات الاحترافية' }, ...paidTools()].map(t => { const k = h('input', { type: 'checkbox', checked: set.has(t.id) }); k.onchange = () => k.checked ? set.add(t.id) : set.delete(t.id); return h('label', { class: 'check' }, k, t.title); }));
+    const save = h('button', { class: 'btn sm', type: 'button' }, 'حفظ التعديل');
+    save.onclick = () => act(c, { name: n.value, phone: ph.value, note: no.value, maxDevices: +dv.value || 0, tools: [...set], expires: ex.value ? ex.value + 'T23:59:59+03:00' : null }, 'تم حفظ التعديل.');
+    const devList = (c.devices || []).map(d => h('div', { class: 'row muted', style: { fontSize: '13px' } }, h('span', { style: { flex: 1 } }, `${arDate(d.first)} — ${/mobi|android|iphone/i.test(d.ua) ? 'جوال' : 'حاسوب'} — آخر استخدام ${arDate(d.last)}`),
+      h('button', { class: 'btn light sm', type: 'button', onclick: () => act(c, { action: 'removeDevice', device: d.id }, 'تمت إزالة الجهاز.') }, 'إزالة')));
+    return h('div', { class: 'panel', style: { marginTop: '10px' } }, h('div', { class: 'opts' }, field('الاسم', n), field('رقم واتساب', ph), field('عدد الأجهزة', dv), field('تاريخ الانتهاء (فارغ = مدى الحياة)', ex), h('div', { class: 'field', style: { gridColumn: '1/-1' } }, h('span', {}, 'ملاحظة'), no)),
+      h('div', { class: 'field' }, h('span', {}, 'الأدوات'), box), devList.length ? h('div', { class: 'field' }, h('span', {}, 'الأجهزة المسجلة'), ...devList) : null, h('div', { class: 'actions' }, save));
+  }
+  function codeResult(c) {
+    return h('div', { class: 'note ok code-result' }, h('div', {}, 'تم إنشاء الكود: ', h('code', { dir: 'ltr' }, c.code)),
+      h('div', { class: 'row', style: { marginTop: '8px', flexWrap: 'wrap', gap: '8px' } },
+        h('button', { class: 'btn light sm', type: 'button', onclick: () => copy(c.code) }, ico('copy', 14), 'نسخ الكود'),
+        h('button', { class: 'btn light sm', type: 'button', onclick: () => copy(customerMsg(c)) }, ico('copy', 14), 'نسخ رسالة العميل'),
+        h('a', { class: 'btn sm', href: `https://wa.me/${digits(c.phone)}?text=${encodeURIComponent(customerMsg(c))}`, target: '_blank', rel: 'noopener' }, ico('send', 14), 'إرسال للعميل عبر واتساب')));
+  }
+  q.oninput = draw; fState.onchange = draw;
+  m.append(h('div', { class: 'panel' }, h('h2', { style: { marginTop: 0 } }, 'الأكواد'), h('div', { class: 'row', style: { gap: '8px', marginBottom: '10px' } }, q, fState), listBox));
+  loadCodes();
+}
+
+/* ===================== الإحصائيات ===================== */
+const REF_AR = { direct: 'مباشر أو رابط محفوظ', google: 'Google', bing: 'Bing', facebook: 'فيسبوك', instagram: 'إنستغرام', whatsapp: 'واتساب', x: 'X (تويتر)', youtube: 'يوتيوب', linkedin: 'لينكدإن', tiktok: 'تيك توك', telegram: 'تيليجرام' };
+const DEV_AR = { mobile: 'جوال', desktop: 'حاسوب', tablet: 'جهاز لوحي' };
+const PAGE_AR = (p) => p === 'home' ? 'الصفحة الرئيسية' : p.startsWith('tool:') ? toolTitle(p.slice(5)) : p.startsWith('s:') ? 'خدمة: ' + ((cfg.customServices.find(x => x.id === p.slice(2)) || {}).title || p.slice(2)) : ({ 'page:about': 'عن المنصة', 'page:privacy': 'الخصوصية', 'page:support': 'ادعم المنصة', 'page:subscribe': 'الأدوات الاحترافية' })[p] || p;
+let regionAr; try { regionAr = new Intl.DisplayNames(['ar'], { type: 'region' }); } catch { }
+const nf = (n) => Number(n || 0).toLocaleString('ar-SA-u-nu-latn');
+let statDays = 30;
+function stats(m) {
+  const box = h('div', {}, h('div', { class: 'panel muted' }, 'جارٍ تحميل الإحصائيات…'));
+  m.append(box);
+  api('/api/admin/stats?days=' + statDays).then(d => { box.innerHTML = ''; d.enabled ? drawStats(box, d) : box.append(d1Help()); })
+    .catch(e => { box.innerHTML = ''; box.append(h('div', { class: 'note err' }, e.message)); });
+}
+function d1Help() {
+  return h('div', { class: 'panel' }, h('h2', { style: { marginTop: 0 } }, 'تفعيل الإحصائيات'),
+    h('p', {}, 'الإحصائيات تحتاج قاعدة بيانات D1 مجانية من Cloudflare تُربط بالموقع مرة واحدة:'),
+    h('ol', {},
+      h('li', {}, 'من لوحة Cloudflare افتح Storage & Databases ← D1 SQL Database ← Create database، وسمّها itqan-stats.'),
+      h('li', {}, 'افتح مشروع الموقع في Workers & Pages ← Settings ← Bindings ← Add ← D1 database.'),
+      h('li', {}, 'اكتب في Variable name الاسم ITQAN_DB تمامًا، واختر قاعدة itqan-stats، ثم احفظ.'),
+      h('li', {}, 'أعد نشر الموقع (Deployments ← آخر نشر ← Retry deployment)، أو ارفع أي تحديث.')),
+    h('p', { class: 'muted' }, 'تُنشأ الجداول تلقائيًا عند أول زيارة. الحصة المجانية تكفي عشرات الآلاف من الزيارات يوميًا. الإحصاء مجهول الهوية: دون ملفات تعريف ارتباط، ودون حفظ عناوين IP.'));
+}
+function drawStats(box, d) {
+  const T = d.totals, card = (label, v, sub) => h('div', { class: 'st-card' }, h('b', {}, label), h('span', { class: 'big-n' }, nf(v)), sub ? h('div', { class: 'muted', style: { fontSize: '13px' } }, sub) : null);
+  const range = h('div', { class: 'seg' }, [[7, '7 أيام'], [30, '30 يومًا'], [90, '90 يومًا'], [365, 'سنة']].map(([v, t]) => h('button', { type: 'button', class: v === d.days ? 'on' : '', onclick: () => { statDays = v; render(); } }, t)));
+  box.append(h('div', { class: 'panel' }, h('div', { class: 'row', style: { justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' } }, h('h2', { style: { margin: 0 } }, 'الإحصائيات'), range),
+    h('div', { class: 'status-grid', style: { marginTop: '14px' } },
+      card('زوار اليوم', T.today.uv, `${nf(T.today.pv)} مشاهدة`), card('زوار آخر 7 أيام', T.d7.uv, `${nf(T.d7.pv)} مشاهدة`), card('زوار آخر 30 يومًا', T.d30.uv, `${nf(T.d30.pv)} مشاهدة`),
+      card('استخدامات الأدوات (30 يومًا)', T.d30.use), card('إجمالي الزوار منذ البداية', T.all.uv, `${nf(T.all.pv)} مشاهدة، ${nf(T.all.use)} استخدام`)),
+    h('p', { class: 'muted', style: { fontSize: '13px' } }, 'الزائر يُحسب مرة واحدة في اليوم مهما تكررت زياراته في اليوم نفسه، ولذلك فإن مجموع الأيام يعدّ الزائر المتكرر مرة في كل يوم يزور فيه. «الاستخدام» يعني أن الأداة أخرجت ملفًا أو نتيجة فعلية، لا مجرد فتحها.'),
+    chart(d.series)));
+  const tools = d.tools.map(t => ({ ...t, title: PAGE_AR('tool:' + t.id) })).sort((a, b) => b.use - a.use || b.open - a.open);
+  const maxU = Math.max(1, ...tools.map(t => t.open));
+  box.append(h('div', { class: 'panel' }, h('h3', { style: { marginTop: 0 } }, `الأدوات خلال ${d.days} يومًا`),
+    tools.length ? h('table', { class: 'stat-table' }, h('thead', {}, h('tr', {}, h('th', {}, 'الأداة'), h('th', {}, 'فتح'), h('th', {}, 'استخدام'), h('th', {}, 'مستخدمون'), h('th', {}, ''))),
+      h('tbody', {}, tools.map(t => h('tr', {}, h('td', {}, t.title), h('td', {}, nf(t.open)), h('td', {}, nf(t.use)), h('td', {}, nf(t.users)), h('td', { class: 'bar-td' }, h('span', { class: 'bar', style: { width: (t.open / maxU * 100) + '%' } }, h('span', { style: { width: (t.open ? Math.min(100, t.use / t.open * 100) : 0) + '%' } })))))))
+      : h('p', { class: 'muted' }, 'لا توجد بيانات بعد.'),
+    h('p', { class: 'muted', style: { fontSize: '13px' } }, '«مستخدمون» = عدد المستخدمين المختلفين في كل يوم، مجموعًا على أيام الفترة.')));
+  const list = (title, rows, label) => { const mx = Math.max(1, ...rows.map(r => r.n)); return h('div', { class: 'panel' }, h('h3', { style: { marginTop: 0 } }, title), rows.length ? h('div', { class: 'hbars' }, rows.map(r => h('div', { class: 'hbar' }, h('span', { class: 'l' }, label(r.k)), h('span', { class: 'b' }, h('i', { style: { width: (r.n / mx * 100) + '%' } })), h('span', { class: 'n' }, nf(r.n))))) : h('p', { class: 'muted' }, 'لا توجد بيانات بعد.')); };
+  box.append(h('div', { class: 'stat-cols' },
+    list('أكثر الصفحات زيارة', d.pages, PAGE_AR),
+    list('الدول', d.countries, k => k === 'XX' ? 'غير معروفة' : (regionAr?.of(k) || k)),
+    list('الأجهزة', d.devices, k => DEV_AR[k] || k),
+    list('مصادر الزيارات', d.refs, k => REF_AR[k] || k)));
+}
+function chart(series) {
+  const W = 900, H = 220, P = 30, n = series.length, mx = Math.max(1, ...series.map(s => Math.max(s.pv, s.uv)));
+  const bw = (W - P * 2) / n, y = (v) => H - P - v / mx * (H - P * 2);
+  const bars = series.map((s, i) => `<rect x="${P + i * bw + bw * 0.15}" y="${y(s.uv)}" width="${Math.max(1, bw * 0.7)}" height="${H - P - y(s.uv)}" rx="2" fill="var(--primary)"><title>${s.day}: ${s.uv} زائر، ${s.pv} مشاهدة، ${s.use} استخدام</title></rect>`).join('');
+  const line = series.map((s, i) => `${P + i * bw + bw / 2},${y(s.pv)}`).join(' ');
+  const step = Math.ceil(n / 8), labels = series.map((s, i) => i % step === 0 ? `<text x="${P + i * bw + bw / 2}" y="${H - 8}" font-size="11" text-anchor="middle" fill="currentColor" opacity=".6">${s.day.slice(5).replace('-', '/')}</text>` : '').join('');
+  const el = h('div', { class: 'chart' }); el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="direction:ltr" role="img" aria-label="الزوار والمشاهدات يوميًا"><line x1="${P}" x2="${W - P}" y1="${H - P}" y2="${H - P}" stroke="currentColor" opacity=".2"/>${bars}<polyline points="${line}" fill="none" stroke="var(--accent)" stroke-width="2.5"/><text x="${W - P}" y="16" font-size="12" text-anchor="end" fill="currentColor" opacity=".7">الأعلى: ${nf(mx)}</text>${labels}</svg>`;
+  return h('div', {}, el, h('div', { class: 'legend muted' }, h('span', {}, h('i', { style: { background: 'var(--primary)' } }), 'الزوار'), h('span', {}, h('i', { style: { background: 'var(--accent)' } }), 'المشاهدات')));
 }
 
 function site(m) {
@@ -173,6 +356,7 @@ function profile(m) {
     h('h3', { style: { marginTop: '18px' } }, 'طرق الدفع والحسابات'), methodsBox));
 }
 
+const paidChk = (o, T) => { const c = h('input', { type: 'checkbox', checked: !!(o.paid ?? T.paid) }); c.onchange = () => { o.paid = c.checked; markDirty(); }; return h('label', { class: 'paid-chk', title: 'تعمل بكود اشتراك' }, c, ico('lock', 13), 'مدفوعة'); };
 function tools(m) {
   const cats = getCategories(cfg), G = getGroups(cfg);
   const catOpts = cats.map(c => [c.id, (G.find(g => g.cats.includes(c.id))?.title ? G.find(g => g.cats.includes(c.id)).title + ' ← ' : '') + ((cfg.categories.find(x => x.id === c.id) || c).title)]);
@@ -196,7 +380,7 @@ function tools(m) {
       const row = h('div', { class: 'tool-row' + (openId === T.id ? ' open' : '') },
         h('div', { class: 'tool-row-head' }, mini, h('b', { style: { flex: 1 } }, o.title || T.title), h('span', { class: 'muted', style: { fontSize: '12px' } }, (cats.find(c => c.id === (o.category || T.category)) || {}).title || ''),
           h('button', { class: 'icon-btn', type: 'button', title: 'أعلى', disabled: i === 0 || !!term, onclick: () => move(-1) }, ico('arrow-up', 16)), h('button', { class: 'icon-btn', type: 'button', title: 'أسفل', disabled: i === list.length - 1 || !!term, onclick: () => move(1) }, ico('arrow-down', 16)),
-          sw(o.enabled !== false, v => o.enabled = v), editBtn));
+          paidChk(o, T), sw(o.enabled !== false, v => o.enabled = v), editBtn));
       if (openId === T.id) {
         const title = inp({ placeholder: T.title }); title.value = o.title || ''; title.oninput = () => { o.title = title.value.trim() || undefined; markDirty(); };
         const desc = h('textarea', { class: 'input', rows: 2, placeholder: T.desc }); desc.value = o.desc || ''; desc.oninput = () => { o.desc = desc.value.trim() || undefined; markDirty(); };
@@ -217,7 +401,7 @@ function tools(m) {
   };
   q.oninput = draw;
   draw();
-  m.append(h('div', { class: 'panel' }, h('h2', { style: { marginTop: 0 } }, 'الأدوات'), h('p', { class: 'muted' }, 'لكل أداة: الاسم والوصف والشارة والقسم والأيقونة (من أكثر من 2300 أيقونة أو صورة ترفعها) واللون، مع الترتيب والإظهار والإخفاء. الحقول الفارغة تعني القيمة الافتراضية.'), q, h('div', { style: { height: '10px' } }), box));
+  m.append(h('div', { class: 'panel' }, h('h2', { style: { marginTop: 0 } }, 'الأدوات'), h('p', { class: 'muted' }, 'خيار «مدفوعة» يجعل الأداة تعمل بكود اشتراك فقط (تُدار الأكواد من تبويب «الاشتراكات والأكواد»). لكل أداة: الاسم والوصف والشارة والقسم والأيقونة (من أكثر من 2300 أيقونة أو صورة ترفعها) واللون، مع الترتيب والإظهار والإخفاء. الحقول الفارغة تعني القيمة الافتراضية.'), q, h('div', { style: { height: '10px' } }), box));
 }
 
 function services(m) {

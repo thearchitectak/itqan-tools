@@ -1,5 +1,6 @@
 // تجهيز الخامة: ترتيب الخرائط في مجلدي Corona و V-Ray مع الشرح والنصائح والسكربتات،
 // ثم الحفظ في مجلد «مكتبة خامات إتقان» على الجهاز مباشرة، أو في ملف ZIP بالبنية نفسها.
+import { trackUse } from '../ui.js';
 import { libs, download } from '../ui.js';
 import { materialScript, setupScript } from './maxscript.js';
 import { coronaGuide, vrayGuide, tipsText, readmeText, imperfGuide } from './guides.js';
@@ -106,6 +107,7 @@ export function makeWriter(kind, root) {
       kind, rejected,
       async add(files) { for (const [p, b] of files) await put(p, b); },
       async finish(name) {
+        trackUse();
         for (const [p, b] of rootFiles()) await put(p, b);
         if (rejected.length) {
           console.warn('ITQAN: files rejected by the browser:', rejected.map(r => r[0] + ' — ' + r[2]));

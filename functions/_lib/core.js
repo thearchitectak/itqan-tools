@@ -29,12 +29,17 @@ export async function signToken(env, payload) {
   return body + '.' + await hmac(env, body);
 }
 export async function verifyToken(env, token) {
+  const p = await verifyTokenSig(env, token);
+  if (!p || (p.exp && Date.now() > p.exp)) return null;
+  return p;
+}
+// التحقق من التوقيع فقط دون الصلاحية (لتجديد رموز الاشتراك المنتهية)
+export async function verifyTokenSig(env, token) {
   if (!token || !token.includes('.')) return null;
   const [body, sig] = token.split('.');
   if (!safeEqual(sig, await hmac(env, body))) return null;
   try {
     const p = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(body.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
-    if (p.exp && Date.now() > p.exp) return null;
     return p;
   } catch { return null; }
 }

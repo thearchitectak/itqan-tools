@@ -49,7 +49,16 @@ export const libs = {
   },
 };
 
+// إحصاء مجهول لاستخدام الأداة الحالية (إخراج ملف). لا يُرسل أي محتوى، فقط اسم الأداة.
+let lastUse = { t: '', at: 0 };
+export function trackUse(tool = window.__itqTool) {
+  if (!tool || window.__itqNoTrack) return;
+  if (lastUse.t === tool && Date.now() - lastUse.at < 15000) return; // تنزيل عدة ملفات دفعة واحدة = استخدام واحد
+  lastUse = { t: tool, at: Date.now() };
+  try { navigator.sendBeacon('/api/track', JSON.stringify({ e: 'use', t: tool })); } catch { }
+}
 export function download(data, name, type) {
+  trackUse();
   const blob = data instanceof Blob ? data : new Blob([data], { type: type || 'application/octet-stream' });
   const url = URL.createObjectURL(blob);
   const a = h('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove();

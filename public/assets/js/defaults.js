@@ -157,7 +157,7 @@ export const DEFAULT_CONFIG = {
     announcement: '',
     contactEmail: '',
     about: 'منصة مجانية مفتوحة المصدر تقدم أدوات عملية للتعامل مع ملفات PDF، وإنشاء رموز QR والباركود الدائمة، وأداة لتصحيح أوراق الاختبارات المظللة، وحاسبات هندسية للمعماريين والمدنيين وفق الكود المصري والسعودي والعالمي، وإعداد دراسات الجدوى بمساعدة الذكاء الاصطناعي.',
-    privacy: 'تُعالَج ملفات PDF والصور والمستندات والحسابات الهندسية داخل متصفحك مباشرة، ولا تُرفع إلى أي خادم. أما دراسة الجدوى فتُرسل إجاباتك عن الأسئلة إلى خدمة الذكاء الاصطناعي لإعداد الدراسة فقط، ولا تُحفظ لدينا.',
+    privacy: 'تُعالَج ملفات PDF والصور والمستندات والحسابات الهندسية داخل متصفحك مباشرة، ولا تُرفع إلى أي خادم. أما دراسة الجدوى فتُرسل إجاباتك عن الأسئلة إلى خدمة الذكاء الاصطناعي لإعداد الدراسة فقط، ولا تُحفظ لدينا. ولتحسين المنصة نحصي الزيارات واستخدام الأدوات إحصاءً مجهول الهوية، دون ملفات تعريف ارتباط ودون حفظ عناوين IP أو أي محتوى من ملفاتك.',
     footer: 'جميع الحقوق محفوظة',
   },
   // الملف التعريفي للمالك: الاسم وروابط التواصل فقط (اسم المستخدم أو الرابط الكامل)
@@ -225,6 +225,18 @@ export const DEFAULT_CONFIG = {
     dailyImagesPerIp: 60,       // عدد الصور (الأوراق أو الصفحات) المسموح به لكل مستخدم يوميًا، وتوليد الخامة يُحسب 3 صور
     imageModel: '',             // نموذج توليد صور الخامات (فارغ = gemini-2.5-flash-image)
   },
+  // الاشتراك في الأدوات الاحترافية المدفوعة (تُحدَّد من تبويب «الأدوات» بخيار «مدفوعة»)
+  subs: {
+    enabled: true,
+    whatsapp: '+201000904702',
+    title: 'الأدوات الاحترافية',
+    intro: 'أدوات متقدمة للمعماريين والمصممين تعمل بكود اشتراك. اختر الأدوات التي تحتاجها، وتواصل معنا عبر واتساب للاتفاق على الاشتراك واستلام كود التفعيل.',
+    lockText: 'هذه الأداة من الأدوات الاحترافية، وتعمل بكود اشتراك. إن كان لديك كود فأدخله، أو اطلب كودك عبر واتساب.',
+    // {tools} = أسماء الأدوات المختارة، {name} = اسم العميل، {duration} = المدة المطلوبة
+    message: 'السلام عليكم م. أحمد،\nأرغب في الاشتراك في: {tools}\nالاسم: {name}\nمدة الاشتراك المطلوبة: {duration}',
+    durations: ['شهر', '3 أشهر', '6 أشهر', 'سنة', 'مدى الحياة'],
+    navLink: true,
+  },
   feasibility: {
     enabled: true,
     // طبقات الخدمة الثلاث: يختار المستخدم بينها، وتُعطَّل الطبقة غير المتاحة تلقائيًا
@@ -277,6 +289,7 @@ export function mergeConfig(saved) {
   if (!Array.isArray(cfg.home.badges)) cfg.home.badges = structuredClone(DEFAULT_CONFIG.home.badges);
   if (!Array.isArray(cfg.nav.items)) cfg.nav.items = [];
   if (!Array.isArray(cfg.footer.links)) cfg.footer.links = structuredClone(DEFAULT_CONFIG.footer.links);
+  if (!Array.isArray(cfg.subs.durations)) cfg.subs.durations = structuredClone(DEFAULT_CONFIG.subs.durations);
   // ترحيل الحسابات والروابط القديمة إلى نظام طرق الدفع
   const d = cfg.donation;
   if (!Array.isArray(d.methods)) d.methods = [];
@@ -302,7 +315,7 @@ export function resolveTools(cfg) {
   const list = BUILTIN_TOOLS.map((t, i) => {
     const o = cfg.tools?.[t.id] || {};
     return { ...t, builtin: true, enabled: o.enabled !== false, title: o.title || t.title, desc: o.desc || t.desc, order: Number.isFinite(o.order) ? o.order : i, badge: o.badge ?? t.badge ?? '',
-      icon: o.icon || t.icon, iconSvg: o.iconSvg || '', image: o.image || '', color: o.color || t.color, category: o.category || t.category };
+      icon: o.icon || t.icon, iconSvg: o.iconSvg || '', image: o.image || '', color: o.color || t.color, category: o.category || t.category, paid: !!(o.paid ?? t.paid) };
   });
   (cfg.customServices || []).forEach((s, i) => {
     list.push({ id: 's-' + s.id, serviceId: s.id, builtin: false, category: s.category || 'custom', icon: s.icon || 'zap', color: s.color || '#495057', title: s.title, desc: s.desc || '', enabled: s.enabled !== false, order: Number.isFinite(s.order) ? s.order : 100 + i, type: s.type, url: s.url, badge: s.badge || '', iconSvg: s.iconSvg || '', image: s.image || '' });

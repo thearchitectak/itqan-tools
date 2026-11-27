@@ -554,3 +554,55 @@ iframe.service-frame { width: 100%; min-height: 75vh; border: 1px solid var(--li
 .rs-sel-thumb { border-radius:8px; border:1px solid var(--line); max-width:72px; max-height:72px }
 .rs-card .rs-sim { font-style:normal; font-size:.78rem; font-weight:700; padding:1px 8px; border-radius:99px; align-self:center }
 .rs-sim.hi { background:#dcfce7; color:#166534 } .rs-sim.mid { background:#fef3c7; color:#92400e } .rs-sim.lo { background:#fee2e2; color:#991b1b }
+
+/* الأدوات الاحترافية والاشتراكات */
+.tool-card .pro-badge { position:absolute; inset-inline-start:12px; top:12px; }
+.pro-badge { display:inline-flex; align-items:center; gap:3px; font-size:.75rem; font-weight:700; padding:2px 9px; border-radius:99px; background:#fef3c7; color:#92400e; text-decoration:none }
+.pro-badge.on { background:#dcfce7; color:#166534 }
+.lock-panel { text-align:center; max-width:640px; margin:10px auto }
+.lock-panel .lock-ic { width:68px; height:68px; border-radius:50%; display:grid; place-items:center; margin:4px auto 6px; background:color-mix(in srgb, var(--accent) 18%, var(--card)); color:var(--accent) }
+.lock-panel h2 { margin:6px 0 }
+.code-box { max-width:520px; margin:14px auto 4px }
+.code-row { display:flex; gap:8px }
+.code-row .input { flex:1; font-family:ui-monospace, Consolas, monospace; letter-spacing:1px; text-align:center }
+.lock-actions { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:12px }
+.btn.wa { background:#25d366; border-color:#25d366; color:#fff }
+.btn.wa:hover { background:#1ebe5b }
+.btn.wa.disabled { opacity:.45; pointer-events:auto; cursor:not-allowed }
+.sub-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:10px }
+.sub-card { display:flex; gap:10px; align-items:flex-start; padding:12px; border:1.5px solid var(--line); border-radius:12px; cursor:pointer; background:var(--card); position:relative }
+.sub-card.on { border-color:var(--primary); background:var(--primary-50) }
+.sub-card input { margin-top:4px }
+.sub-card .ic { width:42px; height:42px; border-radius:10px; display:grid; place-items:center; color:#fff; flex:none }
+.sub-card .sub-t { display:flex; flex-direction:column; gap:2px }
+.sub-card .sub-t small { color:var(--muted); font-size:.85rem }
+.sub-card .pro-badge { position:absolute; inset-inline-end:10px; bottom:8px }
+.sub-status { border-inline-start:5px solid #16a34a } .sub-status.bad { border-color:#dc2626 }
+.sub-status h3 { margin-top:0 } .sub-status p { margin:4px 0 }
+.ok-t { color:#16a34a; font-weight:700 } .no-t { color:#dc2626; font-weight:700 }
+/* لوحة التحكم: الأكواد */
+.paid-chk { display:inline-flex; align-items:center; gap:3px; font-size:12px; color:var(--muted); margin-inline-end:6px; cursor:pointer; white-space:nowrap }
+.chk-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:6px 14px }
+.codes { display:grid; gap:10px }
+.code-row-card { border:1px solid var(--line); border-radius:12px; padding:12px; background:var(--card) }
+.code-main { display:flex; gap:10px; align-items:center; flex-wrap:wrap }
+.code-main code, .code-result code { font-family:ui-monospace, Consolas, monospace; font-size:1rem; font-weight:700; background:var(--primary-50); padding:3px 8px; border-radius:6px; cursor:copy; letter-spacing:.5px }
+.code-meta { display:flex; flex-wrap:wrap; gap:4px 18px; font-size:13px; margin:8px 0 }
+.code-actions { display:flex; flex-wrap:wrap; gap:6px }
+.st { font-size:12px; font-weight:700; padding:2px 9px; border-radius:99px } .st.ok { background:#dcfce7; color:#166534 } .st.warn { background:#fef3c7; color:#92400e } .st.bad { background:#fee2e2; color:#991b1b }
+.btn.danger { color:#dc2626 }
+/* لوحة التحكم: الإحصائيات */
+.big-n { font-size:26px; font-weight:900 }
+.chart { margin-top:10px; color:var(--ink) }
+.legend { display:flex; gap:16px; font-size:13px; justify-content:center } .legend i { display:inline-block; width:12px; height:12px; border-radius:3px; margin-inline-end:5px; vertical-align:-1px }
+.stat-table { width:100%; border-collapse:collapse; font-size:14px }
+.stat-table th, .stat-table td { padding:7px 8px; border-bottom:1px solid var(--line); text-align:start }
+.stat-table .bar-td { width:30% }
+.stat-table .bar { display:block; height:10px; border-radius:5px; background:color-mix(in srgb, var(--primary) 25%, transparent); overflow:hidden }
+.stat-table .bar span { display:block; height:100%; background:var(--primary) }
+.stat-cols { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px }
+.stat-cols .panel { margin:0 }
+.hbars { display:grid; gap:6px }
+.hbar { display:grid; grid-template-columns:minmax(90px,38%) 1fr auto; gap:8px; align-items:center; font-size:14px }
+.hbar .b { height:10px; background:var(--line); border-radius:5px; overflow:hidden } .hbar .b i { display:block; height:100%; background:var(--primary); border-radius:5px }
+.hbar .l { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }

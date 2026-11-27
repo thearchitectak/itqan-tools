@@ -2,6 +2,7 @@ import { h, $, $$, ico, esc, iconMarkup, safeImg } from './ui.js';
 import { icon } from './icons.js';
 import { getCategories, getGroups, groupOf, mergeConfig, resolveTools } from './defaults.js';
 import { profileCard, donationCard, socialIcons, hasDonation } from './profile.js';
+import { hasTool, activate, refresh, getLicense, clearLicense } from './license.js';
 
 export let CONFIG = mergeConfig({});
 let TOOLS = [];
@@ -60,6 +61,7 @@ function applyBranding() {
     links = [['#/', 'الرئيسية']];
     for (const g of GROUPS_NOW()) if (g.id !== 'more' && TOOLS.some(t => t.enabled && groupOf(t.category, GROUPS_NOW()) === g.id)) links.push([`#/?g=${g.id}`, g.title]);
   }
+  if (subsOn() && CONFIG.subs.navLink !== false && !links.some(l => l[0] === '#/subscribe')) links.push(['#/subscribe', CONFIG.subs.title || 'الأدوات الاحترافية']);
   if (CONFIG.nav?.showSupport !== false && hasDonation(CONFIG) && !links.some(l => l[0] === '#/support')) links.push(['#/support', 'ادعم المنصة']);
   for (const [href, t, nt] of links) nav.append(h('a', { href, target: nt || /^https?:/.test(href) ? '_blank' : null, rel: nt || /^https?:/.test(href) ? 'noopener' : null }, t));
 }
@@ -73,6 +75,7 @@ function toolCard(t) {
   const href = t.builtin ? `#/tool/${t.id}` : (t.type === 'link' ? t.url : `#/s/${t.serviceId}`);
   return h('a', { class: 'tool-card', href, target: !t.builtin && t.type === 'link' ? '_blank' : null, rel: !t.builtin && t.type === 'link' ? 'noopener' : null },
     t.badge ? h('span', { class: 'badge' }, t.badge) : null,
+    t.paid ? h('span', { class: 'pro-badge' + (hasTool(t.id) ? ' on' : ''), title: hasTool(t.id) ? 'مفعّلة باشتراكك' : 'تعمل بكود اشتراك', html: icon(hasTool(t.id) ? 'badge-check' : 'lock', 13) }, hasTool(t.id) ? ' مفعّلة' : ' احترافية') : null,
     safeImg(t.image) ? h('span', { class: 'ic img' }, h('img', { src: safeImg(t.image), alt: '' })) : h('span', { class: 'ic', style: { background: t.color }, html: iconMarkup(t.icon, t.iconSvg, 26) }),
     h('h3', {}, t.title), h('p', {}, t.desc));
 }
@@ -205,7 +208,9 @@ export function toolShell(t) {
 async function renderTool(id) {
   const t = TOOLS.find(x => x.id === id && x.builtin);
   if (!t || !t.enabled) return renderNotFound();
+  window.__itqTool = id;
   const body = toolShell(t);
+  if (t.paid && !hasTool(id)) return renderLocked(t, body);
   body.append(h('p', { class: 'center muted' }, 'جارٍ تجهيز الأداة…'));
   try {
     if (id === 'qr' || id === 'barcode') { const m = await import('./codes.js'); body.innerHTML = ''; (id === 'qr' ? m.renderQR : m.renderBarcode)(body, t); }
@@ -221,6 +226,116 @@ async function renderTool(id) {
   } catch (e) { console.error(e); body.innerHTML = ''; body.append(h('div', { class: 'note err' }, 'تعذّر تحميل الأداة: ' + e.message)); }
 }
 
+/* ---------- الاشتراكات والأدوات المدفوعة ---------- */
+const subsOn = () => CONFIG.subs?.enabled !== false && TOOLS.some(t => t.enabled && t.paid);
+const waLink = (text) => `https://wa.me/${String(CONFIG.subs?.whatsapp || '').replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
+function subsMessage(toolTitles, name = '', duration = '') {
+  const list = toolTitles.length > 1 ? toolTitles.map(t => '- ' + t).join('\n') : (toolTitles[0] || '');
+  return String(CONFIG.subs?.message || '').replace('{tools}', toolTitles.length > 1 ? '\n' + list : list).replace('{name}', name).replace('{duration}', duration).replace(/\\n/g, '\n');
+}
+const fmtDate = (iso) => new Date(iso).toLocaleDateString('ar-SA-u-nu-latn-ca-gregory', { year: 'numeric', month: 'long', day: 'numeric' });
+
+function codeBox(onDone) {
+  const inp = h('input', { class: 'input code-input', dir: 'ltr', placeholder: 'ITQ-XXXX-XXXX-XXXX', autocomplete: 'off', spellcheck: 'false' });
+  const btn = h('button', { class: 'btn', type: 'button' }, h('span', { html: icon('key-round', 18) }), 'تفعيل الكود');
+  const msg = h('p', { class: 'muted', role: 'status' });
+  const go = async () => {
+    if (!inp.value.trim()) { inp.focus(); return; }
+    btn.disabled = true; msg.className = 'muted'; msg.textContent = 'جارٍ التحقق من الكود…';
+    try { const l = await activate(inp.value); msg.className = 'ok-t'; msg.textContent = 'تم تفعيل الكود بنجاح.'; onDone?.(l); }
+    catch (e) { msg.className = 'no-t'; msg.textContent = e.message; }
+    btn.disabled = false;
+  };
+  btn.onclick = go; inp.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  return h('div', { class: 'code-box' }, h('div', { class: 'code-row' }, inp, btn), msg);
+}
+
+function renderLocked(t, body) {
+  const S = CONFIG.subs || {};
+  const wa = h('a', { class: 'btn wa', href: waLink(subsMessage([t.title])), target: '_blank', rel: 'noopener' }, h('span', { html: icon('message-circle', 18) }), 'اطلب كود التفعيل عبر واتساب');
+  body.append(h('div', { class: 'panel lock-panel' },
+    h('div', { class: 'lock-ic', html: icon('lock', 34) }),
+    h('h2', {}, 'أداة احترافية'),
+    h('p', {}, S.lockText || ''),
+    codeBox((l) => { if (hasTool(t.id)) renderTool(t.id); else toast2(body, 'الكود مفعّل، لكنه لا يشمل هذه الأداة. تواصل معنا لإضافتها إلى اشتراكك.'); }),
+    h('div', { class: 'lock-actions' }, wa, h('a', { class: 'btn light', href: `#/subscribe?tool=${t.id}` }, 'عرض كل الأدوات الاحترافية'))));
+}
+const toast2 = (el, m) => el.querySelector('.code-box p')?.replaceChildren(document.createTextNode(m));
+
+function renderSubscribe(params) {
+  const S = CONFIG.subs || {};
+  setTitle(S.title || 'الأدوات الاحترافية');
+  const app = $('#app'); app.innerHTML = '';
+  const paid = TOOLS.filter(t => t.enabled && t.paid);
+  const pre = params.get('tool');
+  const chosen = new Set(paid.filter(t => t.id === pre).map(t => t.id));
+  const lic = getLicense();
+  const name = h('input', { class: 'input', placeholder: 'اسمك الكامل' });
+  const dur = h('select', { class: 'input' }, (S.durations || []).map(d => h('option', { value: d }, d)));
+  const wa = h('a', { class: 'btn wa', target: '_blank', rel: 'noopener' }, h('span', { html: icon('message-circle', 18) }), 'اطلب الاشتراك عبر واتساب');
+  const hint = h('p', { class: 'muted' });
+  const sync = () => {
+    const titles = paid.filter(t => chosen.has(t.id)).map(t => t.title);
+    wa.href = waLink(subsMessage(titles, name.value.trim(), dur.value));
+    wa.classList.toggle('disabled', !titles.length);
+    hint.textContent = titles.length ? `اخترت ${titles.length === 1 ? 'أداة واحدة' : titles.length === 2 ? 'أداتين' : titles.length + (titles.length <= 10 ? ' أدوات' : ' أداة')}. ستُفتح محادثة واتساب برسالة جاهزة تحمل اختيارك.` : 'اختر أداة واحدة على الأقل.';
+  };
+  wa.onclick = (e) => { if (wa.classList.contains('disabled')) e.preventDefault(); };
+  name.oninput = sync; dur.onchange = sync;
+  const grid = h('div', { class: 'sub-grid' }, paid.map(t => {
+    const owned = hasTool(t.id);
+    const cb = h('input', { type: 'checkbox', checked: chosen.has(t.id) });
+    cb.onchange = () => { cb.checked ? chosen.add(t.id) : chosen.delete(t.id); card.classList.toggle('on', cb.checked); sync(); };
+    const card = h('label', { class: 'sub-card' + (chosen.has(t.id) ? ' on' : '') }, cb,
+      h('span', { class: 'ic', style: { background: t.color }, html: iconMarkup(t.icon, t.iconSvg, 24) }),
+      h('span', { class: 'sub-t' }, h('b', {}, t.title), h('small', {}, t.desc)),
+      owned ? h('a', { class: 'pro-badge on', href: `#/tool/${t.id}` }, 'مفعّلة — افتحها') : null);
+    return card;
+  }));
+  let status = null;
+  if (lic?.token) {
+    const titles = (lic.tools || []).includes('*') ? ['جميع الأدوات الاحترافية'] : paid.filter(t => (lic.tools || []).includes(t.id)).map(t => t.title);
+    const expired = lic.expires && Date.parse(lic.expires) < Date.now();
+    const upd = h('button', { class: 'btn light sm', type: 'button' }, 'تحديث الحالة');
+    upd.onclick = async () => { upd.disabled = true; await refresh(true); renderSubscribe(params); };
+    const out = h('button', { class: 'btn light sm', type: 'button' }, 'إزالة الكود من هذا الجهاز');
+    out.onclick = () => { if (confirm('هل تريد إزالة كود الاشتراك من هذا الجهاز؟ يمكنك إدخاله مجددًا لاحقًا.')) { clearLicense(); renderSubscribe(params); } };
+    status = h('div', { class: 'panel sub-status' + (expired ? ' bad' : '') },
+      h('h3', {}, expired ? 'انتهى اشتراكك' : 'اشتراكك مفعّل' + (lic.name ? ` — ${lic.name}` : '')),
+      h('p', {}, 'الأدوات المشمولة: ', titles.join('، ') || '—'),
+      h('p', {}, lic.expires ? `${expired ? 'انتهى في' : 'صالح حتى'}: ${fmtDate(lic.expires)}` : 'دون تاريخ انتهاء'),
+      h('p', { class: 'muted', dir: 'ltr', style: { textAlign: 'right' } }, lic.code || ''),
+      h('div', { class: 'lock-actions' }, upd, out));
+  }
+  app.append(h('div', { class: 'container tool-page', style: { maxWidth: '980px' } },
+    h('div', { class: 'tool-head' }, h('span', { class: 'ic', style: { background: CONFIG.site.primaryColor }, html: icon('crown', 34) }), h('h1', {}, S.title || 'الأدوات الاحترافية'), h('p', {}, S.intro || '')),
+    status,
+    paid.length ? h('div', { class: 'panel' }, h('h3', { style: { marginTop: 0 } }, '١) اختر الأدوات'), grid,
+      h('h3', {}, '٢) بياناتك'), h('div', { class: 'opts' }, h('label', { class: 'field' }, h('span', {}, 'الاسم'), name), h('label', { class: 'field' }, h('span', {}, 'مدة الاشتراك'), dur)),
+      h('div', { class: 'lock-actions' }, wa), hint) : h('div', { class: 'panel center muted' }, 'لا توجد أدوات احترافية متاحة حاليًا.'),
+    h('div', { class: 'panel' }, h('h3', { style: { marginTop: 0 } }, 'لديك كود اشتراك؟'), h('p', { class: 'muted' }, 'أدخل الكود الذي وصلك لتفعيل أدواتك على هذا الجهاز.'), codeBox(() => renderSubscribe(params)))));
+  sync();
+}
+
+/* ---------- إحصاء الزيارات (مجهول الهوية) ---------- */
+let firstView = true;
+function trackView(parts) {
+  try {
+    if (localStorage.getItem('itq-admin') === '1') { window.__itqNoTrack = true; return; }
+    const p = !parts.length ? 'home' : parts[0] === 'tool' ? 'tool:' + parts[1] : parts[0] === 's' ? 's:' + parts[1] : 'page:' + parts[0];
+    const body = { e: 'view', p };
+    if (firstView) {
+      firstView = false;
+      let r = ''; try { const u = new URL(document.referrer); if (u.host !== location.host) r = u.hostname.replace(/^www\./, ''); } catch { }
+      if (/(^|\.)google\./.test(r)) r = 'google'; else if (/(^|\.)bing\./.test(r)) r = 'bing'; else if (/facebook|fb\.|messenger/.test(r)) r = 'facebook';
+      else if (/instagram/.test(r)) r = 'instagram'; else if (/whatsapp|wa\.me/.test(r)) r = 'whatsapp'; else if (/t\.co$|twitter|x\.com/.test(r)) r = 'x';
+      else if (/youtube|youtu\.be/.test(r)) r = 'youtube'; else if (/linkedin|lnkd/.test(r)) r = 'linkedin'; else if (/tiktok/.test(r)) r = 'tiktok'; else if (/telegram|t\.me/.test(r)) r = 'telegram';
+      if (r) body.r = r;
+    }
+    navigator.sendBeacon('/api/track', JSON.stringify(body));
+  } catch { }
+}
+
 function route() {
   const hash = location.hash.replace(/^#/, '') || '/';
   const [path, qs] = hash.split('?');
@@ -228,7 +343,10 @@ function route() {
   const parts = path.split('/').filter(Boolean);
   $$('#nav a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + hash));
   window.scrollTo(0, 0);
+  window.__itqTool = '';
+  trackView(parts);
   if (!parts.length) return renderHome(params);
+  if (parts[0] === 'subscribe') return renderSubscribe(params);
   if (parts[0] === 'tool' && parts[1]) return renderTool(parts[1]);
   if (parts[0] === 's' && parts[1]) return renderService(parts[1]);
   if (parts[0] === 'about') return renderText('عن المنصة', CONFIG.site.about);
@@ -241,3 +359,5 @@ await loadConfig();
 applyBranding();
 window.addEventListener('hashchange', route);
 route();
+// تجديد رمز الاشتراك في الخلفية؛ إن أُوقف الكود تُقفل الأدوات عند التنقل التالي
+refresh().catch(() => { });
