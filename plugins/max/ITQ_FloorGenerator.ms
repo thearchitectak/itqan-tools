@@ -109,10 +109,9 @@ plugin simpleMeshMod ITQ_FloorGenerator
 		on rPat open do syncUI()
 		on ddType selected i do
 		(
+			-- keep the user's sizes and every other setting: only the pattern list changes
 			floorType = i
 			patternIdx = 1
-			if i == 1 then (sizeL = 120.0; sizeW = 20.0; texLength = 200.0; texWidth = 20.0)
-			else (sizeL = 60.0; sizeW = 60.0; texLength = 60.0; texWidth = 60.0)
 			syncUI()
 		)
 		on ddPat selected i do (patternIdx = i; syncUI())
@@ -202,6 +201,10 @@ plugin simpleMeshMod ITQ_FloorGenerator
 	fn rotP p ang = [p.x * (cos ang) - p.y * (sin ang), p.x * (sin ang) + p.y * (cos ang)]
 	fn posMod a b = (local r = mod a b; if r < 0 then r += b; r)
 	fn rectP x0 y0 x1 y1 = #([x0, y0], [x1, y0], [x1, y1], [x0, y1])
+	fn revPoly poly = (local res = #(); for i = poly.count to 1 by -1 do append res poly[i]; res)
+	-- rotate a polygon (explicit loop: "for ... collect" on locals fails inside scripted plugins)
+	fn rotPoly poly ang = (local res = #(); for p in poly do append res (rotP p ang); res)
+	fn hexPoly cx cy hr = (local res = #(); for a in #(0, 60, 120, 180, 240, 300) do append res [cx + hr * (cos a), cy + hr * (sin a)]; res)
 
 	-- Sutherland-Hodgman: clip any polygon by a convex CCW window
 	fn clipPoly subj win =
@@ -296,7 +299,7 @@ plugin simpleMeshMod ITQ_FloorGenerator
 		local mnx = 1e30, mny = 1e30, mxx = -1e30, mxy = -1e30
 		for p in poly do (if p.x < mnx then mnx = p.x; if p.x > mxx then mxx = p.x; if p.y < mny then mny = p.y; if p.y > mxy then mxy = p.y)
 		if mxx < gbx0 or mnx > gbx1 or mxy < gby0 or mny > gby1 then return false
-		if (area2 poly) < 0 then poly = for i = poly.count to 1 by -1 collect poly[i]
+		if (area2 poly) < 0 then poly = revPoly poly
 		append gP poly; append gD dirDeg; append gK kind
 		true
 	)
@@ -395,7 +398,7 @@ plugin simpleMeshMod ITQ_FloorGenerator
 		for i = i0 to i1 while not gOver do for j = j0 to j1 do
 		(
 			local cx = i * dx, cy = j * sz + (if (posMod i 2) == 1 then sz / 2.0 else 0.0)
-			addTile (for a in #(0, 60, 120, 180, 240, 300) collect [cx + hr * (cos a), cy + hr * (sin a)]) 0.0 1
+			addTile (hexPoly cx cy hr) 0.0 1
 		)
 	)
 	fn genOct =
@@ -466,12 +469,12 @@ plugin simpleMeshMod ITQ_FloorGenerator
 	-- generate pattern pid covering a box of the pattern frame, in a sub-frame rotated by ang
 	fn genRotated pid ang bx0 by0 bx1 by1 =
 	(
-		local cs = for c in #([bx0, by0], [bx1, by0], [bx1, by1], [bx0, by1]) collect rotP c (-ang)
+		local cs = rotPoly #([bx0, by0], [bx1, by0], [bx1, by1], [bx0, by1]) (-ang)
 		gbx0 = 1e30; gby0 = 1e30; gbx1 = -1e30; gby1 = -1e30
 		for c in cs do (gbx0 = amin #(gbx0, c.x); gbx1 = amax #(gbx1, c.x); gby0 = amin #(gby0, c.y); gby1 = amax #(gby1, c.y))
 		local st = gP.count + 1
 		genBase pid
-		if ang != 0 then for i = st to gP.count do (gP[i] = for p in gP[i] collect rotP p ang; gD[i] += ang)
+		if ang != 0 then for i = st to gP.count do (gP[i] = rotPoly gP[i] ang; gD[i] += ang)
 	)
 
 	------------------------------------------------------------ borders (object space)
@@ -479,7 +482,7 @@ plugin simpleMeshMod ITQ_FloorGenerator
 	(
 		if poly.count >= 3 and (abs (area2 poly)) > gTiny then
 		(
-			if (area2 poly) < 0 then poly = for i = poly.count to 1 by -1 collect poly[i]
+			if (area2 poly) < 0 then poly = revPoly poly
 			append fP poly; append fD dirDeg; append fK kind
 		)
 	)
@@ -547,6 +550,13 @@ plugin simpleMeshMod ITQ_FloorGenerator
 			#(a, b, z1 - a * p1.x - b * p1.y)
 		)
 	)
+	-- is this point a real corner of the current tile? (vertical wall edges are drawn only there)
+	fn isCorner pt =
+	(
+		local hit = false
+		for c in cOuter while not hit do hit = (abs (c.x - pt.x)) < gTol and (abs (c.y - pt.y)) < gTol
+		hit
+	)
 	fn addWall p q =
 	(
 		local zp = zAt p, zq = zAt q
@@ -557,49 +567,104 @@ plugin simpleMeshMod ITQ_FloorGenerator
 			local d = q - p
 			local dl = (sqrt (d.x * d.x + d.y * d.y)) / texLength
 			append oUV [0, (zp - gZ0) / texWidth, 0]; append oUV [0, 0, 0]; append oUV [dl, 0, 0]; append oUV [dl, (zq - gZ0) / texWidth, 0]
-			append oFaces [s + 1, s + 2, s + 3]; append oI cId; append oVis #(true, true, false)
-			append oFaces [s + 1, s + 3, s + 4]; append oI cId; append oVis #(false, true, true)
+			append oFaces [s + 1, s + 2, s + 3]; append oI cId; append oVis #(isCorner p, true, false)
+			append oFaces [s + 1, s + 3, s + 4]; append oI cId; append oVis #(false, isCorner q, true)
 		)
 	)
 	fn cellX x = amin #(amax #(((floor ((x - gFX0) / gCX)) as integer) + 1, 1), gNX)
 	fn cellY y = amin #(amax #(((floor ((y - gFY0) / gCY)) as integer) + 1, 1), gNY)
+
+	fn inTri pt t =
+	(
+		local d1 = (t[2].x - t[1].x) * (pt.y - t[1].y) - (t[2].y - t[1].y) * (pt.x - t[1].x)
+		local d2 = (t[3].x - t[2].x) * (pt.y - t[2].y) - (t[3].y - t[2].y) * (pt.x - t[2].x)
+		local d3 = (t[1].x - t[3].x) * (pt.y - t[3].y) - (t[1].y - t[3].y) * (pt.x - t[3].x)
+		local eps = -gTiny * 10.0
+		d1 >= eps and d2 >= eps and d3 >= eps
+	)
+	-- proper crossing of segments ab and cd (touching or collinear does not count)
+	fn segCross a b c d =
+	(
+		local o1 = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+		local o2 = (b.x - a.x) * (d.y - a.y) - (b.y - a.y) * (d.x - a.x)
+		local o3 = (d.x - c.x) * (a.y - c.y) - (d.y - c.y) * (a.x - c.x)
+		local o4 = (d.x - c.x) * (b.y - c.y) - (d.y - c.y) * (b.x - c.x)
+		local t = gTiny * 10.0
+		((o1 > t and o2 < -t) or (o1 < -t and o2 > t)) and ((o3 > t and o4 < -t) or (o3 < -t and o4 > t))
+	)
+	-- strictly inside a convex CCW polygon
+	fn inConvex pt poly =
+	(
+		local ok3 = true, n = poly.count
+		for i = 1 to n while ok3 do
+		(
+			local a = poly[i], b = poly[if i == n then 1 else i + 1]
+			ok3 = ((b.x - a.x) * (pt.y - a.y) - (b.y - a.y) * (pt.x - a.x)) > gTol * 0.1
+		)
+		ok3
+	)
+
+	-- writes one clipped polygon (fan faces, visible outline, walls). ti = source triangle (0 = the tile is fully inside the floor)
+	fn emitPoly r ti win isOuter =
+	(
+		local n = r.count, base = oV.count, ev = #(), pa, pb
+		for i = 1 to n do (pa = r[i]; append oV [pa.x, pa.y, zAt pa]; append oUV (uvAt pa))
+		for i = 1 to n do
+		(
+			pa = r[i]; pb = r[if i == n then 1 else i + 1]
+			append ev (gPrev or (onPolyEdge pa pb win gTol) or (ti > 0 and (onOpenTri pa pb ti gTol)))
+		)
+		for k = 2 to n - 1 do
+		(
+			append oFaces [base + 1, base + k, base + k + 1]
+			append oI cId
+			append oVis #(k == 2 and ev[1], ev[k], (k + 1 == n) and ev[n])
+		)
+		if not gPrev then for i = 1 to n do
+		(
+			pa = r[i]; pb = r[if i == n then 1 else i + 1]
+			if (isOuter and (onPolyEdge pa pb cOuter gTol)) or (ti > 0 and closeEdges and (onOpenTri pa pb ti gTol)) then addWall pa pb
+		)
+	)
+
 	fn emitPiece win isOuter =
 	(
 		local mnx = 1e30, mny = 1e30, mxx = -1e30, mxy = -1e30
+		local cands = #(), bb, r, inside, t, o, hit, a, b
 		for p in win do (if p.x < mnx then mnx = p.x; if p.x > mxx then mxx = p.x; if p.y < mny then mny = p.y; if p.y > mxy then mxy = p.y)
 		gQ += 1
 		for cx = (cellX mnx) to (cellX mxx) do for cy = (cellY mny) to (cellY mxy) do
-		(
 			for ti in gBuckets[(cy - 1) * gNX + cx] where gStamp[ti] != gQ do
 			(
 				gStamp[ti] = gQ
-				local bb = gTbb[ti]
-				if not (bb[3] < mnx or bb[1] > mxx or bb[4] < mny or bb[2] > mxy) then
-				(
-					local r = cleanPoly (clipPoly gTris[ti] win) gTol
-					if r.count >= 3 and (area2 r) > gTiny then
-					(
-						local n = r.count, base = oV.count
-						for p in r do (append oV [p.x, p.y, zAt p]; append oUV (uvAt p))
-						local ev = if gPrev then (for i = 1 to n collect true) else for i = 1 to n collect
-						(
-							local p = r[i], q = r[if i == n then 1 else i + 1]
-							(onPolyEdge p q win gTol) or (onOpenTri p q ti gTol)
-						)
-						for k = 2 to n - 1 do
-						(
-							append oFaces [base + 1, base + k, base + k + 1]
-							append oI cId
-							append oVis #(k == 2 and ev[1], ev[k], (k + 1 == n) and ev[n])
-						)
-						for i = 1 to n do
-						(
-							local p = r[i], q = r[if i == n then 1 else i + 1]
-							if not gPrev and ((isOuter and (onPolyEdge p q cOuter gTol)) or (closeEdges and (onOpenTri p q ti gTol))) then addWall p q
-						)
-					)
-				)
+				bb = gTbb[ti]
+				if not (bb[3] < mnx or bb[1] > mxx or bb[4] < mny or bb[2] > mxy) then append cands ti
 			)
+		if cands.count == 0 then return OK
+		-- fast path: the piece lies fully inside the floor -> one clean polygon, no split along the floor's hidden triangle edges
+		inside = true
+		for p in win while inside do
+		(
+			hit = false
+			for ti in cands while not hit do hit = inTri p gTris[ti]
+			inside = hit
+		)
+		if inside then for ti in cands while inside do
+		(
+			t = gTris[ti]; o = gOpen[ti]
+			for i = 1 to 3 while inside do if o[i] then
+			(
+				a = t[i]; b = t[if i == 3 then 1 else i + 1]
+				if (inConvex a win) or (inConvex b win) then inside = false
+				else for k = 1 to win.count while inside do if segCross a b win[k] win[if k == win.count then 1 else k + 1] then inside = false
+			)
+		)
+		if inside then (emitPoly win 0 win isOuter; return OK)
+		-- edge tiles: clip by each floor triangle
+		for ti in cands do
+		(
+			r = cleanPoly (clipPoly gTris[ti] win) gTol
+			if r.count >= 3 and (area2 r) > gTiny then emitPoly r ti win isOuter
 		)
 	)
 
@@ -688,7 +753,7 @@ plugin simpleMeshMod ITQ_FloorGenerator
 		if rx1 - rx0 > gTol and ry1 - ry0 > gTol then
 		(
 			local org = [rx0 + offsetX, ry0 + offsetY]
-			local cs = for c in #([rx0, ry0], [rx1, ry0], [rx1, ry1], [rx0, ry1]) collect rotP (c - org) (-patAngle)
+			local cs = rotPoly #([rx0, ry0] - org, [rx1, ry0] - org, [rx1, ry1] - org, [rx0, ry1] - org) (-patAngle)
 			local qx0 = amin #(cs[1].x, cs[2].x, cs[3].x, cs[4].x), qx1 = amax #(cs[1].x, cs[2].x, cs[3].x, cs[4].x)
 			local qy0 = amin #(cs[1].y, cs[2].y, cs[3].y, cs[4].y), qy1 = amax #(cs[1].y, cs[2].y, cs[3].y, cs[4].y)
 			local pid = patId()
@@ -697,7 +762,8 @@ plugin simpleMeshMod ITQ_FloorGenerator
 			local rwin = rectP rx0 ry0 rx1 ry1
 			for i = 1 to gP.count do
 			(
-				local poly = for p in gP[i] collect (org + rotP p patAngle)
+				local poly = rotPoly gP[i] patAngle
+				for k = 1 to poly.count do poly[k] = poly[k] + org
 				if nb > 0 then poly = cleanPoly (clipPoly poly rwin) gTol
 				addFinal poly (gD[i] + patAngle) gK[i]
 			)
