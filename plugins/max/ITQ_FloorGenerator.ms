@@ -5,6 +5,11 @@
 -- Tiles / stone / marble: grid, running bond, diagonal, hexagon, octagon + dot, Versailles, pinwheel, herringbone, basketweave, chevron.
 -- Borders (marble frames) with square or mitred corners, bevel, gaps, random height / tilt, material IDs and UVs per tile.
 -- Only the outline of each tile is drawn: internal triangle edges are hidden.
+-- v1.3.1: material ID distribution (weights %, no same neighbours, sequence, rows / bands, gradient, checker),
+--         random gap width and random edge profile size per tile.
+-- v1.2.7: faster rebuilds (native weld / edges / smoothing, one inside-test per tile).
+-- v1.2.6: edge profiles (chamfer, round fillet, cove, ogee, stepped) with segments, weld vertices per tile,
+--         cap bottom (closed tiles), grout base slab, auto smooth.
 
 plugin simpleMeshMod ITQ_FloorGenerator
 	name:"ITQ Floor Generator"
@@ -27,6 +32,8 @@ plugin simpleMeshMod ITQ_FloorGenerator
 	local oV, oFaces, oI, oVis, oUV
 	local cId, cZ, cTilt, cUVo, cOuter
 	local gDrag = false, gForce = false, gPrev = false, gCache = undefined
+	local gCap = false, gRanges, gInside = false
+	local gNIDs = 1, gIdW, gIdPre, gIdGrid, gIdNX, gIdNY, gIdCell, gIdX0, gIdY0, gSeq = 0, gPmin = 0.0, gPmax = 1.0
 
 	parameters pPat rollout:rPat
 	(
@@ -50,6 +57,9 @@ plugin simpleMeshMod ITQ_FloorGenerator
 		bevelHeight type:#worldUnits ui:spBevH default:0.0
 		fillGrout type:#boolean ui:chkGrout default:true
 		closeEdges type:#boolean ui:chkClose default:true
+		edgeProfile type:#integer ui:ddProf default:2
+		edgeSegs type:#integer ui:spSegs default:6
+		profileOn type:#integer ui:ddProfOn default:1
 	)
 	parameters pBorder rollout:rBorder
 	(
@@ -65,6 +75,13 @@ plugin simpleMeshMod ITQ_FloorGenerator
 		tiltVar type:#float ui:spTilt default:0.0
 		numIDs type:#integer ui:spIDs default:1
 		seedVal type:#integer ui:spSeed default:12345
+		idMode type:#integer ui:ddIdMode default:1
+		idWeights type:#string ui:etWts default:""
+		idAngle type:#float ui:spIdAng default:0.0
+		bandWidth type:#worldUnits ui:spBand default:0.0
+		idNoise type:#float ui:spIdNoise default:0.0
+		gapVar type:#float ui:spGapVar default:0.0
+		profVar type:#float ui:spProfVar default:0.0
 	)
 	parameters pMap rollout:rMap
 	(
@@ -72,6 +89,15 @@ plugin simpleMeshMod ITQ_FloorGenerator
 		uvRot90 type:#boolean ui:chkRot default:false
 		texLength type:#worldUnits ui:spTexL default:200.0
 		texWidth type:#worldUnits ui:spTexW default:20.0
+	)
+	parameters pOut rollout:rOut
+	(
+		weldVerts type:#boolean ui:chkWeld default:true
+		weldThresh type:#worldUnits ui:spWeld default:0.001
+		capBottom type:#boolean ui:chkCap default:false
+		slabThick type:#worldUnits ui:spSlab default:0.0
+		doSmooth type:#boolean ui:chkSmooth default:true
+		smoothAng type:#float ui:spSmooth default:30.0
 	)
 
 	fn patId =
@@ -135,10 +161,26 @@ plugin simpleMeshMod ITQ_FloorGenerator
 	(
 		spinner spGap "Gap width:" type:#worldunits range:[0,1000,0.3] fieldwidth:56
 		spinner spGapD "Gap depth:" type:#worldunits range:[0,1000,0.3] fieldwidth:56
-		spinner spBev "Bevel size:" type:#worldunits range:[0,1000,0] fieldwidth:56
-		spinner spBevH "Bevel height:" type:#worldunits range:[0,1000,0] fieldwidth:56
 		checkbox chkGrout "Fill grout (gap bottom)" checked:true
 		checkbox chkClose "Close edges at the outline" checked:true
+		group "Edge profile (fillet)"
+		(
+			dropdownlist ddProf "Shape:" items:#("None (sharp)", "Chamfer (straight)", "Round (fillet)", "Cove (concave)", "Ogee (S-curve)", "Stepped")
+			spinner spBev "Profile size:" type:#worldunits range:[0,1000,0] fieldwidth:56
+			spinner spBevH "Profile height:" type:#worldunits range:[0,1000,0] fieldwidth:56
+			spinner spSegs "Segments:" type:#integer range:[1,32,6] fieldwidth:56
+			dropdownlist ddProfOn "Apply to:" items:#("Tiles and frames", "Tiles only", "Frames only")
+		)
+		fn syncEdge =
+		(
+			local en = edgeProfile > 1
+			spBev.enabled = en; spBevH.enabled = en; ddProfOn.enabled = en
+			spSegs.enabled = edgeProfile > 2
+		)
+		on rGap open do syncEdge()
+		on ddProf selected i do (edgeProfile = i; syncEdge())
+		on spSegs buttondown do gDrag = true
+		on spSegs buttonup do (gDrag = false; rev += 1)
 		on spGap buttondown do gDrag = true
 		on spGap buttonup do (gDrag = false; rev += 1)
 		on spGapD buttondown do gDrag = true
@@ -179,6 +221,41 @@ plugin simpleMeshMod ITQ_FloorGenerator
 		on spIDs buttonup do (gDrag = false; rev += 1)
 		on spSeed buttondown do gDrag = true
 		on spSeed buttonup do (gDrag = false; rev += 1)
+		group "Material ID distribution"
+		(
+			dropdownlist ddIdMode "Distribution:" items:#("Random", "Random - no same neighbours", "Sequence 1, 2, 3 ...", "Rows / bands", "Gradient across the floor", "Checker")
+			edittext etWts "Weights %:" text:""
+			label lblWts "e.g. 60,30,10  (empty = equal)" align:#right
+			spinner spIdAng "Direction (deg):" type:#float range:[-360,360,0] fieldwidth:56
+			spinner spBand "Band width:" type:#worldunits range:[0,100000,0] fieldwidth:56
+			label lblBand "(0 = one tile row)" align:#right
+			spinner spIdNoise "Mix with random %:" type:#float range:[0,100,0] fieldwidth:56
+		)
+		group "Per-tile randomness"
+		(
+			spinner spGapVar "Gap width random %:" type:#float range:[0,100,0] fieldwidth:56
+			spinner spProfVar "Edge profile random %:" type:#float range:[0,100,0] fieldwidth:56
+		)
+		fn syncIds =
+		(
+			local m = idMode
+			etWts.enabled = m <= 2
+			spIdAng.enabled = m == 4 or m == 5
+			spBand.enabled = m == 4
+			spIdNoise.enabled = m >= 3
+		)
+		on rVar open do syncIds()
+		on ddIdMode selected i do (idMode = i; syncIds())
+		on spIdAng buttondown do gDrag = true
+		on spIdAng buttonup do (gDrag = false; rev += 1)
+		on spBand buttondown do gDrag = true
+		on spBand buttonup do (gDrag = false; rev += 1)
+		on spIdNoise buttondown do gDrag = true
+		on spIdNoise buttonup do (gDrag = false; rev += 1)
+		on spGapVar buttondown do gDrag = true
+		on spGapVar buttonup do (gDrag = false; rev += 1)
+		on spProfVar buttondown do gDrag = true
+		on spProfVar buttonup do (gDrag = false; rev += 1)
 	)
 	rollout rMap "Mapping"
 	(
@@ -190,6 +267,23 @@ plugin simpleMeshMod ITQ_FloorGenerator
 		on spTexL buttonup do (gDrag = false; rev += 1)
 		on spTexW buttondown do gDrag = true
 		on spTexW buttonup do (gDrag = false; rev += 1)
+	)
+	rollout rOut "Weld / Cap / Smooth"
+	(
+		checkbox chkWeld "Weld vertices (per tile)" checked:true
+		spinner spWeld "Weld threshold:" type:#worldunits range:[0,1000,0.001] fieldwidth:56
+		checkbox chkCap "Cap bottom (closed tiles)"
+		spinner spSlab "Grout base thickness:" type:#worldunits range:[0,100000,0] fieldwidth:56
+		label lblSlab "(closes the grout as a slab, 0 = off)" align:#right
+		checkbox chkSmooth "Auto smooth" checked:true across:2
+		spinner spSmooth "Angle:" type:#float range:[0,180,30] fieldwidth:40
+		label lblW "Auto smooth needs Weld on." align:#left
+		on spWeld buttondown do gDrag = true
+		on spWeld buttonup do (gDrag = false; rev += 1)
+		on spSlab buttondown do gDrag = true
+		on spSlab buttonup do (gDrag = false; rev += 1)
+		on spSmooth buttondown do gDrag = true
+		on spSmooth buttonup do (gDrag = false; rev += 1)
 	)
 
 	------------------------------------------------------------ geometry helpers
@@ -528,6 +622,27 @@ plugin simpleMeshMod ITQ_FloorGenerator
 		)
 	)
 
+	------------------------------------------------------------ edge profile
+	-- points [inset fraction, height fraction] from the outer edge (0,0) to the flat top (1,1)
+	fn profilePts =
+	(
+		local res = #(), n = amax #(edgeSegs, 1)
+		case edgeProfile of
+		(
+			3: for i = 1 to n do (local a = 90.0 * i / n; append res [1.0 - (cos a), sin a])
+			4: for i = 1 to n do (local a = 90.0 * i / n; append res [sin a, 1.0 - (cos a)])
+			5: for i = 1 to n do (local t = (i as float) / n; append res [t, 0.5 - 0.5 * (cos (180.0 * t))])
+			6: for i = 1 to n do
+			(
+				local eps = 0.08 / n
+				append res [(i - 1.0) / n + eps, (i as float) / n]
+				append res [(i as float) / n, (i as float) / n]
+			)
+			default: append res [1.0, 1.0]
+		)
+		res
+	)
+
 	------------------------------------------------------------ mesh output
 	fn zAt p =
 	(
@@ -617,21 +732,30 @@ plugin simpleMeshMod ITQ_FloorGenerator
 		)
 		for k = 2 to n - 1 do
 		(
-			append oFaces [base + 1, base + k, base + k + 1]
+			if gCap then
+			(
+				append oFaces [base + 1, base + k + 1, base + k]
+				append oVis #((k + 1 == n) and ev[n], ev[k], k == 2 and ev[1])
+			)
+			else
+			(
+				append oFaces [base + 1, base + k, base + k + 1]
+				append oVis #(k == 2 and ev[1], ev[k], (k + 1 == n) and ev[n])
+			)
 			append oI cId
-			append oVis #(k == 2 and ev[1], ev[k], (k + 1 == n) and ev[n])
 		)
-		if not gPrev then for i = 1 to n do
+		if not gPrev and not gCap then for i = 1 to n do
 		(
 			pa = r[i]; pb = r[if i == n then 1 else i + 1]
 			if (isOuter and (onPolyEdge pa pb cOuter gTol)) or (ti > 0 and closeEdges and (onOpenTri pa pb ti gTol)) then addWall pa pb
 		)
 	)
 
-	fn emitPiece win isOuter =
+	-- floor triangles whose box touches the polygon's box
+	fn findCands win =
 	(
 		local mnx = 1e30, mny = 1e30, mxx = -1e30, mxy = -1e30
-		local cands = #(), bb, r, inside, t, o, hit, a, b
+		local cands = #(), bb
 		for p in win do (if p.x < mnx then mnx = p.x; if p.x > mxx then mxx = p.x; if p.y < mny then mny = p.y; if p.y > mxy then mxy = p.y)
 		gQ += 1
 		for cx = (cellX mnx) to (cellX mxx) do for cy = (cellY mny) to (cellY mxy) do
@@ -641,9 +765,12 @@ plugin simpleMeshMod ITQ_FloorGenerator
 				bb = gTbb[ti]
 				if not (bb[3] < mnx or bb[1] > mxx or bb[4] < mny or bb[2] > mxy) then append cands ti
 			)
-		if cands.count == 0 then return OK
-		-- fast path: the piece lies fully inside the floor -> one clean polygon, no split along the floor's hidden triangle edges
-		inside = true
+		cands
+	)
+	-- does the polygon lie fully inside the floor (no outline edge crossing it)?
+	fn isInside win cands =
+	(
+		local inside = true, hit, t, o, a, b
 		for p in win while inside do
 		(
 			hit = false
@@ -660,35 +787,218 @@ plugin simpleMeshMod ITQ_FloorGenerator
 				else for k = 1 to win.count while inside do if segCross a b win[k] win[if k == win.count then 1 else k + 1] then inside = false
 			)
 		)
-		if inside then (emitPoly win 0 win isOuter; return OK)
+		inside
+	)
+	fn emitPiece win isOuter =
+	(
+		-- the whole tile was already found inside the floor: every piece of it is inside too
+		if gInside then (emitPoly win 0 win isOuter; return OK)
+		local cands = findCands win
+		if cands.count == 0 then return OK
+		if isInside win cands then (emitPoly win 0 win isOuter; return OK)
 		-- edge tiles: clip by each floor triangle
 		for ti in cands do
 		(
-			r = cleanPoly (clipPoly gTris[ti] win) gTol
+			local r = cleanPoly (clipPoly gTris[ti] win) gTol
 			if r.count >= 3 and (area2 r) > gTiny then emitPoly r ti win isOuter
 		)
 	)
 
+	------------------------------------------------------------ material ID distribution
+	-- weight of one ID (from the "Weights %" field; an ID without a weight is not used)
+	fn idW k =
+	(
+		local w = 1.0
+		if gIdW != undefined then w = (if k <= gIdW.count then gIdW[k] else 0.0)
+		w
+	)
+	-- weighted random ID, skipping the IDs in excl (uses all IDs again when nothing is left)
+	fn wPick excl =
+	(
+		local tot, k, w, r, acc, res
+		tot = 0.0; res = 0
+		for k = 1 to gNIDs do (w = idW k; if (findItem excl k) == 0 then tot += w)
+		if tot <= 0.0 and excl.count > 0 then
+		(
+			excl = #()
+			for k = 1 to gNIDs do tot += idW k
+		)
+		if tot <= 0.0 then return (random 1 gNIDs)
+		r = random 0.0 tot
+		acc = 0.0
+		for k = 1 to gNIDs while res == 0 do
+		(
+			w = idW k
+			if (findItem excl k) == 0 and w > 0.0 then (acc += w; if r <= acc then res = k)
+		)
+		if res == 0 then for k = gNIDs to 1 by -1 while res == 0 do (if (findItem excl k) == 0 and (idW k) > 0.0 then res = k)
+		if res == 0 then res = 1
+		res
+	)
+	-- do two tile outlines share a piece of an edge? (corner contacts do not count)
+	fn edgeShare pa pb tol =
+	(
+		local hit, i, k, a, b, c, d, dx, dy, ln, t1, t2, na, nb
+		hit = false
+		na = pa.count; nb = pb.count
+		for i = 1 to na while not hit do
+		(
+			a = pa[i]; b = pa[if i == na then 1 else i + 1]
+			dx = b.x - a.x; dy = b.y - a.y
+			ln = sqrt (dx * dx + dy * dy)
+			if ln > 1e-9 then for k = 1 to nb while not hit do
+			(
+				c = pb[k]; d = pb[if k == nb then 1 else k + 1]
+				if (abs (dx * (c.y - a.y) - dy * (c.x - a.x))) / ln <= tol and (abs (dx * (d.y - a.y) - dy * (d.x - a.x))) / ln <= tol then
+				(
+					t1 = ((c.x - a.x) * dx + (c.y - a.y) * dy) / ln
+					t2 = ((d.x - a.x) * dx + (d.y - a.y) * dy) / ln
+					hit = ((amin #(ln, amax #(t1, t2))) - (amax #(0.0, amin #(t1, t2)))) > tol * 4.0
+				)
+			)
+		)
+		hit
+	)
+	fn polyBox poly =
+	(
+		local mnx, mny, mxx, mxy, p
+		mnx = 1e30; mny = 1e30; mxx = -1e30; mxy = -1e30
+		for p in poly do (if p.x < mnx then mnx = p.x; if p.x > mxx then mxx = p.x; if p.y < mny then mny = p.y; if p.y > mxy then mxy = p.y)
+		#(mnx, mny, mxx, mxy)
+	)
+	fn idCellX x = amin #(amax #(((floor ((x - gIdX0) / gIdCell)) as integer) + 1, 1), gIdNX)
+	fn idCellY y = amin #(amax #(((floor ((y - gIdY0) / gIdCell)) as integer) + 1, 1), gIdNY)
+	-- "no same neighbours": every tile gets an ID that differs from all tiles it shares an edge with
+	-- (greedy pass, then repair passes; with 4 or more IDs nearly every pattern comes out clean)
+	fn assignNoNeighbour =
+	(
+		local n, boxes, nbs, i, j, k, bb, b2, cx, cy, tol, cell, lst, used, free, w, it, best, cnt
+		n = fP.count
+		tol = gTol * 4.0
+		boxes = #(); nbs = #(); gIdPre = #()
+		for i = 1 to n do (append boxes (polyBox fP[i]); append nbs #(); append gIdPre 1)
+		-- neighbours through a grid of tile boxes
+		for i = 1 to gIdGrid.count do gIdGrid[i] = #()
+		for i = 1 to n do
+		(
+			bb = boxes[i]
+			for cx = (idCellX bb[1]) to (idCellX bb[3]) do for cy = (idCellY bb[2]) to (idCellY bb[4]) do append gIdGrid[(cy - 1) * gIdNX + cx] i
+		)
+		for i = 1 to n do
+		(
+			bb = boxes[i]
+			for cx = (idCellX (bb[1] - tol)) to (idCellX (bb[3] + tol)) do for cy = (idCellY (bb[2] - tol)) to (idCellY (bb[4] + tol)) do
+				for j in gIdGrid[(cy - 1) * gIdNX + cx] where j > i and (findItem nbs[i] j) == 0 do
+				(
+					b2 = boxes[j]
+					if not (b2[3] < bb[1] - tol or b2[1] > bb[3] + tol or b2[4] < bb[2] - tol or b2[2] > bb[4] + tol) then
+						if edgeShare fP[i] fP[j] tol then (append nbs[i] j; append nbs[j] i)
+				)
+		)
+		-- greedy
+		for i = 1 to n do
+		(
+			used = #()
+			for j in nbs[i] where j < i do append used gIdPre[j]
+			gIdPre[i] = wPick used
+		)
+		-- repair
+		for it = 1 to 4 do for i = 1 to n do
+		(
+			used = #()
+			for j in nbs[i] do append used gIdPre[j]
+			if (findItem used gIdPre[i]) > 0 then
+			(
+				free = #()
+				for k = 1 to gNIDs do if (findItem used k) == 0 and (idW k) > 0.0 then append free k
+				if free.count > 0 then
+				(
+					lst = #()
+					for k = 1 to gNIDs do if (findItem free k) == 0 then append lst k
+					gIdPre[i] = wPick lst
+				)
+				else
+				(
+					-- no free ID: take the one used least around this tile
+					best = gIdPre[i]; cnt = 1e9
+					for k = 1 to gNIDs where (idW k) > 0.0 do
+					(
+						w = 0
+						for j in used do if j == k then w += 1
+						if w < cnt or (w == cnt and (random 0 1) == 1) then (cnt = w; best = k)
+					)
+					gIdPre[i] = best
+				)
+			)
+		)
+		gIdGrid = undefined
+		OK
+	)
+	-- the material ID of one tile (src = its outline before the gap, cx / cy = its centre)
+	fn pickId ti cx cy =
+	(
+		local tid, dx, dy, pr, t, bw, band, u, v, ci, cj
+		tid = 1
+		case idMode of
+		(
+			2: tid = gIdPre[ti]
+			3: (tid = (mod gSeq gNIDs) as integer + 1; gSeq += 1)
+			4:
+			(
+				dx = cos idAngle; dy = sin idAngle
+				pr = cx * dx + cy * dy - gPmin
+				bw = if bandWidth > 0 then bandWidth else (if floorType == 1 then (amax #(sizeW, 0.1)) else (amax #(sizeL, 0.1)))
+				band = (floor (pr / bw)) as integer
+				tid = (posMod band gNIDs) as integer + 1
+			)
+			5:
+			(
+				dx = cos idAngle; dy = sin idAngle
+				t = (cx * dx + cy * dy - gPmin) / (amax #(gPmax - gPmin, 1e-6))
+				tid = amin #(amax #(((floor (t * gNIDs)) as integer) + 1, 1), gNIDs)
+			)
+			6:
+			(
+				u = cx * (cos patAngle) + cy * (sin patAngle)
+				v = -cx * (sin patAngle) + cy * (cos patAngle)
+				ci = (floor (u / (amax #(sizeL, 0.1)))) as integer
+				cj = (floor (v / (amax #((if floorType == 1 then sizeW else sizeL), 0.1)))) as integer
+				tid = (posMod (ci + cj) gNIDs) as integer + 1
+			)
+			default: tid = (if gIdW == undefined then random 1 gNIDs else wPick #())
+		)
+		-- mix: a share of the tiles take a (weighted) random ID instead
+		if idMode >= 3 and idNoise > 0 then
+			if (random 0.0 100.0) < idNoise then tid = wPick #()
+		tid
+	)
+
 	-- writes the output arrays into the modifier mesh (also used to reapply the cached result)
-	fn applyOut msh doVis =
+	-- weld, edge visibility and smoothing run as native 3ds Max operations (fast), not per-face script loops
+	fn applyOut msh doFull =
 	(
 		setMesh msh vertices:oV faces:oFaces materialIDs:oI
-		for i = 1 to oFaces.count do
-		(
-			if doVis then
-			(
-				local v = oVis[i]
-				setEdgeVis msh i 1 v[1]
-				setEdgeVis msh i 2 v[2]
-				setEdgeVis msh i 3 v[3]
-			)
-			setFaceSmoothGroup msh i 0
-		)
 		meshop.setMapSupport msh 1 true
 		meshop.setNumMapVerts msh 1 oUV.count
 		for i = 1 to oUV.count do meshop.setMapVert msh 1 i oUV[i]
 		meshop.setNumMapFaces msh 1 oFaces.count
 		for i = 1 to oFaces.count do meshop.setMapFace msh 1 i oFaces[i]
+		if doFull and weldVerts and msh.numverts > 0 then
+		(
+			local th = amax #(weldThresh, 1e-6)
+			if (amax #(gapWidth, 0.0)) / 2.0 > th * 2.0 then
+				meshop.weldVertsByThreshold msh #{1..msh.numverts} th
+			else
+				-- tiles touch each other: weld each tile on its own (last first, so earlier indices stay valid)
+				for k = gRanges.count to 1 by -1 do (local r = gRanges[k]; meshop.weldVertsByThreshold msh #{r[1]..r[2]} th)
+		)
+		local nf = msh.numfaces
+		if nf > 0 then
+		(
+			-- hide the edges between coplanar faces: only the real outline of each piece shows
+			try (meshop.autoEdge msh #{1..(nf * 3)} 1.0 type:#SetClear) catch ()
+			try (meshop.autoSmooth msh #{1..nf} (if doFull and doSmooth then smoothAng else 0.0)) catch ()
+		)
 	)
 
 	on modifyMesh do
@@ -696,7 +1006,7 @@ plugin simpleMeshMod ITQ_FloorGenerator
 		-- manual mode: reuse the last full result until "Update now"
 		if not autoUpdate and not gForce and gCache != undefined then
 		(
-			oV = gCache[1]; oFaces = gCache[2]; oI = gCache[3]; oVis = gCache[4]; oUV = gCache[5]
+			oV = gCache[1]; oFaces = gCache[2]; oI = gCache[3]; oVis = gCache[4]; oUV = gCache[5]; gRanges = gCache[6]
 			applyOut mesh true
 			return OK
 		)
@@ -772,15 +1082,43 @@ plugin simpleMeshMod ITQ_FloorGenerator
 		if nb > 0 then genBorders fx0 fy0 fx1 fy1
 
 		-- 2) geometry
-		oV = #(); oFaces = #(); oI = #(); oVis = #(); oUV = #()
+		oV = #(); oFaces = #(); oI = #(); oVis = #(); oUV = #(); gRanges = #(); gCap = false
 		local nIDs = amax #(numIDs, 1)
 		local gapID = nIDs + 2, accID = nIDs + 1
+		-- material ID distribution setup
+		gNIDs = nIDs; gSeq = 0; gIdW = undefined
+		if idWeights != undefined and idWeights != "" then
+		(
+			local wl = #(), wsum = 0.0
+			for tk in (filterString idWeights ",;% \t") do
+			(
+				local wv = try (tk as float) catch undefined
+				if wv == undefined then wv = 0.0
+				append wl (amax #(wv, 0.0)); wsum += amax #(wv, 0.0)
+			)
+			if wsum > 0 then gIdW = wl
+		)
+		local gdx = cos idAngle, gdy = sin idAngle
+		gPmin = 1e30; gPmax = -1e30
+		for c in #([fx0, fy0], [fx1, fy0], [fx1, fy1], [fx0, fy1]) do (local pr = c.x * gdx + c.y * gdy; gPmin = amin #(gPmin, pr); gPmax = amax #(gPmax, pr))
+		if idMode == 2 then
+		(
+			gIdCell = amax #(sizeL, sizeW, 0.1)
+			gIdCell = amax #(gIdCell, (amax #(fx1 - fx0, fy1 - fy0)) / 400.0)
+			gIdX0 = fx0; gIdY0 = fy0
+			gIdNX = amin #(amax #((ceil ((fx1 - fx0) / gIdCell)) as integer, 1), 400)
+			gIdNY = amin #(amax #((ceil ((fy1 - fy0) / gIdCell)) as integer, 1), 400)
+			gIdGrid = for i = 1 to gIdNX * gIdNY collect #()
+			assignNoNeighbour()
+		)
 		local topBase = gZ0 + gapDepth
 		local halfGap = (amax #(gapWidth, 0.0)) / 2.0
 		local nT = 0
 		for i = 1 to fP.count do
 		(
-			local poly = insetPoly fP[i] halfGap
+			local hg = halfGap
+			if gapVar > 0 then hg = amax #(0.0, halfGap * (1.0 + (random (-gapVar) gapVar) / 100.0))
+			local poly = insetPoly fP[i] hg
 			if poly.count >= 3 then
 			(
 				nT += 1
@@ -794,9 +1132,9 @@ plugin simpleMeshMod ITQ_FloorGenerator
 				cTilt = #(tx, ty, cxm, cym)
 				cId = case kind of
 				(
-					2: (if borderOwnID then accID else random 1 nIDs)
+					2: (if borderOwnID then accID else pickId i cxm cym)
 					3: accID
-					default: random 1 nIDs
+					default: pickId i cxm cym
 				)
 				local dg = fD[i]
 				if uvRot90 then dg += 90.0 * (random 0 3)
@@ -804,18 +1142,42 @@ plugin simpleMeshMod ITQ_FloorGenerator
 				if uvMode == 2 then cUVo = #(0.0, 0.0, cos dg, sin dg, 0.0, 0.0)
 				else cUVo = #(cxm, cym, cos dg, sin dg, uo, vo)
 				cOuter = poly
-				local inr = if not gPrev and bevelSize > 0 and bevelHeight > 0 then insetPoly poly bevelSize else #()
-				if inr.count == poly.count and inr.count >= 3 then
+				local vStart = oV.count + 1
+				gInside = false
+				local tc = findCands poly
+				if tc.count > 0 then gInside = isInside poly tc
+				-- edge profile: a stack of inset rings from the outer edge (zo) up to the flat top (hgt)
+				local pf = if profVar > 0 then amax #(0.0, 1.0 + (random (-profVar) profVar) / 100.0) else 1.0
+				local bS = bevelSize * pf, bH = bevelHeight * pf
+				local useProf = not gPrev and edgeProfile > 1 and bS > 0 and bH > 0 and (profileOn == 1 or (profileOn == 2 and kind != 2) or (profileOn == 3 and kind == 2))
+				local rings = #(), okP = false
+				if useProf then
 				(
-					local zo = amax #(hgt - bevelHeight, gZ0)
-					cZ = #(0.0, 0.0, hgt)
-					emitPiece inr false
-					local n = poly.count
-					for k = 1 to n do
+					local zo = amax #(hgt - bH, gZ0)
+					okP = true
+					append rings #(poly, zo)
+					for pt in profilePts() while okP do
 					(
-						local k2 = if k == n then 1 else k + 1
-						cZ = planeOf poly[k] zo poly[k2] zo inr[k] hgt
-						emitPiece #(poly[k], poly[k2], inr[k2], inr[k]) true
+						local ip = insetPoly poly (pt.x * bS)
+						if ip.count != poly.count then okP = false
+						else append rings #(ip, zo + (hgt - zo) * pt.y)
+					)
+				)
+				if okP then
+				(
+					local top = rings[rings.count]
+					cZ = #(0.0, 0.0, top[2])
+					emitPiece top[1] false
+					local n = poly.count
+					for j = 2 to rings.count do
+					(
+						local ra = rings[j - 1][1], za = rings[j - 1][2], rb = rings[j][1], zb = rings[j][2]
+						for k = 1 to n do
+						(
+							local k2 = if k == n then 1 else k + 1
+							cZ = planeOf ra[k] za ra[k2] za rb[k] zb
+							emitPiece #(ra[k], ra[k2], rb[k2], rb[k]) (j == 2)
+						)
 					)
 				)
 				else
@@ -823,22 +1185,56 @@ plugin simpleMeshMod ITQ_FloorGenerator
 					cZ = #(0.0, 0.0, hgt)
 					emitPiece poly true
 				)
+				-- cap: close the tile from below
+				if capBottom and not gPrev then
+				(
+					cTilt = #(0.0, 0.0, 0.0, 0.0)
+					cZ = #(0.0, 0.0, gZ0)
+					gCap = true
+					emitPiece poly false
+					gCap = false
+				)
+				gInside = false
+				if oV.count >= vStart then append gRanges #(vStart, oV.count)
 			)
 		)
 		-- 3) grout: the original floor at its own height
 		if fillGrout and not gPrev then
 		(
 			cId = gapID
+			local gs = oV.count + 1
 			for ti = 1 to gTris.count do
 			(
 				local t = gTris[ti], o = gOpen[ti], s = oV.count
 				for p in t do (append oV [p.x, p.y, gZ0]; append oUV [p.x / texLength, p.y / texWidth, 0])
 				append oFaces [s + 1, s + 2, s + 3]; append oI gapID; append oVis #(o[1], o[2], o[3])
 			)
+			-- grout base slab: bottom + outline walls, so the whole floor is closed from below
+			if slabThick > 0 then
+			(
+				local zb = gZ0 - slabThick
+				for ti = 1 to gTris.count do
+				(
+					local t = gTris[ti], o = gOpen[ti], s = oV.count
+					for p in t do (append oV [p.x, p.y, zb]; append oUV [p.x / texLength, p.y / texWidth, 0])
+					append oFaces [s + 1, s + 3, s + 2]; append oI gapID; append oVis #(o[3], o[2], o[1])
+					for i = 1 to 3 do if o[i] then
+					(
+						local pa = t[i], pb = t[if i == 3 then 1 else i + 1], w = oV.count
+						append oV [pa.x, pa.y, gZ0]; append oV [pa.x, pa.y, zb]; append oV [pb.x, pb.y, zb]; append oV [pb.x, pb.y, gZ0]
+						local d = pb - pa
+						local dl = (sqrt (d.x * d.x + d.y * d.y)) / texLength
+						append oUV [0, slabThick / texWidth, 0]; append oUV [0, 0, 0]; append oUV [dl, 0, 0]; append oUV [dl, slabThick / texWidth, 0]
+						append oFaces [w + 1, w + 2, w + 3]; append oI gapID; append oVis #(true, true, false)
+						append oFaces [w + 1, w + 3, w + 4]; append oI gapID; append oVis #(false, true, true)
+					)
+				)
+			)
+			if oV.count >= gs then append gRanges #(gs, oV.count)
 		)
 		if oFaces.count == 0 then return OK
 		applyOut mesh (not gPrev)
-		if not gPrev then (gCache = #(oV, oFaces, oI, oVis, oUV); gForce = false)
+		if not gPrev then (gCache = #(oV, oFaces, oI, oVis, oUV, gRanges); gForce = false)
 		try
 		(
 			rPat.lblInfo.text = (if gPrev then "Preview: " else "") + (nT as string) + " tiles, " + (oFaces.count as string) + " faces" + (if gOver then " (limit reached)" else "")
@@ -846,7 +1242,7 @@ plugin simpleMeshMod ITQ_FloorGenerator
 		)
 		catch ()
 		-- free memory
-		gP = undefined; gD = undefined; gK = undefined; fP = undefined; gBuckets = undefined; gStamp = undefined
+		gP = undefined; gD = undefined; gK = undefined; fP = undefined; gBuckets = undefined; gStamp = undefined; gIdGrid = undefined; gIdPre = undefined
 		OK
 	)
 )

@@ -171,7 +171,8 @@ rollout ITQ_CameraTools "ITQ Camera Tools" width:240
 		ITQ_GuideFlipV = cbFV.checked
 		ITQ_GuideThick = spTh.value
 		ITQ_GuideColor = cpG.color
-		completeRedraw()
+		-- the button is on but the guides were switched off (e.g. after an error): switch them back on
+		if cbG.checked and ITQ_GuidesOn != true then ITQ_ToggleGuides state:true else completeRedraw()
 	)
 	on g1 changed st do pushGuides()
 	on g2 changed st do pushGuides()

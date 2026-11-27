@@ -12,7 +12,8 @@ CFG_FILE = os.path.join(APP_DIR, "project_manager.json")
 THUMB_DIR = os.path.join(APP_DIR, "thumbs")
 
 DEFAULTS = {"roots": [], "favorites": [], "recent": [], "lang": "ar", "thumb": 128, "subfolders": False,
-            "licence": {}, "last_root": "", "project_dir": "", "projects": []}
+            "licence": {}, "last_root": "", "project_dir": "", "projects": [],
+            "collections": {}, "sort": "name", "view": "grid", "details": True}
 
 
 def _ensure_dirs():
@@ -52,6 +53,14 @@ class Settings(dict):
         r = [p for p in self["recent"] if p != path]
         r.insert(0, path)
         self["recent"] = r[:limit]
+        self.save()
+
+    def rename_path(self, old, new):
+        """Keeps favorites, recent items and collections pointing at a renamed file or folder."""
+        for key in ("favorites", "recent"):
+            self[key] = [new if p == old else p for p in self[key]]
+        for name, items in self["collections"].items():
+            self["collections"][name] = [new if p == old else p for p in items]
         self.save()
 
     def toggle_favorite(self, path):
