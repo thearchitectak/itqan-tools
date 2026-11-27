@@ -94,6 +94,8 @@ export const BUILTIN_TOOLS = [
   { id: 'ps-brushes', category: 'photoshop', icon: 'paintbrush', color: '#2563eb', badge: 'جديد', title: 'صانع فُرَش Photoshop (.abr)', desc: 'حوّل الصور (أشجار، أشخاص، توقيعك، شعار مكتبك) أو أي نص عربي إلى فُرَش Photoshop بمقاس حتى 2500 بكسل.' },
   { id: 'ps-styles', category: 'photoshop', icon: 'palette', color: '#2563eb', badge: 'جديد', title: 'صانع أنماط الطبقات (Layer Styles)', desc: 'صمّم أنماط طبقات (ظل، حدود، توهج، بروز، تدرّج) بمعاينة مباشرة أو اختر من أنماط جاهزة للوحات العرض المعمارية، وأضفها إلى Photoshop بسكربت.' },
 
+  { id: 'font-maker', category: 'photoshop', icon: 'type', color: '#7c3aed', badge: 'جديد', title: 'صانع الخطوط من خط يدك', desc: 'حوّل خط يدك إلى خط حاسوب حقيقي (OTF) يعمل في ويندوز وماك وأدوبي وأوفيس: ارسم الحروف على الشاشة أو اطبع القالب واكتب عليه، مع اتصال الحروف العربية ولام ألف.' },
+
   { id: 'stairs', category: 'arch', icon: 'footprints', color: '#1d4ed8', title: 'حاسبة السلالم', desc: 'احسب عدد الدرجات وارتفاع القائمة وعرض النائمة وطول السلم، وتحقّق منها وفق الكود.' },
   { id: 'ramp-slope', category: 'arch', icon: 'triangle-right', color: '#1d4ed8', title: 'حاسبة الانحدار والمنحدرات', desc: 'حوّل بين النسبة المئوية والزاوية والنسبة، واحسب طول منحدر ذوي الإعاقة وفق الكود.' },
   { id: 'openings', category: 'arch', icon: 'sun-medium', color: '#1d4ed8', title: 'نسبة الفتحات للإضاءة والتهوية', desc: 'قارن مساحة النوافذ بمساحة أرضية الفراغ، وتحقّق من الحد الأدنى للإضاءة والتهوية الطبيعية.' },
