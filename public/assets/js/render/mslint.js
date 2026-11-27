@@ -1,5 +1,6 @@
 // فاحص MAXScript خفيف: الأقواس والنصوص وأخطاء شائعة في البلجنز المبرمجة.
 // يُستخدم في المتصفح وعلى الخادم (مصنع البلجنز) قبل تسليم الكود.
+const KEYWORDS = ['about', 'and', 'animate', 'as', 'at', 'by', 'case', 'catch', 'collect', 'continue', 'coordsys', 'do', 'else', 'exit', 'fn', 'for', 'from', 'function', 'global', 'if', 'in', 'local', 'macroscript', 'mapped', 'max', 'not', 'of', 'off', 'on', 'or', 'parameters', 'persistent', 'plugin', 'rcmenu', 'return', 'rollout', 'set', 'struct', 'then', 'throw', 'to', 'tool', 'try', 'undo', 'utility', 'when', 'where', 'while', 'with'];
 const RESERVED = ['e', 'pi', 'red', 'green', 'blue', 'white', 'black', 'gray', 'orange', 'yellow', 'brown', 'x_axis', 'y_axis', 'z_axis', 'ok', 'undefined', 'unsupplied', 'true', 'false', 'on', 'off', 'mesh', 'length', 'distance', 'normalize', 'dot', 'cross', 'random', 'seed', 'copy', 'delete', 'select', 'max', 'min', 'abs', 'floor', 'ceil', 'mod', 'sin', 'cos', 'tan', 'sqrt', 'exp', 'log', 'pow', 'box', 'sphere', 'plane', 'cylinder', 'point', 'line', 'text', 'name', 'material', 'pos', 'rotation', 'scale', 'transform', 'center', 'parent', 'children', 'width', 'height', 'angle', 'color', 'time', 'units', 'layer', 'objects', 'geometry', 'lights', 'cameras', 'helpers', 'shapes', 'selection'];
 
 // تجريد التعليقات والنصوص مع الإبقاء على أرقام الأسطر
@@ -61,7 +62,8 @@ export function lintMaxScript(src) {
         const v = (part.match(/^\s*([a-z_]\w*)\s*(?:=|$)/i) || [])[1];
         if (!v) continue;
         const l = v.toLowerCase();
-        if (RESERVED.includes(l)) warnings.push({ line: k + 1, msg: `اسم المتغير «${v}» محجوز أو اسم دالة مدمجة؛ غيّره.` });
+        if (KEYWORDS.includes(l)) errors.push({ line: k + 1, msg: `اسم المتغير «${v}» كلمة محجوزة في MAXScript (لا يفرّق بين الأحرف الكبيرة والصغيرة)؛ غيّره.` });
+        else if (RESERVED.includes(l)) warnings.push({ line: k + 1, msg: `اسم المتغير «${v}» محجوز أو اسم دالة مدمجة؛ غيّره.` });
         else if (fnNames.has(l)) errors.push({ line: k + 1, msg: `اسم المتغير «${v}» يطابق اسم دالة في الملف (MAXScript لا يفرّق بين الأحرف الكبيرة والصغيرة).` });
       }
     }

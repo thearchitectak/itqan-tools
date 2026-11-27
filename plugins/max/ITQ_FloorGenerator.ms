@@ -23,7 +23,7 @@ plugin simpleMeshMod ITQ_FloorGenerator
 	local gbx0, gby0, gbx1, gby1, gOver
 	local gTris, gOpen, gTbb, gBuckets, gNX, gNY, gCX, gCY, gFX0, gFY0, gStamp, gQ
 	local gZ0, gTol, gTiny
-	local oV, oF, oI, oVis, oUV
+	local oV, oFaces, oI, oVis, oUV
 	local cId, cZ, cTilt, cUVo, cOuter
 	local gDrag = false, gForce = false, gPrev = false, gCache = undefined
 
@@ -557,8 +557,8 @@ plugin simpleMeshMod ITQ_FloorGenerator
 			local d = q - p
 			local dl = (sqrt (d.x * d.x + d.y * d.y)) / texLength
 			append oUV [0, (zp - gZ0) / texWidth, 0]; append oUV [0, 0, 0]; append oUV [dl, 0, 0]; append oUV [dl, (zq - gZ0) / texWidth, 0]
-			append oF [s + 1, s + 2, s + 3]; append oI cId; append oVis #(true, true, false)
-			append oF [s + 1, s + 3, s + 4]; append oI cId; append oVis #(false, true, true)
+			append oFaces [s + 1, s + 2, s + 3]; append oI cId; append oVis #(true, true, false)
+			append oFaces [s + 1, s + 3, s + 4]; append oI cId; append oVis #(false, true, true)
 		)
 	)
 	fn cellX x = amin #(amax #(((floor ((x - gFX0) / gCX)) as integer) + 1, 1), gNX)
@@ -588,7 +588,7 @@ plugin simpleMeshMod ITQ_FloorGenerator
 						)
 						for k = 2 to n - 1 do
 						(
-							append oF [base + 1, base + k, base + k + 1]
+							append oFaces [base + 1, base + k, base + k + 1]
 							append oI cId
 							append oVis #(k == 2 and ev[1], ev[k], (k + 1 == n) and ev[n])
 						)
@@ -606,8 +606,8 @@ plugin simpleMeshMod ITQ_FloorGenerator
 	-- writes the output arrays into the modifier mesh (also used to reapply the cached result)
 	fn applyOut msh doVis =
 	(
-		setMesh msh vertices:oV faces:oF materialIDs:oI
-		for i = 1 to oF.count do
+		setMesh msh vertices:oV faces:oFaces materialIDs:oI
+		for i = 1 to oFaces.count do
 		(
 			if doVis then
 			(
@@ -621,8 +621,8 @@ plugin simpleMeshMod ITQ_FloorGenerator
 		meshop.setMapSupport msh 1 true
 		meshop.setNumMapVerts msh 1 oUV.count
 		for i = 1 to oUV.count do meshop.setMapVert msh 1 i oUV[i]
-		meshop.setNumMapFaces msh 1 oF.count
-		for i = 1 to oF.count do meshop.setMapFace msh 1 i oF[i]
+		meshop.setNumMapFaces msh 1 oFaces.count
+		for i = 1 to oFaces.count do meshop.setMapFace msh 1 i oFaces[i]
 	)
 
 	on modifyMesh do
@@ -630,7 +630,7 @@ plugin simpleMeshMod ITQ_FloorGenerator
 		-- manual mode: reuse the last full result until "Update now"
 		if not autoUpdate and not gForce and gCache != undefined then
 		(
-			oV = gCache[1]; oF = gCache[2]; oI = gCache[3]; oVis = gCache[4]; oUV = gCache[5]
+			oV = gCache[1]; oFaces = gCache[2]; oI = gCache[3]; oVis = gCache[4]; oUV = gCache[5]
 			applyOut mesh true
 			return OK
 		)
@@ -705,7 +705,7 @@ plugin simpleMeshMod ITQ_FloorGenerator
 		if nb > 0 then genBorders fx0 fy0 fx1 fy1
 
 		-- 2) geometry
-		oV = #(); oF = #(); oI = #(); oVis = #(); oUV = #()
+		oV = #(); oFaces = #(); oI = #(); oVis = #(); oUV = #()
 		local nIDs = amax #(numIDs, 1)
 		local gapID = nIDs + 2, accID = nIDs + 1
 		local topBase = gZ0 + gapDepth
@@ -766,15 +766,15 @@ plugin simpleMeshMod ITQ_FloorGenerator
 			(
 				local t = gTris[ti], o = gOpen[ti], s = oV.count
 				for p in t do (append oV [p.x, p.y, gZ0]; append oUV [p.x / texLength, p.y / texWidth, 0])
-				append oF [s + 1, s + 2, s + 3]; append oI gapID; append oVis #(o[1], o[2], o[3])
+				append oFaces [s + 1, s + 2, s + 3]; append oI gapID; append oVis #(o[1], o[2], o[3])
 			)
 		)
-		if oF.count == 0 then return OK
+		if oFaces.count == 0 then return OK
 		applyOut mesh (not gPrev)
-		if not gPrev then (gCache = #(oV, oF, oI, oVis, oUV); gForce = false)
+		if not gPrev then (gCache = #(oV, oFaces, oI, oVis, oUV); gForce = false)
 		try
 		(
-			rPat.lblInfo.text = (if gPrev then "Preview: " else "") + (nT as string) + " tiles, " + (oF.count as string) + " faces" + (if gOver then " (limit reached)" else "")
+			rPat.lblInfo.text = (if gPrev then "Preview: " else "") + (nT as string) + " tiles, " + (oFaces.count as string) + " faces" + (if gOver then " (limit reached)" else "")
 			rPat.lblInfo2.text = "IDs: tiles 1-" + (nIDs as string) + ", frame/dot " + (accID as string) + ", grout " + (gapID as string)
 		)
 		catch ()
