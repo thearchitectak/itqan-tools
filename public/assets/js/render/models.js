@@ -34,6 +34,14 @@ export const MTAX = [
   { id: 'props', ar: 'متفرقات وأدوات', sf: '', subs: [['tools', 'أدوات وعدد', ['tool', 'hammer', 'wrench', 'drill', 'ladder']], ['containers', 'صناديق وحاويات', ['box', 'crate', 'barrel', 'basket', 'container', 'bucket', 'jar']], ['industrial', 'صناعي', ['industrial', 'pallet', 'pipe', 'machine', 'generator']],
     ['sports', 'رياضة', ['gym', 'fitness', 'ball', 'sports']], ['music', 'آلات موسيقية', ['piano', 'guitar', 'instrument', 'drum']], ['general', 'متفرقات', ['prop', 'object']]] },
 ];
+// قسم المشاهد الكاملة (غرف وصالات وبيئات) منفصل عن أقسام الموديلات
+MTAX.push({ id: 'scenes', ar: 'مشاهد', sf: '', subs: [['living', 'غرف معيشة وصالونات', ['living room', 'lounge', 'salon']], ['bedrooms', 'غرف نوم', ['bedroom']], ['kitchens', 'مطابخ كاملة', ['kitchen interior', 'kitchen room', 'kitchen']],
+  ['bathrooms', 'حمامات كاملة', ['bathroom interior', 'bathroom scene', 'bathroom', 'toilet room']], ['offices', 'مكاتب وقاعات', ['office interior', 'classroom', 'meeting room', 'conference room', 'lobby', 'hall', 'class room', 'office']], ['commercial', 'مطاعم ومحلات', ['restaurant interior', 'cafe interior', 'shop interior', 'store interior', 'restaurant', 'cafe', 'shop', 'store']],
+  ['exteriors', 'مشاهد خارجية ومدن', ['exterior scene', 'street scene', 'city', 'town', 'village', 'courtyard', 'garden', 'house', 'street']], ['environments', 'بيئات وطبيعة', ['environment', 'landscape']], ['dioramas', 'ديوراما وغرف مصغرة', ['diorama', 'isometric room', 'low poly scene']],
+  ['general', 'مشاهد متنوعة', ['interior scene', 'interior', 'scene', 'room']]] });
+// كلمة البحث الافتراضية لكل قسم حتى لا تتكرر النتائج نفسها بين الأقسام التي تشترك في قسم Sketchfab واحد
+const CAT_Q = { furniture: 'furniture', lighting: 'lamp', decor: 'decor', plants: 'plant', kitchen: 'kitchen appliance', bathroom: 'bathroom fixture', electronics: '', architecture: 'door window', outdoor: 'street furniture',
+  vehicles: '', people: 'realistic people', nature: 'rock', props: 'prop', scenes: 'interior scene' };
 export const MTAX_BY = Object.fromEntries(MTAX.map(t => [t.id, t]));
 const mSubLabel = (c, s) => (MTAX_BY[c]?.subs.find(x => x[0] === s) || [])[1] || '';
 
@@ -46,8 +54,27 @@ const PH_MAP = { seating: 'furniture', table: 'furniture', bed: 'furniture', she
   plants: 'plants', 'potted plants': 'plants', flowers: 'plants', trees: 'plants', grass: 'plants', 'ground cover': 'plants', succulent: 'plants', appliances: 'kitchen', food: 'kitchen', electronics: 'electronics', buildings: 'architecture', structures: 'architecture',
   rocks: 'nature', nature: 'nature', tools: 'props', containers: 'props', industrial: 'props', instrument: 'props', props: 'props', ships: 'vehicles', weapons: 'props', firearms: 'props', creature: 'props' };
 const DEFAULT_SUB = Object.fromEntries(MTAX.map(t => [t.id, (t.subs.find(s => s[0] === 'general') || t.subs.at(-1))[0]]));
-export function classifyModel(name, tags = [], cats = []) {
+// كشف المشاهد الكاملة: كلمات قوية في الاسم، أو كلمات أماكن عامة لا يرافقها اسم قطعة محددة
+const SC_STRONG = ['scene', 'sceene', 'diorama', 'environment', 'interior', 'archviz', 'apartment', 'loft', 'full room'];
+const SC_ROOM = ['room', 'bedroom', 'living room', 'classroom', 'lobby', 'hall', 'lounge', 'studio apartment'];
+const SC_WEAK = ['bathroom', 'kitchen', 'office', 'restaurant', 'cafe', 'shop', 'store', 'city', 'town', 'village', 'courtyard', 'house', 'home', 'landscape', 'island', 'garden'];
+const SC_TAGS = ['diorama', 'scene', 'environment', 'archviz', 'interior design', 'room', 'interior'];
+const OBJ_HINT = ['furniture', 'set', 'pack', 'kit', 'collection', 'props', 'asset', 'assets', 'utensils', 'appliances'];
+export function isScene(name, tags = []) {
+  const nm = String(name || '').toLowerCase().replace(/[_\d()\[\]]+/g, ' ');
+  const obj = RULES.some(([c, , words]) => words.some(w => rx(w).test(nm))) || OBJ_HINT.some(w => rx(w).test(nm));
+  if (SC_STRONG.some(w => rx(w).test(nm))) return true;
+  if (obj) return false;
+  if (SC_ROOM.some(w => rx(w).test(nm)) || SC_WEAK.some(w => rx(w).test(nm))) return true;
+  const tg = tags.join(' ').toLowerCase();
+  return SC_TAGS.some(w => rx(w).test(tg)) && !RULES.some(([c, , words]) => words.some(w => rx(w).test(tg)));
+}
+export function classifyModel(name, tags = [], cats = [], sceneCheck = false) {
   const nm = String(name || '').toLowerCase().replace(/[_\d]+/g, ' '), tg = tags.join(' ').toLowerCase();
+  if (sceneCheck && isScene(name, tags)) {
+    for (const txt of [nm, tg]) for (const [s, , words] of MTAX_BY.scenes.subs) if (s !== 'general' && words.some(w => rx(w).test(txt))) return { cat: 'scenes', sub: s, scene: true };
+    return { cat: 'scenes', sub: 'general', scene: true };
+  }
   for (const txt of [nm, tg]) for (const [c, s, words] of RULES) if (words.some(w => rx(w).test(txt))) return { cat: c, sub: s };
   for (const k of cats) if (PH_MAP[k]) return { cat: PH_MAP[k], sub: DEFAULT_SUB[PH_MAP[k]] };
   return { cat: 'props', sub: 'general' };
@@ -55,6 +82,7 @@ export function classifyModel(name, tags = [], cats = []) {
 
 /* ---------- البحث بالعربية ---------- */
 const AR = {
+  'غرفة نوم': 'bedroom', 'غرفة معيشة': 'living room', 'غرفة': 'room', 'غرف': 'room', 'صالة': 'living room', 'ريسبشن': 'living room', 'مشهد': 'scene', 'مشاهد': 'scene', 'مشهد داخلي': 'interior scene', 'مشهد خارجي': 'exterior scene', 'ديوراما': 'diorama', 'مكتب كامل': 'office interior', 'مطعم': 'restaurant interior', 'كافيه': 'cafe interior', 'محل': 'shop interior', 'فصل': 'classroom', 'قاعة': 'hall', 'مدينة': 'city', 'شارع': 'street scene', 'بيئة': 'environment',
   'كنبة': 'sofa', 'كنب': 'sofa', 'كنبه': 'sofa', 'أريكة': 'sofa', 'اريكة': 'sofa', 'انتريه': 'sofa', 'كرسي': 'chair', 'كراسي': 'chair', 'فوتيه': 'armchair', 'بوف': 'pouf', 'طاولة': 'table', 'ترابيزة': 'table', 'سفرة': 'dining table', 'مكتب': 'desk',
   'سرير': 'bed', 'دولاب': 'wardrobe', 'خزانة': 'cabinet', 'كومودينو': 'nightstand', 'تسريحة': 'dresser', 'مكتبة': 'bookshelf', 'رف': 'shelf', 'أرفف': 'shelves', 'بوفيه': 'sideboard',
   'نجفة': 'chandelier', 'نجف': 'chandelier', 'ثريا': 'chandelier', 'أباجورة': 'lamp', 'اباجورة': 'lamp', 'أباجورة أرضية': 'floor lamp', 'مصباح': 'lamp', 'إضاءة': 'light', 'اضاءة': 'light', 'سبوت': 'spotlight', 'آبليك': 'sconce', 'ابليك': 'sconce', 'فانوس': 'lantern', 'كشاف': 'spotlight', 'عمود إنارة': 'street lamp',
@@ -84,7 +112,7 @@ export function toModelQuery(text) {
 /* ---------- Poly Haven ---------- */
 let phCache = null;
 async function phList() {
-  if (!phCache) phCache = phModels().then(list => list.map(x => ({ ...x, ...classifyModel(x.name, x.tags, x.cats), author: 'Poly Haven', license: 'CC0', licSlug: 'cc0', faces: x.polycount || 0 })));
+  if (!phCache) phCache = phModels().then(list => list.map(x => ({ ...x, ...classifyModel(x.name, x.tags, x.cats), author: 'Poly Haven', license: 'CC0', licSlug: 'cc0', faces: x.polycount || 0 }))).catch(e => { phCache = null; throw e; });
   return phCache;
 }
 
@@ -107,9 +135,9 @@ function sfNorm(r) {
   const lic = licSlugOf(r.license);
   const tags = (r.tags || []).map(t => String(t.name || t.slug || t).toLowerCase()), cats = (r.categories || []).map(c => String(c.name || c.slug || c).toLowerCase());
   return { src: 'sf', id: r.uid, name: r.name || 'Model', thumb: th.url || '', author: r.user?.displayName || r.user?.username || '', authorUrl: r.user?.profileUrl || (r.user?.username ? `https://sketchfab.com/${r.user.username}` : ''),
-    url: r.viewerUrl || `https://sketchfab.com/3d-models/${r.uid}`, license: LIC_AR[lic] || (r.license?.label || ''), licSlug: lic, faces: r.faceCount || 0, pop: r.likeCount || 0, tags, ...classifyModel(r.name, tags, []) };
+    url: r.viewerUrl || `https://sketchfab.com/3d-models/${r.uid}`, license: LIC_AR[lic] || (r.license?.label || ''), licSlug: lic, faces: r.faceCount || 0, pop: r.likeCount || 0, tags, hasSource: !!(r.archives?.source?.length || r.archives?.source?.size), ...classifyModel(r.name, tags, [], true) };
 }
-async function sfSearch({ q = '', cat = '', cursorUrl = '', commercial = true, staff = false, sort = '' }) {
+async function sfSearch({ q = '', cat = '', cursorUrl = '', commercial = true, staff = false, sort = '', tag = '' }) {
   let p;
   if (cursorUrl) p = new URL(cursorUrl).searchParams;
   else {
@@ -118,6 +146,8 @@ async function sfSearch({ q = '', cat = '', cursorUrl = '', commercial = true, s
     if (cat) p.set('categories', cat);
     if (staff) p.set('staffpicked', 'true');
     if (sort) p.set('sort_by', sort);
+    if (tag) p.set('tags', tag);
+    p.set('archives_flavours', 'true');
   }
   // عبر خادم الموقع (حتى لا يمنع المتصفح الاتصال المباشر بـ Sketchfab)
   const r = await fetch('/api/sketchfab?' + p);
@@ -354,12 +384,17 @@ export function renderModelsTab({ openWriter, phImportScript }) {
   const sortSel = select([['', 'الأنسب'], ['-likeCount', 'الأكثر إعجابًا'], ['-viewCount', 'الأكثر مشاهدة'], ['-publishedAt', 'الأحدث']], '');
   const staffChk = h('input', { type: 'checkbox' });
   const resSel = select([['1k', '1K'], ['2k', '2K'], ['4k', '4K']], '2k');
+  // التصنيف حسب البرنامج أو الصيغة: Poly Haven يوفر FBX و Blender و glTF لكل موديل، وفي Sketchfab يُبحث بوسم برنامج المصدر
+  const FMTS = { '': ['كل البرامج والصيغ', '', true], max: ['3ds Max', '3dsmax', true], fbx: ['FBX', 'fbx', true], obj: ['OBJ', 'obj', false], blend: ['Blender', 'blender', true], gltf: ['glTF / GLB', '', true],
+    skp: ['SketchUp', 'sketchup', false], c4d: ['Cinema 4D', 'cinema4d', false], maya: ['Maya', 'maya', false], revit: ['Revit', 'revit', false] };
+  const fmtSel = select(Object.entries(FMTS).map(([k, v]) => [k, v[0]]), '');
+  const origChk = h('input', { type: 'checkbox' });
   const cats = h('div', { class: 'rs-chips' }), subs = h('div', { class: 'rs-chips rs-sub' });
   const grid = h('div', { class: 'rs-grid' }), info = h('p', { class: 'muted' });
   const more = h('button', { class: 'btn light hidden', type: 'button' }, 'عرض المزيد');
   const authBox = h('div', { class: 'note info md-auth' });
   const links = h('div', { class: 'note info rs-more-sites' });
-  let cat = '', sub = '', sfNext = '', phAll = [], phShown = 0, sfShown = 0, busy = false, loaded = false;
+  let cat = '', sub = '', sfNext = '', phAll = [], phShown = 0, sfShown = 0, sfHidden = 0, busy = false, loaded = false;
 
   function drawAuth() {
     const a = getAuth(), cid = CONFIG.models?.sketchfabClientId || '';
@@ -393,7 +428,7 @@ export function renderModelsTab({ openWriter, phImportScript }) {
   }
 
   const card = (x) => {
-    const st = h('small', { class: 'rs-st' }, [x.src === 'ph' ? 'Poly Haven · FBX' : 'Sketchfab', x.faces ? fmtN(x.faces) + ' مضلع' : ''].filter(Boolean).join(' · '));
+    const st = h('small', { class: 'rs-st' }, [x.src === 'ph' ? 'Poly Haven · FBX · Blend · glTF' : 'Sketchfab · glTF ← OBJ' + (x.hasSource ? ' · الملف الأصلي' : ''), x.faces ? fmtN(x.faces) + ' مضلع' : ''].filter(Boolean).join(' · '));
     const lic = h('em', { class: 'md-lic ' + (x.licSlug === 'cc0' ? 'cc0' : (x.licSlug || '').includes('nc') ? 'nc' : 'by') }, x.licSlug ? x.licSlug.toUpperCase() : 'CC');
     const by = x.src === 'sf' && x.author ? h('small', { class: 'md-by' }, 'بواسطة ' + x.author) : null;
     const btn = h('button', { type: 'button', class: 'rs-card md-card', title: x.name }, h('img', { src: x.thumb, alt: '', loading: 'lazy' }), lic, h('span', {}, x.name), by, st);
@@ -403,18 +438,19 @@ export function renderModelsTab({ openWriter, phImportScript }) {
 
   function phFilter(words) {
     const ws = words.split(/\s+/).filter(Boolean);
+    if (!FMTS[fmtSel.value][2]) return [];
     return phAll.filter(x => (!cat || x.cat === cat) && (!sub || x.sub === sub) && (licSel.value !== 'cc0' || x.licSlug === 'cc0') &&
       (!ws.length || ws.every(w => (x.name + ' ' + x.tags.join(' ') + ' ' + x.cats.join(' ')).toLowerCase().includes(w))));
   }
   function sfQuery(words) {
     const node = MTAX_BY[cat]?.subs.find(s => s[0] === sub);
-    const kw = node ? node[2][0] : '';
+    const kw = node ? node[2][0] : (!words && cat ? CAT_Q[cat] || '' : '');
     return [words, kw && !words.includes(kw.split(' ')[0]) ? kw : ''].filter(Boolean).join(' ');
   }
 
   async function run(append = false) {
     if (busy) return; busy = true;
-    if (!append) { grid.innerHTML = ''; sfNext = ''; phShown = 0; grid.append(h('p', { class: 'muted center' }, 'جارٍ البحث في مكتبات الموديلات…')); }
+    if (!append) { grid.innerHTML = ''; sfNext = ''; phShown = 0; sfHidden = 0; grid.append(h('p', { class: 'muted center' }, 'جارٍ البحث في مكتبات الموديلات…')); }
     const words = toModelQuery(q.value), src = srcSel.value;
     let phRes = [], sfRes = [], err = '', sfErr = '';
     try {
@@ -422,14 +458,22 @@ export function renderModelsTab({ openWriter, phImportScript }) {
     } catch (e) { err = e.message; }
     try {
       if (src !== 'ph' && (append ? sfNext : true)) {
-        const r = await sfSearch({ q: sfQuery(words), cat: cat ? MTAX_BY[cat].sf : '', cursorUrl: append ? sfNext : '', commercial: licSel.value === 'com', staff: staffChk.checked, sort: sortSel.value || (!words && !sub ? '-likeCount' : '') });
-        sfRes = licSel.value === 'cc0' ? r.items.filter(x => x.licSlug === 'cc0') : r.items; sfNext = r.next;
+        const sq = sfQuery(words), tag = FMTS[fmtSel.value][1];
+        // المشاهد الكاملة تظهر في تبويب «مشاهد» فقط، وتُستبعد من أقسام الموديلات (مع جلب دفعات إضافية لتعويضها)
+        const keep = (x) => (cat === 'scenes' ? x.scene : !x.scene) && (licSel.value !== 'cc0' || x.licSlug === 'cc0');
+        // داخل قسم موديلات: تُستبعد النتائج التي يدل اسمها بوضوح على قسم آخر (مثل مبنى داخل الأثاث)
+        const inCat = (x) => !cat || cat === 'scenes' || cat === 'props' || x.cat === cat || (x.cat === 'props' && x.sub === 'general');
+        let cursor = append ? sfNext : '', pages = 0;
+        do {
+          const r = await sfSearch({ q: sq, cat: cat ? MTAX_BY[cat].sf : '', cursorUrl: cursor, commercial: licSel.value === 'com', staff: staffChk.checked, sort: sortSel.value || (!sq ? '-likeCount' : ''), tag });
+          sfRes.push(...r.items.filter(x => keep(x) && inCat(x))); sfHidden += r.items.filter(x => !keep(x)).length; cursor = sfNext = r.next; pages++;
+        } while (sfNext && sfRes.length < 16 && pages < 3);
       }
     } catch (e) { sfErr = e.message; err = err || e.message; }
     sfShown = (append ? sfShown : 0) + sfRes.length;
     if (!append) {
       grid.innerHTML = '';
-      const counts = {}; phAll.filter(x => x.cat === cat).forEach(x => counts[x.sub] = (counts[x.sub] || 0) + 1);
+      const counts = {}; phAll.filter(x => x.cat === cat && FMTS[fmtSel.value][2]).forEach(x => counts[x.sub] = (counts[x.sub] || 0) + 1);
       drawCats(src === 'sf' ? null : counts);
     }
     const phPage = phRes.slice(phShown, phShown + 24); phShown += phPage.length;
@@ -439,8 +483,11 @@ export function renderModelsTab({ openWriter, phImportScript }) {
     if (!grid.children.length) grid.append(h('p', { class: 'muted center' }, err || 'لا توجد نتائج. جرّب كلمات أخرى، أو ابحث في المواقع الأخرى أدناه.'));
     const hasMore = phShown < phRes.length || !!sfNext;
     more.classList.toggle('hidden', !hasMore);
-    const sfNote = src === 'ph' ? '' : (sfErr ? ' · Sketchfab: تعذّر الاتصال الآن (' + sfErr + ')' : ` · Sketchfab: أكثر من مليون موديل، يُعرض منها ${fmtN(sfShown)} حتى الآن — اضغط «عرض المزيد» لتحميل دفعات جديدة`);
-    info.textContent = `Poly Haven: ${fmtN(phRes.length)} موديل${sfNote}. اضغط أي موديل لتنزيله مع خاماته وسكربت استيراده إلى ماكس.`;
+    const parts = [`المعروض الآن: ${fmtN(phShown + sfShown)}`];
+    if (src !== 'sf') parts.push(FMTS[fmtSel.value][2] && cat !== 'scenes' ? `Poly Haven: ${fmtN(phShown)} من ${fmtN(phRes.length)}` : 'Poly Haven: لا يوفر هذه الصيغة أو المشاهد');
+    if (src !== 'ph') parts.push(sfErr ? 'Sketchfab: تعذّر الاتصال الآن (' + sfErr + ')' : `Sketchfab: ${fmtN(sfShown)}` + (sfNext ? ' (والمزيد يُحمَّل تلقائيًا عند النزول)' : ''));
+    if (sfHidden) parts.push(cat === 'scenes' ? `استُبعدت ${fmtN(sfHidden)} من الموديلات المفردة` : `نُقلت ${fmtN(sfHidden)} من المشاهد الكاملة إلى تبويب «مشاهد»`);
+    info.textContent = parts.join(' · ') + '. اضغط أي موديل لتنزيله مع خاماته وسكربت استيراده إلى ماكس.';
     paintLinks(words);
     busy = false;
   }
@@ -461,7 +508,7 @@ export function renderModelsTab({ openWriter, phImportScript }) {
       const out = [];
       if (x.src === 'ph') {
         st.textContent = 'جارٍ تجهيز الملفات…';
-        const mf = await modelFiles(x.id, resSel.value);
+        const mf = await modelFiles(x.id, resSel.value, fmtSel.value === 'blend' ? ['blend', 'fbx', 'gltf'] : fmtSel.value === 'gltf' ? ['gltf', 'fbx', 'blend'] : ['fbx', 'gltf', 'blend']);
         const total = mf.files.reduce((a, f) => a + (f[2] || 0), 0) || 1, got = {};
         for (const [rel, url] of mf.files) {
           const r = await smartFetch(url, { onProgress: (g) => { got[rel] = g; st.textContent = `جارٍ التنزيل… ${Math.round(100 * Object.values(got).reduce((a, b) => a + b, 0) / total)}%`; } });
@@ -485,6 +532,14 @@ export function renderModelsTab({ openWriter, phImportScript }) {
         const conv = await gltfZipToObj(zip, key, (m) => st.textContent = m);
         conv.files.forEach(([p, b]) => out.push([base + p, b]));
         out.push([base + `${key}_original_gltf.zip`, zip]);
+        // الملف الأصلي الذي رفعه المؤلف (مثل .max أو .blend أو .fbx) إن أتاحه
+        if (origChk.checked && dl.source?.url) {
+          try {
+            if ((dl.source.size || 0) > 300 * 1048576) throw new Error('big');
+            st.textContent = 'جارٍ تنزيل الملف الأصلي…';
+            out.push([base + `Source_original/${key}_source.zip`, await (await smartFetch(dl.source.url)).blob()]);
+          } catch { out.push([base + 'Source_original/LINK.txt', new Blob([`Original source file (download manually, link expires):\r\n${dl.source.url}\r\n`], { type: 'text/plain' })]); }
+        }
         const xi = { ...x, license: lic };
         out.push([base + `Import_${key}.ms`, new Blob(['﻿' + objImportScript(xi, key, conv.table, conv.size).replace(/\r?\n/g, '\r\n')], { type: 'text/plain' })]);
         out.push([base + 'CREDITS.txt', new Blob(['﻿' + [`Model: ${x.name}`, `Author: ${x.author} ${x.authorUrl}`, `License: ${lic}`, `Source: ${x.url}`, 'Provided by Sketchfab (sketchfab.com).', '', 'Keep this credit with the model wherever you use it (required by CC BY licenses).'].join('\r\n')], { type: 'text/plain' })]);
@@ -519,17 +574,20 @@ export function renderModelsTab({ openWriter, phImportScript }) {
   // البحث يبدأ من «الكل»، ثم يُستنتج القسم من كلمات البحث إن أمكن (مثل: نجفة ← إضاءة / نجف)
   let tmr; q.oninput = () => { clearTimeout(tmr); tmr = setTimeout(() => {
     const w = toModelQuery(q.value); cat = ''; sub = '';
-    if (w) { const c = classifyModel(w); if (!(c.cat === 'props' && c.sub === 'general')) { cat = c.cat; sub = c.sub; } }
+    if (w) { const c = classifyModel(w, [], [], true); if (!(c.cat === 'props' && c.sub === 'general')) { cat = c.cat; sub = c.sub; } }
     run();
   }, 500); };
-  for (const el of [srcSel, licSel, sortSel, staffChk]) el.onchange = () => run();
+  for (const el of [srcSel, licSel, sortSel, staffChk, fmtSel]) el.onchange = () => run();
+  fmtSel.addEventListener('change', () => { origChk.checked = !!FMTS[fmtSel.value][1]; });
   more.onclick = () => run(true);
+  // تحميل تلقائي للدفعة التالية عند الاقتراب من آخر النتائج
+  if ('IntersectionObserver' in window) new IntersectionObserver((en) => { if (en.some(e => e.isIntersecting) && loaded && !busy && !more.classList.contains('hidden')) run(true); }, { rootMargin: '400px' }).observe(more);
   drawAuth();
   const el = h('div', {},
     h('div', { class: 'note info' }, 'أكبر مكتبات الموديلات المجانية في مكان واحد: Poly Haven (موديلات CC0 بجودة عالية تُنزّل FBX مباشرة) و Sketchfab (أكثر من مليون موديل بتراخيص Creative Commons). الموديلات مصنفة بأقسام عربية، والبحث بالعربية أو الإنجليزية. ماكس لا يفتح glTF بنفسه، فتُحوَّل موديلات Sketchfab تلقائيًا إلى OBJ بخاماتها مع سكربت يستوردها بالحجم والاتجاه الصحيحين ويجهز خامات PBR.'),
     authBox, q,
     h('div', { class: 'rs-filters' }, h('label', { class: 'field' }, h('span', {}, 'المصدر'), srcSel), h('label', { class: 'field' }, h('span', {}, 'الترخيص'), licSel), h('label', { class: 'field' }, h('span', {}, 'الترتيب (Sketchfab)'), sortSel),
-      h('label', { class: 'field' }, h('span', {}, 'دقة خامات Poly Haven'), resSel), h('label', { class: 'md-staff' }, staffChk, ' مختارات المحررين فقط (أعلى جودة)')),
+      h('label', { class: 'field' }, h('span', {}, 'البرنامج / الصيغة'), fmtSel), h('label', { class: 'field' }, h('span', {}, 'دقة خامات Poly Haven'), resSel), h('label', { class: 'md-staff' }, staffChk, ' مختارات المحررين فقط (أعلى جودة)'), h('label', { class: 'md-staff', title: 'يُنزَّل مع الموديل الملف الأصلي الذي رفعه المؤلف في Sketchfab (مثل .max أو .blend أو .fbx) إن أتاحه' }, origChk, ' مع الملف الأصلي للمؤلف (Sketchfab)')),
     cats, subs, info, grid, h('div', { class: 'actions center' }, more), links,
     h('div', { class: 'row', style: { gap: '8px', marginTop: '8px' } }, convBtn, convIn),
     h('p', { class: 'muted credit' }, 'Powered by Poly Haven و Sketchfab. موديلات Sketchfab مقدَّمة من Sketchfab ولكل موديل ترخيصه: احتفظ بملف CREDITS.txt واذكر المؤلف عند الاستخدام (ما عدا CC0). التراخيص المسموح بها تجاريًا: CC0 و CC BY و CC BY-SA و CC BY-ND.'));

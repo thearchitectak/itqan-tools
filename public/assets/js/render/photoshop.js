@@ -4,7 +4,7 @@ import { h, ico, toast, download, select, field, dropzone, baseName } from '../u
 import { tilePreview } from './seam.js';
 
 /* ---------- كاتب ملفات ثنائية (Big-endian كما يكتبها Photoshop) ---------- */
-class BW {
+export class BW {
   constructor() { this.parts = []; this.len = 0; }
   push(u8) { this.parts.push(u8); this.len += u8.length; return this; }
   u8(v) { return this.push(new Uint8Array([v & 255])); }
@@ -27,7 +27,7 @@ class BW {
 function loadImg(file) {
   return new Promise((res, rej) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('تعذّر فتح الصورة: ' + file.name)); im.src = u; });
 }
-function toCanvas(src, maxSide, bg) {
+export function toCanvas(src, maxSide, bg) {
   const w0 = src.naturalWidth || src.width, h0 = src.naturalHeight || src.height;
   const k = Math.min(1, maxSide / Math.max(w0, h0));
   const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w0 * k)); c.height = Math.max(1, Math.round(h0 * k));
@@ -37,7 +37,7 @@ function toCanvas(src, maxSide, bg) {
   return c;
 }
 // تكرار دون فواصل: مزج الصورة بنسخة مزاحة نصف عرضها، فتختفي الحواف ويبقى الوسط من الأصل
-function makeSeamless(c) {
+export function makeSeamless(c) {
   const w = c.width, hh = c.height, x = c.getContext('2d');
   const a = x.getImageData(0, 0, w, hh).data, out = x.createImageData(w, hh), o = out.data;
   const hw = w / 2, hh2 = hh / 2;

@@ -3,7 +3,7 @@ import { json, err } from '../_lib/core.js';
 // وسيط Sketchfab: البحث وبيانات الموديل وطلب رابط التنزيل تمر عبر خادم الموقع حتى لا يمنعها المتصفح.
 // مفتاح المستخدم (أو رمز OAuth) يُمرَّر فقط إلى Sketchfab ولا يُحفظ.
 const API = 'https://api.sketchfab.com/v3';
-const SEARCH_KEYS = ['type', 'q', 'downloadable', 'count', 'cursor', 'categories', 'staffpicked', 'sort_by', 'license', 'tags', 'min_face_count', 'max_face_count'];
+const SEARCH_KEYS = ['type', 'q', 'downloadable', 'count', 'cursor', 'categories', 'staffpicked', 'sort_by', 'license', 'tags', 'min_face_count', 'max_face_count', 'archives_flavours'];
 const UA = { 'user-agent': 'ITQAN-Tools/1.0 (+https://itqan-tools.pages.dev)', accept: 'application/json' };
 
 async function pass(r) {

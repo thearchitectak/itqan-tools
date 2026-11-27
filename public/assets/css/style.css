@@ -727,3 +727,36 @@ iframe.service-frame { width: 100%; min-height: 75vh; border: 1px solid var(--li
 .fm-nav { justify-content: space-between; }
 .fm-size { display: inline-flex; align-items: center; gap: 6px; }
 .fm-prev { margin-top: 10px; font-size: 48px; line-height: 1.6; min-height: 140px; }
+
+/* ---------- مكتبة المصمم لـ Photoshop ---------- */
+.psl-tabs { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0; position:sticky; top:0; z-index:5; background:var(--bg); padding:6px 0 }
+.psl-tabs button { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); background:var(--card); border-radius:999px; padding:7px 14px; cursor:pointer; font:inherit; font-weight:700; color:var(--ink-2) }
+.psl-tabs button.on { background:var(--tool-color, var(--primary)); border-color:transparent; color:#fff }
+.psl-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0 }
+.psl-bar > .input { flex:1 1 260px }
+.psl-bar select { width:auto }
+.psl-color { width:44px; height:36px; padding:2px; border:1px solid var(--line); border-radius:8px; background:var(--card); vertical-align:middle }
+.psl-cl { display:inline-flex; align-items:center; gap:6px; font-weight:600 }
+.psl-fonts { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:10px }
+.psl-fcard { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; display:flex; flex-direction:column; gap:8px }
+.psl-fhead { display:flex; justify-content:space-between; gap:8px; align-items:baseline; flex-wrap:wrap }
+.psl-fprev { min-height:72px; line-height:1.5; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--ink) }
+.psl-frow { display:flex; gap:6px; align-items:center; flex-wrap:wrap }
+.psl-icons { display:grid; grid-template-columns:repeat(auto-fill,minmax(64px,1fr)); gap:6px }
+.psl-icon { aspect-ratio:1; border:1px solid var(--line); background:var(--card); border-radius:10px; cursor:pointer; display:grid; place-items:center; padding:10px }
+.psl-icon img { width:100%; max-width:40px; height:auto }
+.psl-icon.on, .rs-card.on { outline:3px solid var(--tool-color, var(--primary)); outline-offset:-1px }
+.psl-sticky { position:sticky; bottom:8px; z-index:4; box-shadow:0 6px 24px rgba(0,0,0,.12) }
+.psl-pals { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:10px; margin:8px 0 }
+.psl-pal { background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden }
+.psl-pal .psl-frow { padding:8px 10px } .psl-pal .psl-frow b { flex:1 }
+.psl-sw { display:flex; height:84px }
+.psl-sw button { flex:1; border:0; cursor:pointer; display:flex; align-items:flex-end; justify-content:center; padding:0 0 4px }
+.psl-sw small { font-size:10px; background:#ffffffcc; color:#111; border-radius:4px; padding:0 3px; opacity:0; transition:opacity .15s }
+.psl-sw button:hover small { opacity:1 }
+.psl-own { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:10px; margin-bottom:14px }
+.psl-ownc { display:flex; flex-direction:column; gap:4px; padding:12px; border:1px solid var(--line); border-radius:12px; background:var(--card); text-decoration:none; color:var(--ink) }
+.psl-ownc:hover { border-color:var(--tool-color, var(--primary)) }
+.psl-links { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:8px }
+.psl-links a { display:flex; flex-direction:column; gap:2px; padding:10px; border:1px solid var(--line); border-radius:10px; text-decoration:none; color:var(--ink) }
+.psl-links a:hover { border-color:var(--tool-color, var(--primary)) }

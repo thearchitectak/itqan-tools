@@ -4,6 +4,8 @@ const ALLOW = [
   'api.polyhaven.com', 'dl.polyhaven.org', 'cdn.polyhaven.com',
   'ambientcg.com', 'acg-download.struffelproductions.com', 'acg-media.struffelproductions.com',
   'sketchfab-prod-media.s3.amazonaws.com', 'media.sketchfab.com',
+  // مكتبة المصمم: فهرس الصور المفتوحة Openverse وأشهر مصادر صوره، والخطوط
+  'api.openverse.org', 'live.staticflickr.com', 'upload.wikimedia.org',
 ];
 
 export async function onRequestGet({ request }) {
