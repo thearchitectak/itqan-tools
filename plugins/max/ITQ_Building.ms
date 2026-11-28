@@ -331,7 +331,8 @@ plugin simpleObject ITQ_Building
 	)
 	fn inFoot rings x y =
 	(
-		local ok = inRing rings[1] x y, k
+		local ok, k
+		ok = inRing rings[1] x y
 		if ok then for k = 2 to rings.count do if inRing rings[k] x y then ok = false
 		ok
 	)
@@ -339,7 +340,8 @@ plugin simpleObject ITQ_Building
 	fn earClip pts =
 	(
 		local idx = for i = 1 to pts.count collect i
-		local tris = #(), ccw = (polyArea2 pts) > 0, guard = 0
+		local tris = #(), ccw, guard = 0
+		ccw = (polyArea2 pts) > 0
 		local i, n, ia, ib, ic, a, b, c, cr, isEar, k, p, d1, d2, d3
 		while idx.count > 3 and guard < 5000 do
 		(
@@ -567,7 +569,8 @@ plugin simpleObject ITQ_Building
 	fn facadeEdge eg f z y fh =
 	(
 		local isG = f == 1, typ, bays, bayW, z0, z1, sill, head, b, t0, t1, ww, w0, w1, c, skp, a0, a1, ft, fd, p, wt = bWallT
-		typ = if isG then (case bGround of (1: 10; 2: bFacade; 3: 11; 4: 12; default: 7)) else bFacade
+		typ = bFacade
+		if isG then typ = (if bGround == 1 then 10 else if bGround == 2 then bFacade else if bGround == 3 then 11 else if bGround == 4 then 12 else 7)
 		bays = amax #(1, (eg[4] / bBay + 0.5) as integer); bayW = eg[4] / bays
 		z0 = y + bSlabT; z1 = y + fh
 		sill = amin #(bSill, fh - 0.8); head = amin #(fh - 0.25, sill + bWinH)
@@ -666,7 +669,7 @@ plugin simpleObject ITQ_Building
 		(
 			bays = amax #(1, (eg[4] / bBay + 0.5) as integer); bayW = eg[4] / bays; d = bBalDepth
 			spans = if bBalcony == 3 then #(#(0.0, eg[4])) else (for b = 0 to bays - 1 where (bBalcony != 5 or (mod (b + f) 2) == 0) collect #(b * bayW + 0.3, b * bayW + bayW - 0.3))
-			rm = case bRail of (1: 2; 2: 1; default: 3)
+			rm = if bRail == 1 then 2 else if bRail == 2 then 1 else 3
 			rt = if bRail == 3 then 0.04 else 0.1
 			for sp in spans do
 			(
@@ -754,7 +757,7 @@ plugin simpleObject ITQ_Building
 		gM = units.decodeValue "1m"
 		seed bSeed
 		local plans = for f = 1 to bFloors collect floorPlan f
-		local f, pl, rings, pcs, y, fh, edges, eg, best, sc, yr, k
+		local rings, pcs, y, fh, edges, best, sc, yr
 		-- entrance on the longest front facade of the ground floor
 		gFront = undefined; best = -1e9
 		for eg in (edgesOf plans[1][1]) where not eg[6] do (sc = (-eg[3].y) * 100.0 + eg[4]; if sc > best then (best = sc; gFront = eg))
