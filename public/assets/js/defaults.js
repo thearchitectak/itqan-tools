@@ -7,6 +7,7 @@ export const CATEGORIES = [
   { id: 'edit', title: 'تحرير ملفات PDF' },
   { id: 'codes', title: 'الباركود ورموز QR' },
   { id: 'exams', title: 'الاختبارات والتصحيح' },
+  { id: 'skills', title: 'مهارات الحاسب' },
   { id: 'civil', title: 'الحاسبات الإنشائية والكميات' },
   { id: 'arch', title: 'أدوات المعماري' },
   { id: 'render', title: 'استوديو الريندر (Corona و V-Ray)' },
@@ -22,7 +23,7 @@ export const CATEGORIES = [
 // أي قسم لا يرد هنا يظهر تحت «خدمات إضافية».
 export const GROUPS = [
   { id: 'general', title: 'الأدوات العامة', icon: 'layers', color: '#e5322d', desc: 'تنظيم ملفات PDF وتحويلها وتحريرها، وإنشاء رموز QR والباركود.', cats: ['organize', 'convert', 'edit', 'codes'] },
-  { id: 'edu', title: 'الأدوات التعليمية', icon: 'graduation-cap', color: '#2456a6', desc: 'أدوات المعلم: تصحيح الاختبارات ورصد الدرجات.', cats: ['exams'] },
+  { id: 'edu', title: 'الأدوات التعليمية', icon: 'graduation-cap', color: '#2456a6', desc: 'أدوات المعلم: تصحيح الاختبارات ورصد الدرجات، ومهارات الحاسب مثل الكتابة باللمس.', cats: ['exams', 'skills'] },
   { id: 'eng', title: 'الأدوات الهندسية', icon: 'hard-hat', color: '#b45309', desc: 'حاسبات إنشائية وكميات، وأدوات المعماري واستوديو الريندر، والمساحة والمخططات، وأدوات Revit و Photoshop، مع اختيار الكود.', cats: ['civil', 'arch', 'render', 'revit', 'photoshop', 'survey'] },
   { id: 'business', title: 'الأعمال والمشاريع', icon: 'briefcase', color: '#c2255c', desc: 'دراسات الجدوى والتخطيط المالي للمشروعات.', cats: ['business'] },
   { id: 'more', title: 'خدمات إضافية', icon: 'sparkles', color: '#495057', desc: 'خدمات وروابط مختارة.', cats: ['custom'] },
@@ -30,7 +31,11 @@ export const GROUPS = [
 // المجموعات والأقسام بعد تطبيق تعديلات المالك من لوحة التحكم
 export function getGroups(cfg) {
   const list = Array.isArray(cfg?.groups) && cfg.groups.length ? cfg.groups : GROUPS;
-  return list.filter(g => g && g.id && g.enabled !== false).map(g => ({ ...g, cats: Array.isArray(g.cats) ? g.cats : [] }));
+  const out = list.filter(g => g && g.id && g.enabled !== false).map(g => ({ ...g, cats: Array.isArray(g.cats) ? [...g.cats] : [] }));
+  // الأقسام الجديدة في الموقع تُضاف تلقائيًا إلى مجموعتها الافتراضية إن لم تكن موجودة في المجموعات المحفوظة
+  const used = new Set(list.flatMap(g => Array.isArray(g?.cats) ? g.cats : []));
+  for (const dg of GROUPS) for (const c of dg.cats) if (!used.has(c)) out.find(g => g.id === dg.id)?.cats.push(c);
+  return out;
 }
 export function getCategories(cfg) {
   const out = CATEGORIES.map(c => ({ ...c }));
@@ -68,6 +73,7 @@ export const BUILTIN_TOOLS = [
   { id: 'barcode', category: 'codes', icon: 'barcode', color: '#0f766e', title: 'مولّد الباركود الخطي', desc: 'أنشئ باركود المنتجات (EAN و UPC و Code 128 وغيرها) بصيغ PNG و SVG.' },
 
   { id: 'omr', category: 'exams', icon: 'clipboard-check', color: '#2456a6', badge: 'جديد', title: 'مصحح ورق التظليل', desc: 'صحّح أوراق الإجابة المظللة (البابل شيت) من صورها أو ملفات PDF على جهازك، واستخرج الدرجات إلى Excel والأوراق المصححة إلى PDF.' },
+  { id: 'typing', category: 'skills', icon: 'keyboard', color: '#2456a6', badge: 'جديد', title: 'تعلّم الكتابة باللمس', desc: 'تعلّم الكتابة على لوحة المفاتيح دون النظر إليها بالعربية والإنجليزية: دروس متدرجة توضح الإصبع الصحيح لكل حرف، وتحدي كتابة الجمل بسرعات محددة في وقت محدد، واختبار سرعة، ولعبة الكلمات المتساقطة، وإحصائيات بأضعف الحروف، وشهادة إتمام.' },
 
   { id: 'loads', category: 'civil', icon: 'weight', color: '#b45309', title: 'حساب الأحمال', desc: 'احسب الأحمال الميتة والحية وحمل الحوائط، وتركيبات الأحمال المصعّدة حسب الكود، وحمل المبنى الكلي.' },
   { id: 'col-layout', category: 'civil', icon: 'grid-3x3', color: '#b45309', badge: 'جديد', title: 'توزيع الأعمدة على اللوحة المعمارية', desc: 'ارفع اللوحة صورةً أو PDF أو DXF، ليقترح الموقع مواضع الأعمدة ويصممها مع القواعد، ثم صدّرها إلى AutoCAD و Revit.' },
@@ -98,6 +104,7 @@ export const BUILTIN_TOOLS = [
 
   { id: 'font-maker', category: 'photoshop', icon: 'type', color: '#7c3aed', badge: 'جديد', title: 'صانع الخطوط من خط يدك', desc: 'حوّل خط يدك إلى خط حاسوب حقيقي (OTF) يعمل في ويندوز وماك وأدوبي وأوفيس: ارسم الحروف على الشاشة أو اطبع القالب واكتب عليه، مع اتصال الحروف العربية ولام ألف.' },
 
+  { id: 'massing', category: 'arch', icon: 'building-2', color: '#1d4ed8', badge: 'جديد', title: 'مولّد الكتل والواجهات ثلاثي الأبعاد', desc: 'أنشئ مبنى ثلاثي الأبعاد في دقائق: شكل المسقط وعدد الطوابق وارتفاعاتها والبوديوم والتراجعات والالتواء، وتقسيم الواجهات والفتحات والشرفات والكاسرات والمشربيات والسقف والمدخل والخامات، مع حساب المسطحات ومعامل البناء والتحقق من الارتدادات، وتصدير OBJ لـ 3ds Max وإرسال اللقطة إلى Viz.' },
   { id: 'stairs', category: 'arch', icon: 'footprints', color: '#1d4ed8', title: 'حاسبة السلالم', desc: 'احسب عدد الدرجات وارتفاع القائمة وعرض النائمة وطول السلم، وتحقّق منها وفق الكود.' },
   { id: 'ramp-slope', category: 'arch', icon: 'triangle-right', color: '#1d4ed8', title: 'حاسبة الانحدار والمنحدرات', desc: 'حوّل بين النسبة المئوية والزاوية والنسبة، واحسب طول منحدر ذوي الإعاقة وفق الكود.' },
   { id: 'openings', category: 'arch', icon: 'sun-medium', color: '#1d4ed8', title: 'نسبة الفتحات للإضاءة والتهوية', desc: 'قارن مساحة النوافذ بمساحة أرضية الفراغ، وتحقّق من الحد الأدنى للإضاءة والتهوية الطبيعية.' },

@@ -218,6 +218,7 @@ export async function renderViz(root) {
     }
     await S.saveProject(p); try { localStorage.setItem('itq-vz-last', p.id); } catch { }
     await drawGraph(); drawPreview();
+    if (p.view && Number.isFinite(p.view.s)) { view = { ...p.view }; applyView(false); } else requestAnimationFrame(() => fitView(false));
   }
   async function ensureProject() { if (!proj) await open(await S.newProject('مشروع ' + new Date().toLocaleDateString('ar-SA-u-nu-latn'))); return proj; }
 
@@ -230,16 +231,50 @@ export async function renderViz(root) {
       const n = S.addNode(proj, { kind: 'source', media: await S.putMedia(f), thumb: th ? await S.putMedia(th.blob) : null, w: th?.w, h: th?.h, mime: f.type, label: 'المصدر', name: f.name });
       sel = n.id;
     }
-    if (proj) { await S.saveProject(proj); await drawGraph(); drawPreview(); }
+    if (proj) { await S.saveProject(proj); await drawGraph(); drawPreview(); if (proj.nodes.length <= files.length) fitView(); else reveal(sel); }
   }
   fileIn.onchange = () => { addFiles([...fileIn.files]); fileIn.value = ''; };
   canvas.ondragover = (e) => { e.preventDefault(); canvas.classList.add('drag'); };
   canvas.ondragleave = () => canvas.classList.remove('drag');
   canvas.ondrop = (e) => { e.preventDefault(); canvas.classList.remove('drag'); addFiles([...e.dataTransfer.files]); };
 
-  // تخطيط شجري تلقائي (كل مصدر في صف والنتائج إلى جانبه)، ومن تسحب بطاقته تبقى حيث وضعتها
-  const W = 230, CARD_H = 250, GX = 70, GY = 34, PAD = 40;
-  let pos = {};
+  /* ---------- لوحة لانهائية: تحريك وتكبير وتصغير ----------
+     الإحداثيات من اليسار إلى اليمين (المصدر على اليمين ونتائجه إلى يساره كما في الواجهة العربية)،
+     ويمكن وضع البطاقات في أي مكان، حتى بإحداثيات سالبة. */
+  const W = 230, CARD_H = 250, GX = 70, GY = 34;
+  const MIN_Z = 0.1, MAX_Z = 2.5;
+  let pos = {}, view = { tx: 0, ty: 0, s: 1 }, viewTm = 0;
+  const zoomLbl = h('button', { type: 'button', class: 'vs-zl', title: 'العودة إلى 100%' }, '100%');
+  function applyView(save = true) {
+    graph.style.transform = `translate(${view.tx}px, ${view.ty}px) scale(${view.s})`;
+    const g = 24 * view.s; canvas.style.backgroundSize = `${g}px ${g}px`; canvas.style.backgroundPosition = `${view.tx}px ${view.ty}px`;
+    zoomLbl.textContent = Math.round(view.s * 100) + '%';
+    if (save && proj) { clearTimeout(viewTm); viewTm = setTimeout(() => { proj.view = { ...view }; S.saveProject(proj); }, 700); }
+  }
+  // تكبير حول نقطة محددة من الشاشة (مكان المؤشر أو منتصف اللوحة)
+  function zoomAt(f, cx, cy) {
+    const r = canvas.getBoundingClientRect(); if (cx == null) { cx = r.width / 2; cy = r.height / 2; }
+    const s2 = Math.min(MAX_Z, Math.max(MIN_Z, view.s * f)); if (s2 === view.s) return;
+    view.tx = cx - (cx - view.tx) * s2 / view.s; view.ty = cy - (cy - view.ty) * s2 / view.s; view.s = s2; applyView();
+  }
+  function fitView(save = true) {
+    const ps = Object.values(pos); if (!ps.length) { view = { tx: 0, ty: 0, s: 1 }; applyView(save); return; }
+    const r = canvas.getBoundingClientRect(), pad = 50;
+    const x0 = Math.min(...ps.map(p => p.x)), y0 = Math.min(...ps.map(p => p.y)), x1 = Math.max(...ps.map(p => p.x)) + W, y1 = Math.max(...ps.map(p => p.y)) + CARD_H;
+    const s2 = Math.min(1, Math.max(MIN_Z, Math.min((r.width - pad * 2) / (x1 - x0), (r.height - pad * 2) / (y1 - y0))));
+    view = { s: s2, tx: (r.width - (x1 - x0) * s2) / 2 - x0 * s2, ty: (r.height - (y1 - y0) * s2) / 2 - y0 * s2 }; applyView(save);
+  }
+  canvas.addEventListener('wheel', (e) => {
+    if (!(proj?.nodes?.length)) return;
+    e.preventDefault();
+    const r = canvas.getBoundingClientRect();
+    // عجلة الفأرة = تكبير وتصغير حول المؤشر، Shift + العجلة = تحريك أفقي، السحب بإصبعين على لوحة اللمس = تحريك
+    if (e.ctrlKey || (!e.shiftKey && Math.abs(e.deltaX) < 1)) zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX - r.left, e.clientY - r.top);
+    else if (e.shiftKey) { view.tx -= e.deltaY || e.deltaX; applyView(); }
+    else { view.tx -= e.deltaX; view.ty -= e.deltaY; applyView(); }
+  }, { passive: false });
+
+  // تخطيط شجري تلقائي، ومن تسحب بطاقته تبقى حيث وضعتها
   async function drawGraph() {
     graph.querySelectorAll('.vs-node').forEach(x => x.remove());
     svg.innerHTML = '';
@@ -250,80 +285,90 @@ export async function renderViz(root) {
     const place = (n, d) => { const kids = S.children(proj, n.id); if (!kids.length) { grid[n.id] = { x: d, y: row++ }; return; } kids.forEach(k => place(k, d + 1)); const ys = kids.map(k => grid[k.id].y); grid[n.id] = { x: d, y: (Math.min(...ys) + Math.max(...ys)) / 2 }; };
     nodes.filter(n => !n.parent || !S.nodeOf(proj, n.parent)).forEach(n => { place(n, 0); row += 0.25; });
     pos = {};
-    for (const n of nodes) { const g = grid[n.id]; if (!g) continue; pos[n.id] = n.pos && Number.isFinite(n.pos.x) ? { x: Math.max(0, n.pos.x), y: Math.max(0, n.pos.y) } : { x: g.x * (W + GX), y: g.y * (CARD_H + GY) }; }
-    sizeGraph();
+    for (const n of nodes) { const g = grid[n.id]; if (!g) continue; pos[n.id] = n.p && Number.isFinite(n.p.x) ? { x: n.p.x, y: n.p.y } : { x: -g.x * (W + GX), y: g.y * (CARD_H + GY) }; }
     for (const n of nodes) {
       const p = pos[n.id]; if (!p) continue;
       const card = await nodeCard(n);
-      card.style.insetInlineStart = p.x + 'px'; card.style.top = p.y + 'px';
+      card.style.left = p.x + 'px'; card.style.top = p.y + 'px';
       makeDraggable(card, n);
       graph.append(card);
     }
-    requestAnimationFrame(() => { if (graph.offsetWidth) redrawWires(); });
-  }
-  function sizeGraph() {
-    const ps = Object.values(pos); if (!ps.length) return;
-    graph.style.width = Math.max(...ps.map(p => p.x)) + W + PAD + 'px'; graph.style.height = Math.max(...ps.map(p => p.y)) + CARD_H + PAD + 'px';
-    svg.setAttribute('width', graph.style.width); svg.setAttribute('height', graph.style.height);
+    redrawWires();
   }
   function redrawWires() {
-    svg.innerHTML = ''; const rtl = getComputedStyle(graph).direction === 'rtl', GW = graph.offsetWidth;
-    svg.setAttribute('width', GW); svg.setAttribute('height', graph.offsetHeight);
+    svg.innerHTML = '';
     for (const n of proj.nodes) {
       const p = pos[n.id], a = n.parent && pos[n.parent]; if (!p || !a) continue;
-      const aRight = a.x + W <= p.x, aLeft = p.x + W <= a.x; // اتجاه السلك حسب موضع البطاقتين
+      // يخرج السلك من جانب الأصل المواجه للنتيجة
       let x1, x2;
-      if (aRight || (!aLeft && a.x <= p.x)) { x1 = a.x + W; x2 = p.x; } else { x1 = a.x; x2 = p.x + W; }
-      if (rtl) { x1 = GW - x1; x2 = GW - x2; }
+      if (p.x + W / 2 < a.x + W / 2) { x1 = a.x; x2 = p.x + W; } else { x1 = a.x + W; x2 = p.x; }
       const y1 = a.y + 110, y2 = p.y + 110, c = (x2 > x1 ? 1 : -1) * Math.max(35, Math.abs(x2 - x1) / 2);
       const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', `M${x1},${y1} C${x1 + c},${y1} ${x2 - c},${y2} ${x2},${y2}`); svg.append(path);
     }
   }
-  // سحب البطاقات بحرية: يحفظ الموضع في المشروع، والنقرة دون سحب تبقى تحديدًا عاديًا
+  // سحب البطاقات بحرية (مع مراعاة نسبة التكبير)، والنقرة دون سحب تبقى تحديدًا عاديًا
   let justDragged = false;
   function makeDraggable(card, n) {
     card.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || e.target.closest('select,button,input,textarea,a')) return;
-      e.preventDefault();
-      const rtl = getComputedStyle(graph).direction === 'rtl', sx = e.clientX, sy = e.clientY, start = { ...pos[n.id] };
+      e.preventDefault(); e.stopPropagation();
+      const sx = e.clientX, sy = e.clientY, start = { ...pos[n.id] };
       let moved = false;
       const mv = (ev) => {
-        const dx = (ev.clientX - sx) * (rtl ? -1 : 1), dy = ev.clientY - sy;
-        if (!moved && Math.hypot(dx, dy) < 5) return;
+        const dx = (ev.clientX - sx) / view.s, dy = (ev.clientY - sy) / view.s;
+        if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
         if (!moved) { moved = true; card.classList.add('dragging'); }
-        pos[n.id] = { x: Math.max(0, Math.round(start.x + dx)), y: Math.max(0, Math.round(start.y + dy)) };
-        card.style.insetInlineStart = pos[n.id].x + 'px'; card.style.top = pos[n.id].y + 'px';
-        sizeGraph(); redrawWires();
-        // تمرير تلقائي عند الاقتراب من حافة اللوحة
-        const r = canvas.getBoundingClientRect(), edge = 40;
-        if (ev.clientY > r.bottom - edge) canvas.scrollTop += 14; else if (ev.clientY < r.top + edge) canvas.scrollTop -= 14;
-        if (ev.clientX > r.right - edge) canvas.scrollLeft += 14; else if (ev.clientX < r.left + edge) canvas.scrollLeft -= 14;
+        pos[n.id] = { x: Math.round(start.x + dx), y: Math.round(start.y + dy) };
+        card.style.left = pos[n.id].x + 'px'; card.style.top = pos[n.id].y + 'px';
+        redrawWires();
       };
       const up = async () => {
         window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up);
         if (!moved) return;
         card.classList.remove('dragging'); justDragged = true; setTimeout(() => { justDragged = false; }, 0);
-        n.pos = { ...pos[n.id] }; await S.saveProject(proj);
+        n.p = { ...pos[n.id] }; delete n.pos; await S.saveProject(proj);
       };
       window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
     });
   }
-  // تحريك اللوحة نفسها بالسحب على المساحة الفارغة
+  // تحريك اللوحة: سحب المساحة الفارغة بالزر الأيسر، أو بالزر الأوسط من أي مكان
   canvas.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || e.target.closest('.vs-node,.vs-cvtools') || !(proj?.nodes?.length)) return;
+    if (!(proj?.nodes?.length) || e.target.closest('.vs-cvtools')) return;
+    if (!(e.button === 1 || (e.button === 0 && !e.target.closest('.vs-node')))) return;
     e.preventDefault();
-    const sx = e.clientX, sy = e.clientY, sl = canvas.scrollLeft, st = canvas.scrollTop;
+    const sx = e.clientX, sy = e.clientY, t0 = { ...view };
     canvas.classList.add('panning');
-    const mv = (ev) => { canvas.scrollLeft = sl - (ev.clientX - sx); canvas.scrollTop = st - (ev.clientY - sy); };
+    const mv = (ev) => { view.tx = t0.tx + ev.clientX - sx; view.ty = t0.ty + ev.clientY - sy; applyView(); };
     const up = () => { canvas.classList.remove('panning'); window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
     window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
   });
+  // اختصارات: + و - للتكبير، 0 للعودة إلى 100%، F لعرض كل البطاقات
+  canvas.tabIndex = 0;
+  canvas.addEventListener('keydown', (e) => {
+    if (e.target.closest('input,textarea,select')) return;
+    if (e.key === '+' || e.key === '=') zoomAt(1.2); else if (e.key === '-') zoomAt(1 / 1.2);
+    else if (e.key === '0') zoomAt(1 / view.s); else if (e.key.toLowerCase() === 'f' || e.key === 'ب') fitView(); else return;
+    e.preventDefault();
+  });
+  canvas.addEventListener('pointerenter', () => { if (!document.activeElement?.closest?.('input,textarea,select')) canvas.focus({ preventScroll: true }); });
   async function autoArrange() {
     if (!proj?.nodes?.length) return;
-    proj.nodes.forEach(n => { delete n.pos; }); await S.saveProject(proj); await drawGraph();
+    proj.nodes.forEach(n => { delete n.p; delete n.pos; }); await S.saveProject(proj); await drawGraph(); fitView();
     toast('أُعيد ترتيب البطاقات تلقائيًا.');
   }
-  const arrangeBtn = h('button', { type: 'button', class: 'vs-cvtools btn light sm', title: 'إعادة ترتيب كل البطاقات تلقائيًا (يلغي الترتيب اليدوي)', onclick: autoArrange }, ico('layout-grid', 14), 'ترتيب تلقائي');
+  zoomLbl.onclick = () => zoomAt(1 / view.s);
+  // إظهار بطاقة جديدة إن كانت خارج الجزء الظاهر من اللوحة
+  function reveal(id) {
+    const p = pos[id]; if (!p) return;
+    const r = canvas.getBoundingClientRect(), x = p.x * view.s + view.tx, y = p.y * view.s + view.ty, w = W * view.s, hh = CARD_H * view.s;
+    if (x >= 0 && y >= 0 && x + w <= r.width && y + hh <= r.height) return;
+    view.tx += r.width / 2 - (x + w / 2); view.ty += r.height / 2 - (y + hh / 2); applyView();
+  }
+  const arrangeBtn = h('div', { class: 'vs-cvtools' },
+    h('button', { type: 'button', title: 'تصغير (-)', onclick: () => zoomAt(1 / 1.2) }, ico('minus', 16)), zoomLbl,
+    h('button', { type: 'button', title: 'تكبير (+)', onclick: () => zoomAt(1.2) }, ico('plus', 16)),
+    h('button', { type: 'button', title: 'عرض كل البطاقات (F)', onclick: () => fitView() }, ico('maximize', 16)),
+    h('button', { type: 'button', title: 'إعادة ترتيب كل البطاقات تلقائيًا (يلغي الترتيب اليدوي)', onclick: autoArrange }, ico('layout-grid', 15), h('span', {}, 'ترتيب تلقائي')));
   async function nodeCard(n) {
     const isVid = (n.mime || '').startsWith('video/') || n.kind === 'video';
     const thumb = n.thumb ? h('img', { src: await mediaUrl(n.thumb), alt: '' }) : h('div', { class: 'vs-ph' }, n.status === 'running' ? h('span', { class: 'spin' }) : ico(n.kind === '3d' ? 'box' : n.kind === 'video' ? 'video' : 'image', 30));
@@ -441,10 +486,10 @@ export async function renderViz(root) {
       const inputs = { refs: await Promise.all(refs.map(b => S.putMedia(b))), mask: t.mask && maskBlob ? await S.putMedia(maskBlob) : null };
       const params = { res: resSel.value || '', aspect: arSel.value, n: +nSel.value, aspectAuto: pn?.w ? nearest(pn.w, pn.h) : null };
       const node = S.addNode(proj, { ...base, kind: 'image', tool, toolName: t.ar, prompt, inputs, params });
-      await S.saveProject(proj); await drawGraph(); execute(node, m);
+      await S.saveProject(proj); await drawGraph(); reveal(node.id); execute(node, m);
     } else if (kind === '3d') {
       const node = S.addNode(proj, { ...base, kind: '3d', tool: '3d', toolName: t.ar, prompt: '', inputs: {}, params: { pbr: o3.pbr, faces: +o3.faces || 0, quad: o3.quad } });
-      await S.saveProject(proj); await drawGraph(); execute(node, m);
+      await S.saveProject(proj); await drawGraph(); reveal(node.id); execute(node, m);
     } else {
       // الفيديو: العناصر الثابتة تُرفق بصورها المرجعية
       const els = vo.elements.filter(e => e.on);
@@ -462,13 +507,13 @@ export async function renderViz(root) {
           const multi = shots.map((x, i) => ({ prompt: i === 0 ? V.assembleVideo({ ...vopt, content: [content, x.prompt].filter(Boolean).join('. '), camera: x.camera }) : [camTxt(x.camera), x.prompt].filter(Boolean).join('. ') || 'Continue the shot naturally.', duration: x.duration }));
           const total = Math.min(15, shots.reduce((a, x) => a + (+x.duration || 5), 0));
           const node = mk(multi.map((x, i) => `Shot ${i + 1}: ${x.prompt}`).join('\n'), { params: { duration: total, multi } });
-          await S.saveProject(proj); await drawGraph(); execute(node, m);
+          await S.saveProject(proj); await drawGraph(); reveal(node.id); execute(node, m);
         } else runShots(shots, content, vopt, mk, m, parent);
       } else {
         const prompt = V.assembleVideo({ ...vopt, content, camera: vo.camera, hasEnd: vtool === 'flf' });
         const endKey = vtool === 'flf' ? (vo.endBlob ? await S.putMedia(vo.endBlob) : S.nodeOf(proj, vo.endNode)?.media) : null;
         const node = mk(prompt, { inputs: { end: endKey } });
-        await S.saveProject(proj); await drawGraph(); execute(node, m);
+        await S.saveProject(proj); await drawGraph(); reveal(node.id); execute(node, m);
       }
     }
     const lid = libPick?.id || '';

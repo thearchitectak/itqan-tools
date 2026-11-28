@@ -229,6 +229,8 @@ async function renderTool(id) {
     else if (id === 'font-maker') { const m = await import('./fontmaker/ui.js'); body.innerHTML = ''; await m.renderFontMaker(body); }
     else if (id === 'viz') { const m = await import('./vz/studio.js'); body.innerHTML = ''; await m.renderViz(body); }
     else if (id === 'remove-watermark') { const m = await import('./pdfclean/ui.js'); body.innerHTML = ''; m.renderWatermark(body); }
+    else if (id === 'massing') { const m = await import('./massing/massing.js'); body.innerHTML = ''; await m.renderMassing(body); }
+    else if (id === 'typing') { const m = await import('./typing/typing.js'); body.innerHTML = ''; m.renderTyping(body); }
     else if (id === 'omr') { const m = await import('./omr/omr.js'); body.innerHTML = ''; m.renderOmr(body, t); }
     else if (id === 'feasibility') { const m = await import('./feasibility.js'); body.innerHTML = ''; m.renderFeasibility(body, t, CONFIG); }
     else { const m = await import('./pdf-tools.js'); body.innerHTML = ''; m.renderPdfTool(id, body, t); }
