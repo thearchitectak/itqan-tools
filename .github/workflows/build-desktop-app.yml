@@ -1,0 +1,59 @@
+# Builds the ITQAN Tools desktop app for Windows (Electron + NSIS installer).
+name: Build ITQAN Tools Desktop
+
+on:
+  workflow_dispatch:
+    inputs:
+      site_url:
+        description: "Website address (tools are updated from it, and /api calls go to it)"
+        required: true
+        default: "https://itqan-tools.pages.dev"
+      version:
+        description: "App version"
+        required: true
+        default: "1.0.0"
+      release:
+        description: "Also publish a GitHub Release"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install
+        run: npm install --no-audit --no-fund
+
+      - name: Set version
+        run: npm version "${{ github.event.inputs.version }}" --no-git-tag-version --allow-same-version
+
+      - name: Bundle the site (offline copy)
+        run: node scripts/prepare.mjs "${{ github.event.inputs.site_url }}"
+
+      - name: Build installer
+        run: npx electron-builder --win nsis --x64 --publish never
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ITQAN_Tools_Setup_${{ github.event.inputs.version }}
+          path: desktop/dist/*.exe
+
+      - name: Publish release
+        if: ${{ github.event.inputs.release == 'true' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-v${{ github.event.inputs.version }}
+          name: ITQAN Tools Desktop ${{ github.event.inputs.version }}
+          files: desktop/dist/*.exe
