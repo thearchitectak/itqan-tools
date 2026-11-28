@@ -26,6 +26,7 @@ rollout ITQ_Launcher "ITQAN Tools" width:220
 	label lVer "" 
 	label lSup "3ds Max 2016 - 2027" 
 	button bFloor "Floor Generator (modifier)" width:190 height:26
+	button bBuild "Building Generator" width:190 height:26
 	button bCam "Camera Tools + Guides" width:190 height:26
 	button bRand "Randomizer" width:190 height:26
 	button bRen "Batch Rename" width:190 height:26
@@ -38,6 +39,7 @@ rollout ITQ_Launcher "ITQAN Tools" width:220
 		lVer.text = "v" + ITQ_Version + (if ITQ_LicName != undefined and ITQ_LicName != "" then " - " + ITQ_LicName else "")
 	)
 	on bFloor pressed do ITQ_AddFloorGen()
+	on bBuild pressed do ITQ_NewBuilding()
 	on bCam pressed do ITQ_Open ITQ_CameraTools
 	on bRand pressed do ITQ_Open ITQ_Randomizer
 	on bRen pressed do ITQ_Open ITQ_Rename

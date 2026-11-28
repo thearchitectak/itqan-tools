@@ -12,5 +12,5 @@ else
 	close f
 	fileIn (d + "ITQ_Load.ms")
 	try (ITQ_Open ITQ_Launcher w:220) catch ()
-	messageBox "ITQAN Tools installed.\n\nOpen it any time from: Customize > Customize User Interface > Toolbars > Category: ITQAN Tools.\nThe Floor Generator modifier is in the Modifier List." title:"ITQAN Tools"
+	messageBox "ITQAN Tools installed.\n\nOpen it any time from: Customize > Customize User Interface > Toolbars > Category: ITQAN Tools.\nThe Floor Generator modifier is in the Modifier List.\nITQ Building is in Create > Geometry > ITQAN Tools." title:"ITQAN Tools"
 )
