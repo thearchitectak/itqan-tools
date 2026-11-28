@@ -877,3 +877,5 @@ iframe.service-frame { width: 100%; min-height: 75vh; border: 1px solid var(--li
 .vs-el { border:1px solid var(--line); border-radius:10px; padding:6px 8px; display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; font-size:13px }
 .vs-el.on { border-color:var(--tool-color, var(--primary)); background:color-mix(in srgb, var(--tool-color, var(--primary)) 6%, transparent) }
 .vs-el select { font-size:12px; padding:3px; width:auto }
+.dk-reload { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); background:var(--card); color:var(--ink-2); border-radius:999px; padding:6px 12px; font:inherit; font-size:14px; font-weight:700; cursor:pointer; margin-inline-start:8px }
+.dk-reload:hover { color:var(--primary); border-color:var(--primary) }

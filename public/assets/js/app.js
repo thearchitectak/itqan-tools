@@ -389,7 +389,18 @@ function scanNet(root) {
 }
 new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) scanNet(n); else if (n.nodeType === 3 && n.parentElement) scanNet(n.parentElement); }).observe(document.body, { childList: true, subtree: true });
 window.addEventListener('online', () => { if (document.querySelector('.net-retry')) { toast('عاد الاتصال بالإنترنت — جارٍ تحديث الأداة…'); route(); } });
-if (window.itqDesktop) { document.documentElement.classList.add('is-desktop'); import('./render/desktop.js').then(m => m.desktopStartup()).catch(() => { }); }
+if (window.itqDesktop) {
+  document.documentElement.classList.add('is-desktop');
+  import('./render/desktop.js').then(m => m.desktopStartup()).catch(() => { });
+  // برنامج سطح المكتب: زر تحديث ظاهر في الشريط العلوي، و F5 لإعادة التحميل وجلب آخر نسخة من الأدوات
+  const reload = () => { toast('جارٍ تحديث الأدوات…'); setTimeout(() => location.reload(), 150); };
+  const bar = document.getElementById('nav') || document.querySelector('.site-header .container');
+  if (bar && !document.querySelector('.dk-reload')) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'dk-reload'; b.title = 'تحديث (F5)'; b.setAttribute('aria-label', 'تحديث');
+    b.innerHTML = icon('refresh-cw', 18) + '<span>تحديث</span>'; b.onclick = reload; bar.append(b);
+  }
+  window.addEventListener('keydown', (e) => { if (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r')) { e.preventDefault(); reload(); } });
+}
 route();
 // تجديد رمز الاشتراك في الخلفية؛ إن أُوقف الكود تُقفل الأدوات عند التنقل التالي
 refresh().catch(() => { });
