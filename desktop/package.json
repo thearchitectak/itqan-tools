@@ -1,7 +1,7 @@
 {
   "name": "itqan-tools-desktop",
   "productName": "ITQAN Tools",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "أدوات إتقان لسطح المكتب — المهندس/ أحمد خالد",
   "author": "Eng. Ahmed Khaled",
   "license": "MIT",
@@ -56,9 +56,10 @@
         "ar_SA",
         "en_US"
       ],
-      "language": "1025",
       "include": "build/installer.nsh",
-      "runAfterFinish": true
+      "runAfterFinish": true,
+      "multiLanguageInstaller": true,
+      "displayLanguageSelector": true
     },
     "publish": null
   }

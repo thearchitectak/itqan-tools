@@ -5,6 +5,7 @@ import { CONFIG } from '../app.js';
 import * as P from './providers.js';
 import * as L from './prompts.js';
 import * as S from './project.js';
+import * as V from './video.js';
 
 const SETK = 'itq-vz-settings';
 const settings = () => { try { return { level: 'balanced', autosave: true, startup: true, private: false, ...JSON.parse(localStorage.getItem(SETK) || '{}') }; } catch { return { level: 'balanced', autosave: true, startup: true }; } };
@@ -25,6 +26,12 @@ export async function renderViz(root) {
   let proj = null, sel = null, compare = false, busy = 0;
   let kind = 'image', tool = 'render', level = settings().level, pmode = 'library';
   let libPick = null, refs = [], maskBlob = null;
+  let vtool = 'i2v';
+  const vo = { camera: 'auto', style: 'arch', lens: 'auto', focus: 'auto', speed: 'slow', duration: 5, vres: '', aspect: '16:9', audio: false, endNode: '', endBlob: null, chain: true,
+    elements: V.ELEMENTS.map(([k]) => ({ k, on: false, count: 'auto', lock: false, front: null })), shots: [{ prompt: '', camera: 'dolly-in', duration: 5 }, { prompt: '', camera: 'orbit-half', duration: 5 }] };
+  const o3 = { pbr: true, faces: '', quad: false };
+  const mkind = () => kind === 'video' && vtool === 'v2v' ? 'v2v' : kind;
+  const curTool = () => kind === 'image' ? L.TOOL_BY[tool] : kind === 'video' ? V.VTOOL_BY[vtool] : { id: '3d', ar: 'صورة إلى موديل 3D', need: 'image' };
 
   /* ---------- عناصر الواجهة ---------- */
   const title = h('input', { class: 'vs-title', value: '', 'aria-label': 'اسم المشروع' });
@@ -33,7 +40,7 @@ export async function renderViz(root) {
   svg.classList.add('vs-wires'); graph.append(svg); canvas.append(graph);
   const empty = h('div', { class: 'vs-empty' }, ico('image', 48), h('h3', {}, 'ابدأ الإبداع'), h('p', { class: 'muted' }, 'اسحب صورة (لقطة فيوبورت، ريندر، اسكتش، مسقط) إلى هنا، أو اختر «إنشاء صورة من النص».'));
   const fileIn = h('input', { type: 'file', accept: 'image/*,video/*,.itqviz', multiple: true, class: 'hidden' });
-  const addBtn = h('button', { type: 'button', class: 'btn' }, ico('upload', 16), 'إضافة صورة');
+  const addBtn = h('button', { type: 'button', class: 'btn' }, ico('upload', 16), 'إضافة صورة أو فيديو');
   addBtn.onclick = () => fileIn.click();
   empty.append(addBtn);
   canvas.append(empty);
@@ -64,24 +71,26 @@ export async function renderViz(root) {
   function paintTools() {
     toolSel.innerHTML = '';
     if (kind === 'image') for (const t of L.IMAGE_TOOLS) toolSel.append(h('option', { value: t.id, selected: t.id === tool }, t.ar));
-    toolSel.onchange = () => { tool = toolSel.value; libPick = null; paintAll(); };
+    else if (kind === 'video') for (const t of V.VIDEO_TOOLS) toolSel.append(h('option', { value: t.id, selected: t.id === vtool }, t.ar));
+    else toolSel.append(h('option', { value: '3d' }, 'صورة إلى موديل ثلاثي الأبعاد'));
+    toolSel.onchange = () => { if (kind === 'image') tool = toolSel.value; else if (kind === 'video') vtool = toolSel.value; libPick = null; paintAll(); };
   }
   function paintModels() {
-    const list = P.allModels(kind), cur = modelSel.value || settings()['model_' + kind];
+    const list = P.allModels(mkind()), cur = settings()['model_' + mkind()] || modelSel.value;
     modelSel.innerHTML = '';
     const groups = {};
     for (const m of list) (groups[m.prov] = groups[m.prov] || []).push(m);
     for (const [prov, ms] of Object.entries(groups)) {
       const ok = P.connected(prov), g = h('optgroup', { label: P.PROVIDERS[prov]?.short + (ok ? '' : ' — غير مربوط') });
-      for (const m of ms) g.append(h('option', { value: m.id, disabled: !ok }, m.name + (m.cost ? '  ' + m.cost : '')));
+      for (const m of ms) g.append(h('option', { value: m.id, disabled: !ok }, '\u2068' + m.name + '\u2069' + (m.cost ? ' — \u2068' + m.cost + '\u2069' : '')));
       modelSel.append(g);
     }
     const usable = list.filter(P.usable);
     modelSel.value = usable.some(m => m.id === cur) ? cur : (usable[0]?.id || '');
     paintModelOpts();
   }
-  const curModel = () => P.allModels(kind).find(m => m.id === modelSel.value);
-  modelSel.onchange = () => { setSettings({ ['model_' + kind]: modelSel.value }); paintModelOpts(); };
+  const curModel = () => P.allModels(mkind()).find(m => m.id === modelSel.value);
+  modelSel.onchange = () => { setSettings({ ['model_' + mkind()]: modelSel.value }); paintModelOpts(); if (kind === 'video') paintVideo(); };
   function paintModelOpts() {
     const m = curModel(); modelInfo.innerHTML = '';
     if (!m) { modelInfo.append(h('span', { class: 'muted' }, 'لا يوجد نموذج متاح. اربط حسابًا من «الحسابات والنماذج».')); return; }
@@ -121,12 +130,13 @@ export async function renderViz(root) {
       const extra = h('textarea', { class: 'input', rows: 2, placeholder: 'إضافة اختيارية على البرومبت…' });
       extra.oninput = () => { if (libPick) libPick.extra = extra.value; };
       if (libPick) extra.value = libPick.extra || '';
-      pArea.append(pickBtn, libPick ? h('div', { class: 'vs-pick' }, h('b', {}, libPick.ar), h('small', { dir: 'ltr' }, libPick.en)) : h('p', { class: 'muted' }, `${L.libraryFor(tool).length} برومبت جاهز لهذه الأداة، بالمستويات الثلاثة.`), extra);
+      const cnt = kind === 'video' ? V.videoLibrary().filter(x => vtool === 'v2v' ? x.tool === 'v2v' : x.tool === 'i2v').length : L.libraryFor(tool).length;
+      pArea.append(pickBtn, libPick ? h('div', { class: 'vs-pick' }, h('b', {}, libPick.ar), h('small', { dir: 'ltr' }, libPick.en)) : h('p', { class: 'muted' }, `${cnt} برومبت جاهز لهذه الأداة، بالمستويات الثلاثة.`), extra);
     } else if (pmode === 'ai') {
       const go = h('button', { type: 'button', class: 'btn light' }, ico('sparkles', 16), 'اكتب البرومبت');
       go.onclick = async () => {
         go.disabled = true; go.lastChild.textContent = 'جارٍ الكتابة…';
-        try { const src = await inputBlob(); const d = await P.aiPrompt({ action: 'write', kind, tool: L.TOOL_BY[tool]?.ar, level, request: aiReq.value, image: src }); aiOut.value = d.prompt || ''; paintNotes(d); }
+        try { const src = await inputBlob(); const d = await P.aiPrompt({ action: 'write', kind, tool: curTool()?.ar, level, request: aiReq.value, image: src }); aiOut.value = d.prompt || ''; paintNotes(d); }
         catch (e) { toast(e.message, true); }
         go.disabled = false; go.lastChild.textContent = 'اكتب البرومبت';
       };
@@ -144,22 +154,22 @@ export async function renderViz(root) {
   function libraryPicker() {
     const q = h('input', { class: 'input', type: 'search', placeholder: 'ابحث في البرومبتات…' });
     const chips = h('div', { class: 'rs-chips' }), list = h('div', { class: 'vs-liblist' });
-    const all = L.libraryFor(tool), groups = [...new Set(all.map(x => x.group))];
+    const all = kind === 'video' ? V.videoLibrary().filter(x => vtool === 'v2v' ? x.tool === 'v2v' : x.tool === 'i2v') : L.libraryFor(tool), groups = [...new Set(all.map(x => x.group))];
     let g = '', comm = [];
     const draw = () => {
       list.innerHTML = '';
       const w = q.value.trim().toLowerCase();
       const items = g === '__c' ? comm.map(c => ({ id: 'c:' + c.id, ar: c.t || 'برومبت من المستخدمين', en: c.p, group: 'المستخدمون', uses: c.ok })) : all.filter(x => (!g || x.group === g));
       const shown = items.filter(x => !w || x.ar.includes(w) || x.en.toLowerCase().includes(w)).slice(0, 300);
-      for (const x of shown) list.append(h('button', { type: 'button', class: 'vs-libitem', onclick: () => { libPick = { ...x }; dlg.close(); paintPrompt(); } }, h('b', {}, x.ar), h('small', { dir: 'ltr' }, x.en), x.uses ? h('em', {}, `نجح ${x.uses} مرة`) : null));
+      for (const x of shown) list.append(h('button', { type: 'button', class: 'vs-libitem', onclick: () => { libPick = { ...x }; if (x.camera) { vo.camera = x.camera; paintVideo(); } dlg.close(); paintPrompt(); } }, h('b', {}, x.ar), h('small', { dir: 'ltr' }, x.en), x.uses ? h('em', {}, `نجح ${x.uses} مرة`) : null));
       if (!shown.length) list.append(h('p', { class: 'muted' }, 'لا توجد نتائج.'));
     };
     const chip = (t, v) => { const b = h('button', { type: 'button', class: g === v ? 'on' : '' }, t); b.onclick = () => { g = v; chips.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); draw(); }; return b; };
     chips.append(chip('الكل', ''), ...groups.map(x => chip(x, x)), chip('أضافها المستخدمون', '__c'));
     q.oninput = draw;
-    const dlg = modal(`مكتبة البرومبتات — ${L.TOOL_BY[tool]?.ar}`, h('div', {}, h('p', { class: 'muted' }, 'يُطبَّق مستوى الإبداع المختار والشروط الأساسية للأداة تلقائيًا على أي برومبت تختاره.'), q, chips, list), { wide: true });
+    const dlg = modal(`مكتبة البرومبتات — ${curTool()?.ar}`, h('div', {}, h('p', { class: 'muted' }, 'يُطبَّق مستوى الإبداع المختار والشروط الأساسية للأداة تلقائيًا على أي برومبت تختاره.'), q, chips, list), { wide: true });
     draw();
-    L.community(kind, tool).then(c => { comm = c; });
+    L.community(mkind(), kind === 'image' ? tool : vtool).then(c => { comm = c; });
   }
 
   /* ---------- الحسابات ---------- */
@@ -258,7 +268,7 @@ export async function renderViz(root) {
   // «تابع بـ…»: قائمة منسدلة بالنماذج المتاحة لإكمال نفس الخطوة بالمدخلات نفسها
   function continueBox(n) {
     const s = h('select', { class: 'input', onclick: (e) => e.stopPropagation() });
-    const list = P.allModels(n.kind).filter(m => P.usable(m));
+    const list = P.allModels(n.tool === 'v2v' ? 'v2v' : n.kind).filter(m => P.usable(m));
     for (const m of list) s.append(h('option', { value: m.id, selected: m.id !== n.model?.id && !s.value }, m.name + (m.id === n.model?.id ? ' (نفسه)' : '')));
     const b = h('button', { type: 'button', class: 'btn sm', onclick: (e) => { e.stopPropagation(); retry(n, s.value); } }, 'تابع');
     return h('div', { class: 'vs-cont', onclick: (e) => e.stopPropagation() }, h('small', { class: 'no-t' }, n.error || 'تعذّر التنفيذ'), h('small', {}, 'تابع بـ:'), h('div', { class: 'row', style: { gap: '4px' } }, s, b));
@@ -281,7 +291,22 @@ export async function renderViz(root) {
     const del = h('button', { type: 'button', class: 'btn ghost sm' }, ico('trash-2', 14), 'حذف');
     del.onclick = async () => { if (!confirm('حذف هذه الصورة وما تفرع منها؟')) return; await S.removeNode(proj, n.id); sel = null; await S.saveProject(proj); await drawGraph(); drawPreview(); };
     const cp = n.prompt ? h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { navigator.clipboard?.writeText(n.prompt); toast('نُسخ البرومبت.'); } }, 'نسخ البرومبت') : null;
-    pvBar.append(dl, par?.media ? cmpBtn : '', cp || '', del);
+    const toMax = n.kind === '3d' ? h('button', { type: 'button', class: 'btn ghost sm' }, ico('box', 14), 'تنزيل لماكس (OBJ)') : null;
+    if (toMax) toMax.onclick = async () => {
+      toMax.disabled = true;
+      try {
+        const md = await import('../render/models.js'), b = await S.getMedia(n.media), key = 'ITQAN_3D_' + n.id;
+        const conv = await md.gltfZipToObj(new File([b], 'model.glb'), key, (m) => { toMax.lastChild.textContent = m; });
+        const JSZip = await (await import('../ui.js')).libs.jszip(), z = new JSZip();
+        conv.files.forEach(([p, bl]) => z.file(`${key}/${p}`, bl));
+        z.file(`${key}/Import_${key}.ms`, '\uFEFF' + md.objImportScript({ name: key, url: '', author: '', licSlug: '' }, key, conv.table, conv.size).replace(/\r?\n/g, '\r\n'));
+        z.file(`${key}/${key}.glb`, b);
+        download(await z.generateAsync({ type: 'blob' }), key + '.zip');
+        toast('تم التنزيل: فك الضغط وشغّل ملف Import داخل ماكس.');
+      } catch (e) { toast('تعذّر التحويل: ' + e.message, true); }
+      toMax.disabled = false; toMax.lastChild.textContent = 'تنزيل لماكس (OBJ)';
+    };
+    pvBar.append(dl, toMax || '', par?.media ? cmpBtn : '', cp || '', del);
   }
   const extOf = (b, n) => n.kind === '3d' ? (n.ext || 'glb') : (b.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace('quicktime', 'mov');
 
@@ -293,7 +318,7 @@ export async function renderViz(root) {
     let txt = userTxt.value.trim();
     if (txt && refineChk.checked) {
       toast('جارٍ اقتراح تحسين للبرومبت…');
-      let d; try { d = await P.aiPrompt({ action: 'refine', kind, tool: L.TOOL_BY[tool]?.ar, level, prompt: txt, image: await inputBlob() }); } catch (e) { toast(e.message + ' — سيُستخدم برومبتك كما هو.', true); return txt; }
+      let d; try { d = await P.aiPrompt({ action: 'refine', kind, tool: curTool()?.ar, level, prompt: txt, image: await inputBlob() }); } catch (e) { toast(e.message + ' — سيُستخدم برومبتك كما هو.', true); return txt; }
       txt = await new Promise((res) => {
         const mine = h('button', { type: 'button', class: 'vs-choice' }, h('b', {}, 'برومبتي كما كتبته'), h('p', {}, txt));
         const better = h('textarea', { class: 'input', rows: 6 }); better.value = d.prompt || '';
@@ -309,30 +334,90 @@ export async function renderViz(root) {
     return txt;
   }
 
+  const pnode = () => proj && S.nodeOf(proj, sel);
+  const isVideoNode = (n) => n && ((n.mime || '').startsWith('video/') || n.kind === 'video');
   make.onclick = async () => {
     const m = curModel(); if (!m) return accounts();
-    const t = L.TOOL_BY[tool];
-    const src = t.need === 'image' ? await inputBlob() : null;
-    if (t.need === 'image' && !src) return toast('اختر صورة من اللوحة أو أضف صورة أولًا.', true);
-    if (t.mask && !maskBlob) return toast('حدّد الجزء المراد تعديله بالفرشاة أولًا.', true);
-    if (t.ref && !refs.length) return toast('أضف صورة مرجعية لهذه الأداة.', true);
-    const content = await promptContent();
-    if (!content && ['edit', 'create', 'inpaint'].includes(tool)) return toast('اكتب أو اختر وصفًا أولًا.', true);
+    const t = curTool(), cur = pnode();
+    if (t.need === 'image' && !(cur?.media && !isVideoNode(cur) && cur.kind !== '3d')) return toast('اختر صورة من اللوحة أو أضف صورة أولًا.', true);
+    if (t.need === 'video' && !isVideoNode(cur)) return toast('اختر فيديو من اللوحة أو أضف فيديو أولًا (من 3 إلى 10 ثوانٍ).', true);
+    if (kind === 'image' && t.mask && !maskBlob) return toast('حدّد الجزء المراد تعديله بالفرشاة أولًا.', true);
+    if (kind === 'image' && t.ref && !refs.length) return toast('أضف صورة مرجعية لهذه الأداة.', true);
+    if (kind === 'video' && t.end && !vo.endNode && !vo.endBlob) return toast('اختر لقطة النهاية أولًا.', true);
+    const content = kind === '3d' ? '' : await promptContent();
+    if (!content && kind === 'image' && ['edit', 'create', 'inpaint'].includes(tool)) return toast('اكتب أو اختر وصفًا أولًا.', true);
+    if (!content && kind === 'video' && vtool === 'v2v') return toast('اكتب أو اختر وصف التعديل على الفيديو.', true);
     await ensureProject();
-    const parent = t.need === 'image' ? sel : null, pn = parent && S.nodeOf(proj, parent);
-    const prompt = L.assemble({ tool, level, content, hasMask: !!(t.mask && maskBlob), refs: refs.length });
-    const inputs = { refs: await Promise.all(refs.map(b => S.putMedia(b))), mask: t.mask && maskBlob ? await S.putMedia(maskBlob) : null };
-    const params = { res: resSel.value || '', aspect: arSel.value, n: +nSel.value, aspectAuto: pn?.w ? nearest(pn.w, pn.h) : null };
-    const node = S.addNode(proj, { kind: 'image', parent, status: 'running', model: { id: m.id, name: m.name, prov: m.prov }, tool, toolName: t.ar, level, prompt, userPrompt: content, pmode, inputs, params });
-    await S.saveProject(proj); await drawGraph();
-    execute(node, m);
-    if (pmode === 'library' && libPick?.id?.startsWith('c:')) fetch('/api/vzlib', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'used', kind, tool, id: libPick.id.slice(2), ok: true }) }).catch(() => { });
+    const parent = t.need ? sel : null, pn = parent && S.nodeOf(proj, parent);
+    const base = { parent, status: 'running', model: { id: m.id, name: m.name, prov: m.prov }, level, userPrompt: content, pmode };
+    if (kind === 'image') {
+      const prompt = L.assemble({ tool, level, content, hasMask: !!(t.mask && maskBlob), refs: refs.length });
+      const inputs = { refs: await Promise.all(refs.map(b => S.putMedia(b))), mask: t.mask && maskBlob ? await S.putMedia(maskBlob) : null };
+      const params = { res: resSel.value || '', aspect: arSel.value, n: +nSel.value, aspectAuto: pn?.w ? nearest(pn.w, pn.h) : null };
+      const node = S.addNode(proj, { ...base, kind: 'image', tool, toolName: t.ar, prompt, inputs, params });
+      await S.saveProject(proj); await drawGraph(); execute(node, m);
+    } else if (kind === '3d') {
+      const node = S.addNode(proj, { ...base, kind: '3d', tool: '3d', toolName: t.ar, prompt: '', inputs: {}, params: { pbr: o3.pbr, faces: +o3.faces || 0, quad: o3.quad } });
+      await S.saveProject(proj); await drawGraph(); execute(node, m);
+    } else {
+      // الفيديو: العناصر الثابتة تُرفق بصورها المرجعية
+      const els = vo.elements.filter(e => e.on);
+      const elements = [];
+      for (const e of els) if (e.lock && e.front) elements.push({ front: await S.putMedia(e.front) });
+      const params = { duration: vo.duration, vres: vo.vres, aspect: vo.aspect, audio: vo.audio, cameraFixed: vo.camera === 'static' };
+      const mk = (prompt, extra = {}) => S.addNode(proj, { ...base, kind: 'video', tool: vtool, toolName: t.ar, prompt, inputs: { refs: [], elements, ...extra.inputs }, params: { ...params, ...extra.params }, ...extra.node });
+      const vopt = { tool: vtool, level, style: vo.style, lens: vo.lens, focus: vo.focus, speed: vo.speed, elements: els.map(e => ({ ...e, front: null })) };
+      if (vtool === 'shots') {
+        const shots = vo.shots.filter(x => x.prompt.trim() || x.camera !== 'auto');
+        if (!shots.length) return toast('أضف لقطة واحدة على الأقل.', true);
+        if (m.multishot && shots.length > 1) {
+          // اللقطة الأولى تحمل الشروط الكاملة، وبقية اللقطات وصفها وحركتها فقط
+          const camTxt = (k) => (V.CAMERA.find(c => c[0] === k) || [])[2] || '';
+          const multi = shots.map((x, i) => ({ prompt: i === 0 ? V.assembleVideo({ ...vopt, content: [content, x.prompt].filter(Boolean).join('. '), camera: x.camera }) : [camTxt(x.camera), x.prompt].filter(Boolean).join('. ') || 'Continue the shot naturally.', duration: x.duration }));
+          const total = Math.min(15, shots.reduce((a, x) => a + (+x.duration || 5), 0));
+          const node = mk(multi.map((x, i) => `Shot ${i + 1}: ${x.prompt}`).join('\n'), { params: { duration: total, multi } });
+          await S.saveProject(proj); await drawGraph(); execute(node, m);
+        } else runShots(shots, content, vopt, mk, m, parent);
+      } else {
+        const prompt = V.assembleVideo({ ...vopt, content, camera: vo.camera, hasEnd: vtool === 'flf' });
+        const endKey = vtool === 'flf' ? (vo.endBlob ? await S.putMedia(vo.endBlob) : S.nodeOf(proj, vo.endNode)?.media) : null;
+        const node = mk(prompt, { inputs: { end: endKey } });
+        await S.saveProject(proj); await drawGraph(); execute(node, m);
+      }
+    }
+    const lid = libPick?.id || '';
+    if (pmode === 'library' && lid.startsWith('c:')) fetch('/api/vzlib', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'used', kind: mkind(), tool: kind === 'image' ? tool : vtool, id: lid.slice(2), ok: true }) }).catch(() => { });
   };
+  // سيناريو اللقطات بالتتابع: كل لقطة تبدأ من آخر إطار في اللقطة السابقة (اختياري)
+  async function runShots(shots, content, vopt, mk, m, parent) {
+    let start = null, prev = parent;
+    for (const [i, x] of shots.entries()) {
+      const prompt = V.assembleVideo({ ...vopt, content: [content, x.prompt].filter(Boolean).join('. '), camera: x.camera });
+      const node = mk(prompt, { params: { duration: x.duration }, inputs: { start }, node: { parent: vo.chain ? prev : parent, toolName: `اللقطة ${i + 1}` } });
+      await S.saveProject(proj); await drawGraph();
+      await execute(node, m);
+      if (node.status !== 'ok') { toast(`توقفت السلسلة عند اللقطة ${i + 1}. اختر نموذجًا من «تابع بـ» ثم أكمل بقية اللقطات.`, true, 8000); return; }
+      if (vo.chain) { const f = await lastFrame(await S.getMedia(node.media)); start = f ? await S.putMedia(f) : null; prev = node.id; }
+    }
+  }
+  function lastFrame(blob) {
+    return new Promise((res) => {
+      const v = document.createElement('video'), u = URL.createObjectURL(blob); v.muted = true; v.src = u; v.preload = 'auto';
+      v.onloadedmetadata = () => { v.currentTime = Math.max(0, v.duration - 0.06); };
+      v.onseeked = () => { const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0); c.toBlob(b => { URL.revokeObjectURL(u); res(b); }, 'image/jpeg', 0.95); };
+      v.onerror = () => { URL.revokeObjectURL(u); res(null); };
+    });
+  }
 
   async function taskOf(node) {
-    const pn = node.parent && S.nodeOf(proj, node.parent);
-    return { kind: node.kind, prompt: node.prompt, image: pn?.media ? await S.getMedia(pn.media) : null, mask: node.inputs?.mask ? await S.getMedia(node.inputs.mask) : null,
-      refs: (await Promise.all((node.inputs?.refs || []).map(S.getMedia))).filter(Boolean), ...node.params, level: node.level };
+    const pn = node.parent && S.nodeOf(proj, node.parent), I = node.inputs || {};
+    const parentBlob = pn?.media ? await S.getMedia(pn.media) : null;
+    const isVid = parentBlob && (parentBlob.type.startsWith('video/') || pn.kind === 'video');
+    const els = [];
+    for (const e of I.elements || []) { const f = await S.getMedia(e.front); if (f) els.push({ front: f, refs: [] }); }
+    return { kind: node.kind, prompt: node.prompt, image: I.start ? await S.getMedia(I.start) : isVid ? null : parentBlob, video: isVid ? parentBlob : null,
+      end: I.end ? await S.getMedia(I.end) : null, mask: I.mask ? await S.getMedia(I.mask) : null, elements: els,
+      refs: (await Promise.all((I.refs || []).map(S.getMedia))).filter(Boolean), ...node.params, level: node.level };
   }
   async function execute(node, m) {
     busy++; paintBusy();
@@ -340,7 +425,7 @@ export async function renderViz(root) {
     try {
       const out = await P.run(m, await taskOf(node), { onStatus: upd, onJob: async (job) => { node.job = job; await S.saveProject(proj); } });
       await finish(node, out);
-      if (node.pmode !== 'library' && node.userPrompt) L.share({ kind: node.kind, tool: node.tool, prompt: node.userPrompt, title: node.toolName, level: node.level, ok: true });
+      if (node.pmode !== 'library' && node.userPrompt) L.share({ kind: node.tool === 'v2v' ? 'v2v' : node.kind, tool: node.tool, prompt: node.userPrompt, title: node.toolName, level: node.level, ok: true });
     } catch (e) {
       node.status = 'failed'; node.error = e.message; node.errCode = e.code; delete node.job;
       await S.saveProject(proj);
@@ -375,7 +460,7 @@ export async function renderViz(root) {
     try { await window.itqDesktop.save(`${n.id}.${extOf(b, n)}`, b, 'Viz/' + (proj.name || 'Project').replace(/[\\/:*?"<>|]+/g, ' ').trim()); } catch { }
   }
   async function retry(n, modelId) {
-    const m = P.allModels(n.kind).find(x => x.id === modelId); if (!m) return;
+    const m = P.allModels(n.tool === 'v2v' ? 'v2v' : n.kind).find(x => x.id === modelId); if (!m) return;
     n.model = { id: m.id, name: m.name, prov: m.prov }; n.status = 'running'; delete n.error; n.progress = '';
     await S.saveProject(proj); await drawGraph();
     execute(n, m);
@@ -463,25 +548,86 @@ export async function renderViz(root) {
 
   /* ---------- الرسم العام ---------- */
   function paintAll() {
-    paintKinds(); paintTools(); paintModels(); paintLevel(); paintRefs(); paintPrompt(); paintMask();
-    const t = L.TOOL_BY[tool];
-    const soon = kind !== 'image';
-    imgPanel.classList.toggle('hidden', soon); soonBox.classList.toggle('hidden', !soon);
+    paintKinds(); paintTools(); paintModels(); paintLevel(); paintRefs(); paintPrompt(); paintMask(); paintVideo(); paint3d();
+    const t = curTool();
+    imgOpts.classList.toggle('hidden', kind !== 'image'); vidOpts.classList.toggle('hidden', kind !== 'video'); d3Opts.classList.toggle('hidden', kind !== '3d');
+    refField.classList.toggle('hidden', kind !== 'image'); promptField.classList.toggle('hidden', kind === '3d'); lvlField.classList.toggle('hidden', kind === '3d');
     arField.classList.toggle('hidden', tool === 'upscale');
-    make.lastChild.textContent = t?.need === 'image' ? 'تنفيذ على الصورة المحددة' : 'إنشاء';
+    make.lastChild.textContent = kind === '3d' ? 'إنشاء الموديل' : kind === 'video' ? 'إنشاء الفيديو' : t?.need === 'image' ? 'تنفيذ على الصورة المحددة' : 'إنشاء';
+  }
+  /* ---------- خيارات الفيديو ---------- */
+  const vidOpts = h('div', { class: 'vs-form hidden' });
+  const sel_ = (list, val, on) => { const s = h('select', { class: 'input' }, ...list.map(([k, t]) => h('option', { value: k, selected: String(k) === String(val) }, t))); s.onchange = () => on(s.value); return s; };
+  function paintVideo() {
+    vidOpts.innerHTML = '';
+    if (kind !== 'video') return;
+    const m = curModel() || {};
+    const durs = (m.durations || [5, 10]).map(d => [d, d + ' ثوانٍ']);
+    if (!durs.some(d => d[0] === +vo.duration)) vo.duration = durs.reduce((a, d) => Math.abs(d[0] - vo.duration) < Math.abs(a - vo.duration) ? d[0] : a, durs[0][0]);
+    if (m.vres && !m.vres.includes(vo.vres)) vo.vres = m.vres.at(-1);
+    for (const x of vo.shots) if (!durs.some(d => d[0] === +x.duration)) x.duration = durs[0][0];
+    if (vtool === 'flf') {
+      const imgs = (proj?.nodes || []).filter(n => n.media && !isVideoNode(n) && n.kind !== '3d' && n.id !== sel);
+      const endSel = sel_([['', imgs.length ? 'اختر من اللوحة…' : 'لا توجد صور أخرى في المشروع'], ...imgs.map((n, i) => [n.id, `${i + 1}. ${n.kind === 'source' ? 'مصدر' : n.model?.name || ''} — ${n.toolName || ''}`])], vo.endNode, v => { vo.endNode = v; vo.endBlob = null; paintVideo(); });
+      const up = h('input', { type: 'file', accept: 'image/*', class: 'hidden', onchange: (e) => { vo.endBlob = e.target.files[0] || null; vo.endNode = ''; paintVideo(); } });
+      vidOpts.append(h('div', { class: 'field' }, h('span', {}, 'لقطة النهاية'), endSel, h('div', { class: 'row', style: { gap: '6px', alignItems: 'center' } }, h('button', { type: 'button', class: 'btn ghost sm', onclick: () => up.click() }, ico('upload', 14), 'أو ارفع صورة'), up, vo.endBlob ? h('small', { class: 'ok-t' }, '✓ ' + vo.endBlob.name) : '')));
+      if (!m.endFrame) vidOpts.append(h('p', { class: 'no-t', style: { margin: 0, fontSize: '13px' } }, 'هذا النموذج لا يدعم لقطة النهاية. اختر نموذجًا عليه شارة «بداية ونهاية».'));
+    }
+    if (vtool === 'shots') {
+      const box = h('div', { class: 'vs-shots' });
+      vo.shots.forEach((x, i) => {
+        const p = h('input', { class: 'input', value: x.prompt, placeholder: `وصف اللقطة ${i + 1} (اختياري)`, oninput: (e) => { x.prompt = e.target.value; } });
+        box.append(h('div', { class: 'vs-shot' }, h('b', {}, i + 1), p, sel_(V.CAMERA, x.camera, v => { x.camera = v; }), sel_(durs, x.duration, v => { x.duration = +v; }),
+          h('button', { type: 'button', class: 'btn ghost sm', 'aria-label': 'حذف', onclick: () => { vo.shots.splice(i, 1); paintVideo(); } }, '×')));
+      });
+      const add = h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { if (vo.shots.length < 8) vo.shots.push({ prompt: '', camera: 'auto', duration: durs[0][0] }); paintVideo(); } }, ico('plus', 14), 'لقطة');
+      const chain = h('input', { type: 'checkbox', checked: vo.chain, onchange: (e) => { vo.chain = e.target.checked; } });
+      vidOpts.append(h('div', { class: 'field' }, h('span', {}, 'اللقطات وزمن كل لقطة'), box, h('div', { class: 'row', style: { gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, add, h('label', { class: 'check' }, chain, ' كل لقطة تبدأ من آخر إطار في السابقة'))),
+        m.multishot ? h('small', { class: 'muted' }, 'هذا النموذج يولّد اللقطات كلها في فيديو واحد متصل (حتى 15 ثانية).') : h('small', { class: 'muted' }, 'تُولَّد اللقطات بالتتابع، وكل لقطة عقدة مستقلة في اللوحة.'));
+    } else if (vtool !== 'v2v') {
+      vidOpts.append(h('div', { class: 'vs-2' }, h('label', { class: 'field' }, h('span', {}, 'حركة الكاميرا'), sel_(V.CAMERA, vo.camera, v => { vo.camera = v; })), h('label', { class: 'field' }, h('span', {}, 'المدة'), sel_(durs, vo.duration, v => { vo.duration = +v; }))));
+    }
+    if (vtool !== 'v2v') vidOpts.append(
+      h('div', { class: 'vs-2' }, h('label', { class: 'field' }, h('span', {}, 'أسلوب التصوير'), sel_(V.STYLE, vo.style, v => { vo.style = v; })), h('label', { class: 'field' }, h('span', {}, 'العدسة'), sel_(V.LENS, vo.lens, v => { vo.lens = v; }))),
+      h('div', { class: 'vs-2' }, h('label', { class: 'field' }, h('span', {}, 'التركيز'), sel_(V.FOCUS, vo.focus, v => { vo.focus = v; })), h('label', { class: 'field' }, h('span', {}, 'سرعة الحركة'), sel_(V.SPEED, vo.speed, v => { vo.speed = v; }))),
+      h('div', { class: 'vs-2' }, h('label', { class: 'field' }, h('span', {}, 'نسبة الأبعاد'), sel_([['16:9', '16:9 أفقي'], ['9:16', '9:16 رأسي'], ['1:1', '1:1'], ['21:9', '21:9 سينمائي']], vo.aspect, v => { vo.aspect = v; })),
+        m.vres ? h('label', { class: 'field' }, h('span', {}, 'الدقة'), sel_(m.vres.map(r => [r, r]), vo.vres || m.vres.at(-1), v => { vo.vres = v; })) : ''));
+    if ((m.badges || []).includes('صوت')) vidOpts.append(h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: vo.audio, onchange: (e) => { vo.audio = e.target.checked; } }), ' صوت طبيعي مع الفيديو'));
+    // العناصر المتحركة: تُضاف أو لا، وعددها، وتثبيت شكلها بصورة مرجعية
+    const elBox = h('div', { class: 'vs-els' });
+    for (const [k, ar] of V.ELEMENTS) {
+      const e = vo.elements.find(x => x.k === k);
+      const up = h('input', { type: 'file', accept: 'image/*', class: 'hidden', onchange: (ev) => { e.front = ev.target.files[0] || null; e.lock = !!e.front || e.lock; paintVideo(); } });
+      elBox.append(h('div', { class: 'vs-el' + (e.on ? ' on' : '') },
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: e.on, onchange: (ev) => { e.on = ev.target.checked; paintVideo(); } }), ' ' + ar),
+        e.on ? sel_(V.COUNTS, e.count, v => { e.count = v; }) : '',
+        e.on ? h('label', { class: 'check', title: 'نفس الشكل في كل اللقطات' }, h('input', { type: 'checkbox', checked: e.lock, onchange: (ev) => { e.lock = ev.target.checked; } }), ' ثابت') : '',
+        e.on && e.lock && m.elements ? h('button', { type: 'button', class: 'btn ghost sm', onclick: () => up.click() }, e.front ? '✓ صورته' : 'صورة مرجعية') : '', up));
+    }
+    vidOpts.append(h('div', { class: 'field' }, h('span', {}, 'العناصر المتحركة'), elBox,
+      h('small', { class: 'muted' }, m.elements ? 'لتثبيت شخص أو سيارة بنفس الشكل في كل اللقطات أرفق صورة أمامية له.' : 'تثبيت العناصر بصورة مرجعية متاح مع النماذج التي عليها شارة «عناصر ثابتة»؛ هنا يُثبَّت بالوصف فقط.')));
+    if (vtool === 'v2v') vidOpts.append(h('p', { class: 'muted', style: { margin: 0, fontSize: '13px' } }, 'اختر فيديو من اللوحة (أو أضف فيديو من 3 إلى 10 ثوانٍ). «محافظ» = نفس حركة الكاميرا والعناصر مع إعادة الرندر فقط، «متوسط» = يعدّل بعض العناصر، «إبداعي» = زوايا وعناصر جديدة على نفس الفكرة (يفضَّل نموذج «لقطة جديدة من الفيديو»).'));
+  }
+  /* ---------- خيارات الـ 3D ---------- */
+  const d3Opts = h('div', { class: 'vs-form hidden' });
+  function paint3d() {
+    d3Opts.innerHTML = '';
+    if (kind !== '3d') return;
+    d3Opts.append(
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: o3.pbr, onchange: (e) => { o3.pbr = e.target.checked; } }), ' خامات PBR (لون، خشونة، معدنية، Normal)'),
+      h('label', { class: 'field' }, h('span', {}, 'عدد المضلعات'), sel_([['', 'تلقائي'], ['10000', 'خفيف (10 آلاف)'], ['50000', 'متوسط (50 ألف)'], ['150000', 'عالٍ (150 ألف)'], ['500000', 'عالٍ جدًا (500 ألف)']], o3.faces, v => { o3.faces = v; })),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: o3.quad, onchange: (e) => { o3.quad = e.target.checked; } }), ' شبكة رباعية (Quad) أسهل للتعديل في ماكس'),
+      h('p', { class: 'muted', style: { margin: 0, fontSize: '13px' } }, 'اختر صورة لعنصر واحد واضح (كرسي، مزهرية، تمثال، سيارة) بخلفية بسيطة. تُنزَّل النتيجة GLB، ويمكن تحويلها إلى OBJ بخاماتها مع سكربت استيراد لماكس من زر «تنزيل لماكس».'));
   }
   const arField = h('label', { class: 'field' }, h('span', {}, 'نسبة الأبعاد'), arSel);
-  const soonBox = h('div', { class: 'note info hidden' }, 'أدوات الفيديو (صورة إلى فيديو، بداية ونهاية، سيناريو متعدد اللقطات، فيديو إلى فيديو، حركات الكاميرا والعدسات والعناصر الثابتة) وأدوات الـ 3D تُضاف في التحديث القادم. النماذج وحساباتها جاهزة من الآن في «الحسابات والنماذج».');
+  const imgOpts = h('div', { class: 'vs-form' }, h('div', { class: 'vs-2' }, h('label', { class: 'field' }, h('span', {}, 'الدقة'), resSel), arField), h('label', { class: 'field' }, h('span', {}, 'عدد النسخ'), nSel), maskRow);
+  const lvlField = h('div', { class: 'field' }, h('span', {}, 'مستوى الإبداع'), lvlSeg, lvlHint);
+  const refField = h('div', { class: 'field' }, h('span', {}, 'صور مرجعية (اختياري)'), refBox, refIn);
+  const promptField = h('div', { class: 'field' }, h('span', {}, 'البرومبت'), pSeg, pArea);
   const imgPanel = h('div', { class: 'vs-form' },
     h('label', { class: 'field' }, h('span', {}, 'الأداة'), toolSel),
     h('label', { class: 'field' }, h('span', {}, 'النموذج'), modelSel), modelInfo,
-    h('div', { class: 'vs-2' }, h('label', { class: 'field' }, h('span', {}, 'الدقة'), resSel), arField),
-    h('label', { class: 'field' }, h('span', {}, 'عدد النسخ'), nSel),
-    h('div', { class: 'field' }, h('span', {}, 'مستوى الإبداع'), lvlSeg, lvlHint),
-    maskRow,
-    h('div', { class: 'field' }, h('span', {}, 'صور مرجعية (اختياري)'), refBox, refIn),
-    h('div', { class: 'field' }, h('span', {}, 'البرومبت'), pSeg, pArea),
-    make, note);
+    imgOpts, vidOpts, d3Opts, lvlField, refField, promptField, make, note);
 
   const projBtn = h('button', { type: 'button', class: 'btn light sm' }, ico('folder-open', 15), 'المشاريع');
   projBtn.onclick = projectsDlg;
@@ -496,7 +642,7 @@ export async function renderViz(root) {
     h('div', { class: 'vs-top' }, ico('sparkles', 20), title, h('div', { class: 'vs-topbtns' }, addSm, projBtn, saveBtn, accBtn, setBtn), fileIn),
     h('div', { class: 'vs-main' },
       h('div', { class: 'vs-left' }, canvas),
-      h('aside', { class: 'vs-side' }, h('div', { class: 'vs-pv' }, preview, pvBar), kindTabs, imgPanel, soonBox))));
+      h('aside', { class: 'vs-side' }, h('div', { class: 'vs-pv' }, preview, pvBar), kindTabs, imgPanel))));
 
   paintAll();
   refreshModels();

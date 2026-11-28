@@ -1,5 +1,5 @@
 import { COMPAT, compatText } from './compat.js';
-import { h, $, $$, ico, esc, iconMarkup, safeImg } from './ui.js';
+import { h, $, $$, ico, esc, iconMarkup, safeImg, toast } from './ui.js';
 import { icon } from './icons.js';
 import { getCategories, getGroups, groupOf, mergeConfig, resolveTools } from './defaults.js';
 import { profileCard, donationCard, socialIcons, hasDonation } from './profile.js';
@@ -367,6 +367,28 @@ function route() {
 await loadConfig();
 applyBranding();
 window.addEventListener('hashchange', route);
+// زر «تحديث» بجانب أي رسالة تتعلق بانقطاع الاتصال، وإعادة تحميل الأداة تلقائيًا عند عودة الإنترنت
+const NET_RX = /الاتصال|الإنترنت|إنترنت|تعذّر الوصول|تعذر الوصول|Failed to fetch|NetworkError|offline/i;
+const ERR_RX = /تعذّر|تعذر|لا يوجد اتصال|انقطع|فشل|Failed to fetch|NetworkError/i;
+function netRetry() {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost sm net-retry'; b.title = 'أعد المحاولة بعد عودة الاتصال';
+  b.innerHTML = icon('refresh-cw', 15) + 'تحديث';
+  b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); b.closest('.toast')?.remove(); route(); };
+  return b;
+}
+function scanNet(root) {
+  const els = [root, ...(root.querySelectorAll ? root.querySelectorAll('p,div,small,span,li,b') : [])];
+  for (const el of els) {
+    if (el.nodeType !== 1 || el.dataset?.netRetry || el.closest('.net-retry,textarea,input,select,[contenteditable]')) continue;
+    const t = el.textContent || '';
+    if (t.length > 320 || !NET_RX.test(t) || !ERR_RX.test(t)) continue;
+    if ([...el.children].some(c => NET_RX.test(c.textContent) && ERR_RX.test(c.textContent))) continue;
+    if (el.closest('[data-net-retry]')) continue;
+    el.dataset.netRetry = '1'; el.append(' ', netRetry());
+  }
+}
+new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) scanNet(n); else if (n.nodeType === 3 && n.parentElement) scanNet(n.parentElement); }).observe(document.body, { childList: true, subtree: true });
+window.addEventListener('online', () => { if (document.querySelector('.net-retry')) { toast('عاد الاتصال بالإنترنت — جارٍ تحديث الأداة…'); route(); } });
 if (window.itqDesktop) { document.documentElement.classList.add('is-desktop'); import('./render/desktop.js').then(m => m.desktopStartup()).catch(() => { }); }
 route();
 // تجديد رمز الاشتراك في الخلفية؛ إن أُوقف الكود تُقفل الأدوات عند التنقل التالي

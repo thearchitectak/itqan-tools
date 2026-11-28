@@ -280,7 +280,7 @@ export async function gltfZipToObj(zipBlob, baseName, onStep = () => { }) {
 }
 
 // سكربت ماكس: استيراد OBJ، تصحيح الاتجاه (Y للأعلى ← Z للأعلى) والمقياس بالمتر، ثم خامات Physical بكل الخرائط
-function objImportScript(x, baseName, table, size) {
+export function objImportScript(x, baseName, table, size) {
   const ascii = (s) => String(s || '').replace(/[^\x20-\x7e]/g, '').replace(/"/g, "'");
   const rows = table.map(t => `#("${t.name}", "${t.base}", "${t.normal}", "${t.rough}", "${t.metal}", "${t.ao}", "${t.opacity}", ${Number(t.roughness).toFixed(3)}, ${Number(t.metalness).toFixed(3)}, (color ${parseInt(t.color.slice(0, 2), 16)} ${parseInt(t.color.slice(2, 4), 16)} ${parseInt(t.color.slice(4, 6), 16)}))`).join(',\n\t\t');
   return `-- ITQAN Tools | Import model: ${ascii(x.name)}
