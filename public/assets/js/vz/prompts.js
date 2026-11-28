@@ -12,6 +12,11 @@ export const LEVEL_TEXT = {
   creative: 'CREATIVITY: HIGH. Reimagine the scene freely while keeping the core concept, massing, main lines and overall composition of the source. New materials, styling, details, lighting and atmosphere are welcome, as long as the result clearly evolves from the original idea.',
 };
 const NO_TEXT = 'No text, labels, watermarks, logos or signatures. Physically plausible, high-end architectural photography quality.';
+// قواعد الواقعية ضد «هلوسة» النماذج: سيارات وأشخاص وأشجار حقيقية، وخطوط مستقيمة، وعدم اختراع ما لا يقنع
+export const GUARD = 'REALISM RULES (mandatory): every object must be a real, correctly built, physically plausible object at true real-world scale. Vehicles must look like real production cars: correct proportions, symmetric body, four round wheels touching the ground, proper headlights, mirrors and windows; never melted, merged, bent, stretched or half-formed. People must have natural anatomy and poses (one head, two arms, two legs, five fingers per hand), realistic clothing and undistorted faces. Trees and plants must have natural branching and real leaves. Keep straight architectural lines straight and verticals vertical, with one consistent perspective, light direction and shadow logic. No duplicated, floating, cut-off or morphing objects, no gibberish text or fake signage, no smeared textures or AI artifacts. If something cannot be rendered convincingly, keep it simple or softly out of focus in the distance, or leave it out, instead of inventing details.';
+export const GUARD_SHORT = 'Realism: real correctly-built cars (four round wheels, symmetric), natural people anatomy, natural trees, straight lines, consistent perspective and shadows; no melted, merged or morphing objects, no gibberish text, no AI artifacts; leave out anything that cannot look real.';
+const KEEP_OBJECTS = 'Keep every existing vehicle, person, tree and object exactly where it is, with the same type, model, color and size; only make them look more real and detailed. Do not add new objects that are not in the source.';
+const PRESERVE_TOOLS = ['realism', 'edit', 'atmos', 'material', 'inpaint', 'declutter', 'mood', 'upscale', 'render'];
 
 /* ---------------- الأدوات ---------------- */
 // need: image = تحتاج صورة مصدر، mask = تحديد جزء، ref = صورة مرجعية مطلوبة
@@ -122,7 +127,8 @@ export function assemble({ tool, level = 'balanced', content = '', hasMask = fal
   const parts = [t.ess, content ? `REQUEST: ${content}` : '', tool === 'create' ? '' : LEVEL_TEXT[lvl]];
   if (hasMask) parts.push('The image after the source is a black-and-white mask: modify ONLY the white region, keep the black region identical, return the full image without the mask.');
   if (refs) parts.push(`The last ${refs > 1 ? refs + ' images are references' : 'image is a reference'}: use ${refs > 1 ? 'them' : 'it'} only for the style, materials, mood or elements they show, not for layout.`);
-  parts.push(NO_TEXT);
+  if (PRESERVE_TOOLS.includes(tool) && lvl !== 'creative' && tool !== 'declutter') parts.push(KEEP_OBJECTS);
+  parts.push(GUARD, NO_TEXT);
   return parts.filter(Boolean).join('\n');
 }
 

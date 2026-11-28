@@ -87,10 +87,42 @@ function actionFromArgs(argv) {
   const a = argv.find(x => /^--(open|get)=/.test(x)); if (!a) return null;
   const [k, v] = a.slice(2).split('='); return { [k]: v };
 }
+const hashOf = (act) => act?.open === 'viz' ? '#/tool/viz' : '#/tool/desktop-app' + (act?.get ? '?get=' + encodeURIComponent(act.get) : '');
 function sendAction(act) {
   if (!act || !win) return;
-  win.webContents.executeJavaScript(`location.hash = '#/tool/desktop-app${act.get ? '?get=' + encodeURIComponent(act.get) : ''}'`).catch(() => { });
+  win.webContents.executeJavaScript(`location.hash = ${JSON.stringify(hashOf(act))}`).catch(() => { });
 }
+
+/* ---------------- صندوق «أرسل اللقطة إلى Viz» من 3ds Max ----------------
+   سكربت ماكس يحفظ لقطة الشاشة أو آخر رندر في Documents\ITQAN\Viz_Inbox ثم يشغّل البرنامج بـ --open=viz.
+   البرنامج يراقب المجلد ويسلّم الصور الجديدة إلى استوديو Viz، ثم ينقلها إلى المجلد الفرعي Done. */
+const INBOX = path.join(app.getPath('documents'), 'ITQAN', 'Viz_Inbox');
+const IMG_RX = /\.(png|jpe?g|webp|bmp)$/i;
+let inboxTimer = 0;
+function inboxFiles() { try { return fs.readdirSync(INBOX).filter(f => IMG_RX.test(f)).map(f => path.join(INBOX, f)); } catch { return []; } }
+function notifyInbox() {
+  clearTimeout(inboxTimer);
+  inboxTimer = setTimeout(() => { const n = inboxFiles().length; if (n && win) { win.webContents.send('itq:inbox', n); if (win.isMinimized()) win.restore(); win.focus(); } }, 700);
+}
+function startInbox() {
+  try {
+    fs.mkdirSync(path.join(INBOX, 'Done'), { recursive: true });
+    fs.writeFileSync(path.join(INBOX, 'app.txt'), process.execPath, 'utf8'); // يقرأه سكربت ماكس لتشغيل البرنامج
+    fs.watch(INBOX, (_ev, f) => { if (f && IMG_RX.test(f)) notifyInbox(); });
+  } catch (e) { console.error('inbox', e); }
+}
+ipcMain.handle('itq:take-inbox', async () => {
+  const out = [];
+  for (const f of inboxFiles().slice(0, 12)) {
+    try {
+      const data = await fsp.readFile(f); if (!data.length) continue;
+      out.push({ name: path.basename(f), data: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) });
+      const dst = path.join(INBOX, 'Done', Date.now() + '_' + path.basename(f));
+      await fsp.rename(f, dst).catch(() => fsp.unlink(f));
+    } catch { }
+  }
+  return out;
+});
 function iconPath() { const p = path.join(__dirname, 'build', 'icon.png'); return fs.existsSync(p) ? p : undefined; }
 
 function createWindow() {
@@ -102,7 +134,7 @@ function createWindow() {
   if (st.max) win.maximize();
   win.once('ready-to-show', () => win.show());
   win.on('close', () => { const b = win.getNormalBounds(); writeSettings({ ...readSettings(), w: b.width, h: b.height, max: win.isMaximized() }); });
-  win.loadURL(ORIGIN + '/' + (pending?.open || pending?.get ? '#/tool/desktop-app' + (pending.get ? '?get=' + encodeURIComponent(pending.get) : '') : ''));
+  win.loadURL(ORIGIN + '/' + (pending?.open || pending?.get ? hashOf(pending) : ''));
   pending = null;
 
   // الروابط الخارجية تُفتح في المتصفح، ونوافذ المعاينة الداخلية (blob) تبقى داخل البرنامج
@@ -216,6 +248,7 @@ else {
     }
     buildMenu();
     createWindow();
+    startInbox();
     setTimeout(() => checkAppUpdate(false), 8000);
   });
   app.on('window-all-closed', () => app.quit());

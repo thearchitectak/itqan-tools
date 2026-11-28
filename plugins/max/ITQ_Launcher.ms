@@ -30,6 +30,7 @@ rollout ITQ_Launcher "ITQAN Tools" width:220
 	button bRand "Randomizer" width:190 height:26
 	button bRen "Batch Rename" width:190 height:26
 	button bScene "Scene Tools" width:190 height:26
+	button bViz "Send to ITQAN Viz" width:190 height:26
 	hyperlink hl "itqan tools website" address:"https://itqan-tools.pages.dev" align:#center
 	button bUn "Uninstall" width:90 align:#right
 	on ITQ_Launcher open do
@@ -41,6 +42,7 @@ rollout ITQ_Launcher "ITQAN Tools" width:220
 	on bRand pressed do ITQ_Open ITQ_Randomizer
 	on bRen pressed do ITQ_Open ITQ_Rename
 	on bScene pressed do ITQ_Open ITQ_SceneTools
+	on bViz pressed do ITQ_Open ITQ_VizPanel w:220
 	on bUn pressed do
 	(
 		if queryBox "Remove ITQAN Tools? Max must be restarted after this.\nScenes that use ITQ Floor Generator will show a missing plugin." title:"ITQAN Tools" then

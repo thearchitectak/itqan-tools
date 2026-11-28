@@ -500,7 +500,60 @@ function vizSettings() {
       field('وحدات إضافية لدقة 4K', bind(inp({ type: 'number', min: 0 }), V.sizeCost, '4K', 'num')),
       field('الحد اليومي لكل كود (بالوحدات)', bind(inp({ type: 'number', min: 0 }), V, 'dailyPerCode', 'num'), 'يمكن تخصيصه لكل عميل عند إنشاء الكود. صفر = بلا حد'),
       field('إن جُعلت الأداة مجانية: الحد اليومي لكل زائر', bind(inp({ type: 'number', min: 0 }), V, 'freeDailyPerIp', 'num'))),
-    pluginMakerSettings(), modelsSettings(), pmAppSettings(), desktopAppSettings());
+    vizLibReview(), pluginMakerSettings(), modelsSettings(), pmAppSettings(), desktopAppSettings());
+}
+
+// مراجعة مكتبة البرومبتات المشتركة: ما يكتبه المستخدمون وينجح يُضاف تلقائيًا، ويظهر للجميع بعد نجاحه مرتين أو اعتماده هنا
+function vizLibReview() {
+  const box = h('div', { class: 'vlr-list' }), info = h('span', { class: 'muted', style: { fontSize: '13px' } });
+  const kindS = h('select', { class: 'input' }, ...[['image', 'صور'], ['video', 'فيديو'], ['v2v', 'فيديو إلى فيديو'], ['3d', 'نماذج 3D']].map(([v, t]) => h('option', { value: v }, t)));
+  const toolS = h('select', { class: 'input' }), stS = h('select', { class: 'input' }, h('option', { value: 'pending' }, 'بانتظار المراجعة'), h('option', { value: 'all' }, 'الكل'), h('option', { value: 'live' }, 'الظاهر للجميع'));
+  const LV = { conservative: 'محافظ', balanced: 'متوازن', creative: 'إبداعي' };
+  let items = [];
+  async function fillTools() {
+    const k = kindS.value; toolS.innerHTML = '';
+    let list = [];
+    if (k === 'image') list = (await import('./vz/prompts.js')).IMAGE_TOOLS.map(t => [t.id, t.ar]);
+    else if (k === 'video') list = (await import('./vz/video.js')).VIDEO_TOOLS.filter(t => t.id !== 'v2v').map(t => [t.id, t.ar]);
+    else if (k === 'v2v') list = [['v2v', 'فيديو إلى فيديو']];
+    else list = [['3d', 'صورة إلى نموذج 3D']];
+    for (const [v, t] of list) toolS.append(h('option', { value: v }, t));
+    await load();
+  }
+  async function load() {
+    box.innerHTML = '<p class="muted">جارٍ التحميل…</p>';
+    try { items = (await api(`/api/vzlib?admin=1&kind=${kindS.value}&tool=${encodeURIComponent(toolS.value)}`)).items || []; } catch (e) { box.innerHTML = ''; box.append(h('p', { class: 'note err' }, e.message)); return; }
+    paint();
+  }
+  const act = async (it, action) => {
+    if (action === 'delete' && !confirm('حذف هذا البرومبت نهائيًا من المكتبة المشتركة؟')) return;
+    try { await api('/api/vzlib', { method: 'POST', body: JSON.stringify({ action, id: it.id, kind: kindS.value, tool: toolS.value }) });
+      if (action === 'delete') items = items.filter(x => x !== it); else it.a = true; paint(); toast(action === 'delete' ? 'تم الحذف.' : 'تم الاعتماد، وصار ظاهرًا للجميع.'); }
+    catch (e) { toast(e.message, true); }
+  };
+  function paint() {
+    const live = (x) => x.a || x.ok >= 2;
+    const shown = items.filter(x => stS.value === 'all' || (stS.value === 'live' ? live(x) : !x.a));
+    info.textContent = `${items.length} برومبت — ${items.filter(live).length} ظاهر للجميع — ${items.filter(x => !x.a).length} غير معتمد`;
+    box.innerHTML = '';
+    if (!shown.length) return box.append(h('p', { class: 'muted' }, 'لا توجد برومبتات هنا.'));
+    for (const it of shown) box.append(h('div', { class: 'vlr-item' },
+      h('div', { class: 'vlr-meta' }, h('b', {}, it.t || 'بدون عنوان'), h('span', { class: 'badge' }, LV[it.lvl] || it.lvl),
+        h('span', { class: 'muted' }, `استُخدم ${it.n || 0} — نجح ${it.ok || 0}`), it.d ? h('span', { class: 'muted' }, new Date(it.d).toLocaleDateString('ar')) : '',
+        it.a ? h('span', { class: 'badge', style: { background: 'var(--ok-bg, #e7f7ee)', color: 'var(--ok, #1a7f4b)' } }, 'معتمد') : live(it) ? h('span', { class: 'badge' }, 'ظاهر تلقائيًا') : ''),
+      h('p', { dir: 'auto', class: 'vlr-p' }, it.p),
+      h('div', { class: 'row', style: { gap: '6px' } },
+        it.a ? '' : h('button', { type: 'button', class: 'btn sm', onclick: () => act(it, 'approve') }, ico('check', 14), 'اعتماد'),
+        h('button', { type: 'button', class: 'btn light sm', onclick: () => navigator.clipboard?.writeText(it.p).then(() => toast('تم النسخ.')) }, ico('copy', 14), 'نسخ'),
+        h('button', { type: 'button', class: 'btn danger sm', onclick: () => act(it, 'delete') }, ico('trash-2', 14), 'حذف'))));
+  }
+  kindS.onchange = fillTools; toolS.onchange = load; stS.onchange = paint;
+  const wrap = h('div', { style: { marginTop: '18px', paddingTop: '14px', borderTop: '1px solid var(--line)' } },
+    h('h3', { style: { marginTop: 0 } }, 'مراجعة مكتبة البرومبتات المشتركة'),
+    h('p', { class: 'muted' }, 'كل برومبت يكتبه مستخدم (أو يكتبه له الذكاء الاصطناعي) وينجح يُضاف هنا تلقائيًا ويُدمج المكرر. يظهر للجميع بعد نجاحه مرتين، أو فورًا إذا اعتمدته. احذف ما كان ضعيفًا أو غير لائق.'),
+    h('div', { class: 'row', style: { gap: '8px', flexWrap: 'wrap', marginBottom: '8px' } }, kindS, toolS, stS, h('button', { type: 'button', class: 'btn light sm', onclick: load }, ico('refresh-cw', 14), 'تحديث'), info), box);
+  fillTools();
+  return wrap;
 }
 
 function desktopAppSettings() {

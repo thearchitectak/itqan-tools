@@ -55,7 +55,7 @@ export const V2V_LEVEL = {
   balanced: 'MODERATE: keep the camera path and the architecture; you may modify or add some elements and refine materials, lighting and atmosphere as described.',
   creative: 'CREATIVE: reimagine the shot on the same concept: new materials, styling, elements and atmosphere are allowed; keep the overall space and motion idea.',
 };
-const NOTE = 'Smooth stable motion, no flicker, no warping of straight architectural lines, no text or watermarks, photorealistic.';
+const NOTE = 'Smooth stable motion with consistent geometry across all frames: no flicker, no morphing or melting objects, no warping of straight architectural lines, buildings stay rigid. Cars move like real cars with rotating wheels and stay the same car model and color; people walk with natural gait and stay the same person; nothing appears or disappears suddenly. No text or watermarks, photorealistic.';
 
 // تجميع برومبت الفيديو
 export function assembleVideo({ tool, level = 'balanced', content = '', camera = 'auto', style = 'arch', lens = 'auto', focus = 'auto', speed = 'slow', elements = [], hasEnd = false }) {

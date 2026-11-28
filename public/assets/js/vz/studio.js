@@ -6,6 +6,7 @@ import * as P from './providers.js';
 import * as L from './prompts.js';
 import * as S from './project.js';
 import * as V from './video.js';
+import * as X from './extras.js';
 
 const SETK = 'itq-vz-settings';
 const settings = () => { try { return { level: 'balanced', autosave: true, startup: true, private: false, ...JSON.parse(localStorage.getItem(SETK) || '{}') }; } catch { return { level: 'balanced', autosave: true, startup: true }; } };
@@ -310,7 +311,22 @@ export async function renderViz(root) {
       } catch (e) { toast('تعذّر التحويل: ' + e.message, true); }
       toMax.disabled = false; toMax.lastChild.textContent = 'تنزيل لماكس (OBJ)';
     };
-    pvBar.append(dl, toMax || '', par?.media ? cmpBtn : '', cp || '', del);
+    const isImg = n.kind !== '3d' && !isVid;
+    const pbr = isImg ? h('button', { type: 'button', class: 'btn ghost sm', title: 'استخراج خامة PBR لماكس من جزء في الصورة' }, ico('layers', 14), 'خامة PBR') : null;
+    if (pbr) pbr.onclick = async () => X.extractMaterialDialog({ blob: await S.getMedia(n.media), modal, runImage, models: imageModels(), defaultModel: defImageModel() });
+    const psd = isImg ? h('button', { type: 'button', class: 'btn ghost sm', title: 'تفكيك الصورة إلى طبقات Photoshop' }, ico('image', 14), 'طبقات PSD') : null;
+    if (psd) psd.onclick = async () => {
+      const ms = imageModels(); if (!ms.length) return toast('لا يوجد نموذج صور متاح.', true);
+      if (!confirm(`سيُحلَّل المشهد بالنموذج «${ms.find(m => m.id === defImageModel())?.name}» (عملية واحدة) ثم يُنشأ ملف PSD بطبقات منفصلة. متابعة؟`)) return;
+      psd.disabled = true;
+      try {
+        const r = await X.psdLayers({ blob: await S.getMedia(n.media), runImage, modelId: defImageModel(), onStep: (m) => { psd.lastChild.textContent = m; } });
+        download(r.psd, `ITQAN_Viz_${n.id}_layers.psd`);
+        toast(`تم: ${r.count} طبقات + الصورة الأصلية. افتح الملف في Photoshop.`, false, 7000);
+      } catch (e) { toast('تعذّر إنشاء الطبقات: ' + e.message, true); }
+      psd.disabled = false; psd.lastChild.textContent = 'طبقات PSD';
+    };
+    pvBar.append(dl, toMax || '', pbr || '', psd || '', par?.media ? cmpBtn : '', cp || '', del);
   }
   const extOf = (b, n) => n.kind === '3d' ? (n.ext || 'glb') : (b.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace('quicktime', 'mov');
 
@@ -505,6 +521,47 @@ export async function renderViz(root) {
     b.onclick = maskEditor; maskRow.append(b, maskBlob ? h('small', { class: 'ok-t' }, '✓ تم التحديد') : h('small', { class: 'muted' }, 'لم يُحدَّد بعد'));
   }
 
+  /* ---------- أدوات إضافية: نموذج صور للمهام الداخلية ولوحة العرض ---------- */
+  const imageModels = () => P.allModels('image').filter(m => P.usable(m) && !m.t2iOnly);
+  const defImageModel = () => { const ms = imageModels(), cur = settings().model_image; return ms.some(m => m.id === cur) ? cur : (ms.find(m => m.prov === 'site') || ms[0])?.id; };
+  async function runImage(modelId, task) {
+    const m = P.allModels('image').find(x => x.id === modelId); if (!m) throw new Error('النموذج غير متاح.');
+    return P.run(m, { kind: 'image', n: 1, ...task });
+  }
+  const safeName = (t) => (String(t || '').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'Board');
+  function boardDlg() {
+    const imgs = (proj?.nodes || []).filter(n => n.media && n.kind !== '3d' && !isVideoNode(n));
+    if (!imgs.length) return toast('لا توجد صور في المشروع بعد.', true);
+    const res = imgs.filter(n => n.kind !== 'source'), picked = (res.length ? res : imgs).slice(-4).map(n => n.id);
+    const list = h('div', { class: 'vs-bpick' }), prev = h('div', { class: 'vs-bprev' });
+    const lay = h('select', { class: 'input' }, ...X.LAYOUTS.map(([v, t]) => h('option', { value: v }, t)));
+    const pap = h('select', { class: 'input' }, ...X.PAPERS.map(([v, t]) => h('option', { value: v }, t)));
+    const tt = h('input', { class: 'input', value: proj.name }), sub = h('input', { class: 'input', placeholder: 'وصف قصير: داخلي — فيلا سكنية — الرياض' }), foot = h('input', { class: 'input', placeholder: 'اسم المكتب أو المصمم' });
+    const dark = h('input', { type: 'checkbox' });
+    try { foot.value = localStorage.getItem('itq-vz-footer') || ''; } catch { }
+    let cv = null, tm = 0;
+    const draw = () => { clearTimeout(tm); tm = setTimeout(async () => {
+      const blobs = await Promise.all(picked.map(id => S.getMedia(S.nodeOf(proj, id).media)));
+      cv = await X.renderBoard({ blobs, layout: lay.value, paper: pap.value, title: tt.value, subtitle: sub.value, footer: foot.value, dark: dark.checked });
+      prev.innerHTML = ''; const im = new Image(); im.src = cv.toDataURL('image/jpeg', 0.6); prev.append(im);
+    }, 250); };
+    const paintList = async () => {
+      list.innerHTML = '';
+      for (const n of imgs) { const i = picked.indexOf(n.id); list.append(h('button', { type: 'button', class: 'vs-bimg' + (i >= 0 ? ' on' : ''), onclick: () => { i >= 0 ? picked.splice(i, 1) : picked.push(n.id); paintList(); draw(); } }, h('img', { src: await mediaUrl(n.thumb || n.media) }), i >= 0 ? h('b', {}, i + 1) : '')); }
+    };
+    for (const el of [lay, pap, dark]) el.onchange = draw;
+    for (const el of [tt, sub, foot]) el.oninput = () => { try { localStorage.setItem('itq-vz-footer', foot.value); } catch { } draw(); };
+    const png = h('button', { type: 'button', class: 'btn' }, ico('download', 16), 'تنزيل PNG');
+    const pdf = h('button', { type: 'button', class: 'btn light' }, ico('download', 16), 'تنزيل PDF للطباعة');
+    png.onclick = async () => { if (!cv) return; download(await new Promise(r => cv.toBlob(r, 'image/png')), `${safeName(tt.value)}.png`); };
+    pdf.onclick = async () => { if (!cv) return; download(await X.boardPdf(cv), `${safeName(tt.value)}.pdf`); };
+    modal('لوحة عرض للمشروع', h('div', { class: 'vs-board' }, h('div', {}, h('p', { class: 'muted' }, 'اختر الصور بالترتيب (الأولى هي الرئيسية):'), list,
+      h('div', { class: 'vs-2' }, h('label', { class: 'field' }, h('span', {}, 'التخطيط'), lay), h('label', { class: 'field' }, h('span', {}, 'المقاس'), pap)),
+      h('label', { class: 'field' }, h('span', {}, 'العنوان'), tt), h('label', { class: 'field' }, h('span', {}, 'الوصف'), sub), h('label', { class: 'field' }, h('span', {}, 'التذييل'), foot),
+      h('label', { class: 'check' }, dark, ' خلفية داكنة'), h('div', { class: 'row', style: { gap: '8px', marginTop: '8px' } }, png, pdf)), prev), { wide: true });
+    paintList(); draw();
+  }
+
   /* ---------- المشاريع والإعدادات ونافذة البداية ---------- */
   async function projectsDlg() {
     const list = h('div', { class: 'vs-projs' });
@@ -639,11 +696,13 @@ export async function renderViz(root) {
   saveBtn.onclick = async () => { if (!proj) return toast('لا يوجد مشروع مفتوح.', true); download(await S.exportProject(proj), `${proj.name.replace(/[\\/:*?"<>|]+/g, ' ')}.itqviz`); };
   const setBtn = h('button', { type: 'button', class: 'btn ghost sm', 'aria-label': 'الإعدادات' }, ico('settings', 16));
   setBtn.onclick = settingsDlg;
+  const boardBtn = h('button', { type: 'button', class: 'btn light sm' }, ico('layout-grid', 15), 'لوحة عرض');
+  boardBtn.onclick = () => proj ? boardDlg() : toast('افتح مشروعًا أولًا.', true);
   const addSm = h('button', { type: 'button', class: 'btn light sm' }, ico('upload', 15), 'إضافة صورة');
   addSm.onclick = () => fileIn.click();
 
   root.append(h('div', { class: 'vs-app' },
-    h('div', { class: 'vs-top' }, ico('sparkles', 20), title, h('div', { class: 'vs-topbtns' }, addSm, projBtn, saveBtn, accBtn, setBtn), fileIn),
+    h('div', { class: 'vs-top' }, ico('sparkles', 20), title, h('div', { class: 'vs-topbtns' }, addSm, projBtn, saveBtn, boardBtn, accBtn, setBtn), fileIn),
     h('div', { class: 'vs-main' },
       h('div', { class: 'vs-left' }, canvas),
       h('aside', { class: 'vs-side' }, h('div', { class: 'vs-pv' }, preview, pvBar), kindTabs, imgPanel))));
@@ -654,5 +713,19 @@ export async function renderViz(root) {
   let last = null; try { last = localStorage.getItem('itq-vz-last'); } catch { }
   const lp = last && await S.getProject(last);
   if (lp) await open(lp); else drawPreview();
-  if (settings().startup && !lp?.nodes?.length) startup();
+  // لقطات قادمة من 3ds Max عبر «أرسل اللقطة إلى Viz» (برنامج سطح المكتب 1.2 فأحدث)
+  const dk = window.itqDesktop;
+  if (dk?.takeInbox) {
+    const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', bmp: 'image/bmp' };
+    const pull = async () => {
+      if (!root.isConnected) return;
+      const got = await dk.takeInbox().catch(() => []); if (!got.length) return;
+      await addFiles(got.map(f => new File([f.data], f.name, { type: MIME[f.name.split('.').pop().toLowerCase()] || 'image/png' })));
+      toast(got.length > 1 ? `وصلت ${got.length} لقطات من 3ds Max.` : 'وصلت لقطة من 3ds Max — اختر الأداة واضغط «إنشاء».', false, 6000);
+    };
+    const off = dk.onInbox(() => { if (!root.isConnected) return off?.(); pull(); });
+    pull();
+  }
+  if (settings().startup && !lp?.nodes?.length && !dk?.takeInbox) startup();
+  else if (settings().startup && !lp?.nodes?.length) setTimeout(() => { if (!proj?.nodes?.length && root.isConnected) startup(); }, 600);
 }

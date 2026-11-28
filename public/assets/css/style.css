@@ -879,3 +879,14 @@ iframe.service-frame { width: 100%; min-height: 75vh; border: 1px solid var(--li
 .vs-el select { font-size:12px; padding:3px; width:auto }
 .dk-reload { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); background:var(--card); color:var(--ink-2); border-radius:999px; padding:6px 12px; font:inherit; font-size:14px; font-weight:700; cursor:pointer; margin-inline-start:8px }
 .dk-reload:hover { color:var(--primary); border-color:var(--primary) }
+.vs-board { display:grid; grid-template-columns:340px 1fr; gap:14px; align-items:start }
+.vs-bpick { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-bottom:8px; max-height:220px; overflow:auto }
+.vs-bimg { position:relative; aspect-ratio:1; border:2px solid var(--line); border-radius:8px; overflow:hidden; padding:0; cursor:pointer; background:var(--bg) }
+.vs-bimg img { width:100%; height:100%; object-fit:cover } .vs-bimg.on { border-color:var(--tool-color, var(--primary)) }
+.vs-bimg b { position:absolute; top:4px; inset-inline-start:4px; background:var(--tool-color, var(--primary)); color:#fff; border-radius:50%; width:22px; height:22px; display:grid; place-items:center; font-size:12px }
+.vs-bprev img { width:100%; border-radius:8px; box-shadow:0 4px 20px rgba(0,0,0,.15) }
+@media (max-width: 980px) { .vs-board { grid-template-columns:1fr } }
+.vlr-list { display:grid; gap:8px; max-height:560px; overflow:auto }
+.vlr-item { border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:var(--bg) }
+.vlr-meta { display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:13px }
+.vlr-p { margin:6px 0 8px; font-size:13px; line-height:1.6; white-space:pre-wrap; max-height:120px; overflow:auto }

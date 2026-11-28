@@ -15,7 +15,7 @@ export async function onRequestPost({ request, env }) {
   if (!env.AI) return err('النماذج المجانية غير مفعّلة على الموقع بعد (يلزم ربط Workers AI باسم AI في إعدادات Cloudflare).', 503);
   let b; try { b = await request.json(); } catch { return err('بيانات غير صالحة.'); }
   const model = MODELS[b?.model] || MODELS.klein;
-  const prompt = String(b?.prompt || '').slice(0, 2500).trim();
+  const prompt = String(b?.prompt || '').slice(0, 4000).trim();
   if (!prompt) return err('اكتب وصفًا أولًا.');
   const imgs = [b.image, ...(Array.isArray(b.refs) ? b.refs : [])].filter(Boolean).slice(0, 4);
   if (!imgs.every(okImg)) return err('الصور غير صالحة أو كبيرة الحجم.');

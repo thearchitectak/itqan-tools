@@ -1,6 +1,8 @@
 // الجسر بين صفحات الأدوات والبرنامج: حفظ الملفات في مجلد التنزيلات وفتحها، وإعدادات البرنامج.
 const { contextBridge, ipcRenderer } = require('electron');
 const progress = new Set();
+const inbox = new Set();
+ipcRenderer.on('itq:inbox', (_e, n) => inbox.forEach(fn => { try { fn(n); } catch { } }));
 ipcRenderer.on('itq:progress', (_e, p) => progress.forEach(fn => { try { fn(p); } catch { } }));
 const buf = async (d) => (d instanceof Blob ? await d.arrayBuffer() : d instanceof ArrayBuffer ? d : d.buffer ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : new TextEncoder().encode(String(d)).buffer);
 contextBridge.exposeInMainWorld('itqDesktop', {
@@ -14,4 +16,7 @@ contextBridge.exposeInMainWorld('itqDesktop', {
   open: (p) => ipcRenderer.invoke('itq:open', p),
   show: (p) => ipcRenderer.invoke('itq:show', p),
   openDownloads: () => ipcRenderer.invoke('itq:open-downloads'),
+  // صور قادمة من 3ds Max («أرسل اللقطة إلى Viz»)
+  onInbox: (fn) => { inbox.add(fn); return () => inbox.delete(fn); },
+  takeInbox: () => ipcRenderer.invoke('itq:take-inbox'),
 });

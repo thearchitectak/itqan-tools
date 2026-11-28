@@ -2,6 +2,7 @@
 // واستدعاء موحّد يعيد صورًا أو فيديو أو موديلًا ثلاثي الأبعاد، مع تصنيف الأخطاء (حد الاستخدام، الحساب، المحتوى).
 import { licenseToken } from '../license.js';
 import { CONFIG } from '../app.js';
+import { GUARD, GUARD_SHORT } from './prompts.js';
 
 /* ---------------- المزوّدون ---------------- */
 export const PROVIDERS = {
@@ -272,12 +273,18 @@ const sizeFor = async (t, long = 1024) => {
 async function runFree(m, t, onStatus) {
   onStatus?.('جارٍ التوليد بالنموذج المجاني…');
   const { w, h } = await sizeFor(t);
-  const body = { model: m.model, prompt: t.prompt.slice(0, 2500), width: w, height: h, token: licenseToken() };
-  if (t.image) body.image = await splitData(await fitImage(t.image, 512, 'image/jpeg'));
-  if (t.refs?.length) body.refs = await Promise.all(t.refs.slice(0, 3).map(async b => splitData(await fitImage(b, 512, 'image/jpeg'))));
+  const body = { model: m.model, prompt: t.prompt.slice(0, 4000), width: w, height: h, token: licenseToken() };
+  // FLUX.2 Klein يقبل صور إدخال أكبر (تفاصيل أدق وهلوسة أقل)، و Dev يقبل 512 بكسل فقط
+  let inSize = m.model === 'dev' ? 512 : 1024;
+  const prep = async () => {
+    if (t.image) body.image = await splitData(await fitImage(t.image, inSize, 'image/jpeg'));
+    if (t.refs?.length) body.refs = await Promise.all(t.refs.slice(0, 3).map(async b => splitData(await fitImage(b, Math.min(inSize, 768), 'image/jpeg'))));
+  };
+  await prep();
   const out = [];
   for (let i = 0; i < (t.n || 1); i++) {
-    const r = await fetch('/api/vzfree', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    let r = await fetch('/api/vzfree', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok && r.status !== 429 && inSize > 512 && t.image) { inSize = 512; await prep(); r = await fetch('/api/vzfree', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); }
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { if (out.length) break; throw new AIError(d.error || 'تعذّر التوليد بالنموذج المجاني.', d.quota || r.status === 429 ? 'quota' : 'other', 'free'); }
     out.push(await (await fetch(`data:${d.image.mime};base64,${d.image.data}`)).blob());
@@ -300,7 +307,8 @@ async function runPollinations(m, t, onStatus) {
     onStatus?.('جارٍ التوليد بالنموذج المجاني…');
     const q = new URLSearchParams({ model: m.model, width: w, height: h, nologo: 'true', enhance: 'false', private: 'true', seed: String(Math.floor(Math.random() * 1e9)) });
     if (imageUrl) q.set('image', imageUrl);
-    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(t.prompt.slice(0, 1800))}?${q}`;
+    const pr = t.prompt.length > 1800 ? t.prompt.replace(GUARD, GUARD_SHORT) : t.prompt;
+    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(pr.slice(0, 1900))}?${q}`;
     const H = keys().pollinations ? { authorization: 'Bearer ' + keys().pollinations } : {};
     const r = await net(url, { headers: H });
     if (!r.ok || !(r.headers.get('content-type') || '').startsWith('image/')) { if (out.length) break; await fail('pollinations', r); }
