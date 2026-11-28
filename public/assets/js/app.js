@@ -224,9 +224,10 @@ async function renderTool(id) {
     else if (id === 'max-plugins' || id === 'plugin-maker' || id === 'project-manager') { const m = await import('./render/plugins.js'); body.innerHTML = ''; ({ 'max-plugins': m.renderMaxPlugins, 'plugin-maker': m.renderPluginMaker, 'project-manager': m.renderProjectManager })[id](body); }
     else if (id === 'revit-tools') { const m = await import('./render/revit.js'); body.innerHTML = ''; m.renderRevitTools(body); }
     else if (['ps-patterns', 'ps-brushes', 'ps-styles'].includes(id)) { const m = await import('./render/photoshop.js'); body.innerHTML = ''; ({ 'ps-patterns': m.renderPatterns, 'ps-brushes': m.renderBrushes, 'ps-styles': m.renderStyles })[id](body); }
+    else if (id === 'desktop-app') { const m = await import('./render/desktop.js'); body.innerHTML = ''; await m.renderDesktopApp(body); }
     else if (id === 'ps-library') { const m = await import('./render/pslibrary.js'); body.innerHTML = ''; m.renderPsLibrary(body); }
     else if (id === 'font-maker') { const m = await import('./fontmaker/ui.js'); body.innerHTML = ''; await m.renderFontMaker(body); }
-    else if (id === 'viz') { const m = await import('./viz.js'); body.innerHTML = ''; m.renderViz(body); }
+    else if (id === 'viz') { const m = await import('./vz/studio.js'); body.innerHTML = ''; await m.renderViz(body); }
     else if (id === 'remove-watermark') { const m = await import('./pdfclean/ui.js'); body.innerHTML = ''; m.renderWatermark(body); }
     else if (id === 'omr') { const m = await import('./omr/omr.js'); body.innerHTML = ''; m.renderOmr(body, t); }
     else if (id === 'feasibility') { const m = await import('./feasibility.js'); body.innerHTML = ''; m.renderFeasibility(body, t, CONFIG); }
@@ -366,6 +367,7 @@ function route() {
 await loadConfig();
 applyBranding();
 window.addEventListener('hashchange', route);
+if (window.itqDesktop) { document.documentElement.classList.add('is-desktop'); import('./render/desktop.js').then(m => m.desktopStartup()).catch(() => { }); }
 route();
 // تجديد رمز الاشتراك في الخلفية؛ إن أُوقف الكود تُقفل الأدوات عند التنقل التالي
 refresh().catch(() => { });

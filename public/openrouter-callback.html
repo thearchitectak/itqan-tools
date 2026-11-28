@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>تسجيل الدخول — أدوات إتقان</title>
+<style>body{font-family:system-ui,Tahoma,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f5f7fa;color:#0f172a}p{font-size:18px}</style></head>
+<body><p id="m">جارٍ إتمام تسجيل الدخول…</p>
+<script>
+// صفحة العودة من OpenRouter: تُرسل رمز الدخول إلى استوديو Viz ثم تُغلق
+(function () {
+  var code = new URLSearchParams(location.search).get('code');
+  var m = document.getElementById('m');
+  if (!code) { m.textContent = 'لم يكتمل تسجيل الدخول. أغلق هذه النافذة وحاول مجددًا.'; return; }
+  try { if (window.opener) { window.opener.postMessage({ itqOpenRouterCode: code }, '*'); m.textContent = 'تم. يمكنك إغلاق هذه النافذة.'; setTimeout(function () { window.close(); }, 300); return; } } catch (e) { }
+  try { localStorage.setItem('itq-or-code', code); } catch (e) { }
+  m.textContent = 'تم تسجيل الدخول.'; setTimeout(function () { location.replace('/#/tool/viz'); }, 400);
+})();
+</script></body></html>

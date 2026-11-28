@@ -1,0 +1,508 @@
+// استوديو الإظهار Viz (الإصدار الثاني): مشاريع بلوحة عُقد، نماذج متعددة بحسابات المستخدمين، مكتبة برومبتات ضخمة
+// بثلاثة مستويات إبداع، وثلاث طرق للبرومبت (المكتبة / الذكاء الاصطناعي / برومبتك مع اقتراح تحسين)، و«تابع بـ» عند توقف أي نموذج.
+import { h, ico, toast, download, trackUse } from '../ui.js';
+import { CONFIG } from '../app.js';
+import * as P from './providers.js';
+import * as L from './prompts.js';
+import * as S from './project.js';
+
+const SETK = 'itq-vz-settings';
+const settings = () => { try { return { level: 'balanced', autosave: true, startup: true, private: false, ...JSON.parse(localStorage.getItem(SETK) || '{}') }; } catch { return { level: 'balanced', autosave: true, startup: true }; } };
+const setSettings = (o) => { try { localStorage.setItem(SETK, JSON.stringify({ ...settings(), ...o })); } catch { } };
+const RATIOS = [['original', 'نسبة الأصل'], ['1:1', '1:1'], ['16:9', '16:9'], ['9:16', '9:16'], ['4:3', '4:3'], ['3:4', '3:4'], ['3:2', '3:2'], ['2:3', '2:3'], ['21:9', '21:9'], ['2:1', '2:1 (بانوراما)']];
+const nearest = (w, h) => { const r = w / h; let best = '1:1', d = 9; for (const x of ['1:1', '3:2', '2:3', '4:3', '3:4', '4:5', '5:4', '16:9', '9:16', '21:9']) { const [a, b] = x.split(':').map(Number), e = Math.abs(Math.log(r / (a / b))); if (e < d) { d = e; best = x; } } return best; };
+const urlCache = new Map();
+async function mediaUrl(k) { if (!k) return ''; if (urlCache.has(k)) return urlCache.get(k); const b = await S.getMedia(k); if (!b) return ''; const u = URL.createObjectURL(b); urlCache.set(k, u); return u; }
+const modal = (title, body, { wide } = {}) => {
+  const close = () => wrap.remove();
+  const wrap = h('div', { class: 'vs-modal', onclick: (e) => { if (e.target === wrap) close(); } },
+    h('div', { class: 'vs-dialog' + (wide ? ' wide' : '') }, h('div', { class: 'vs-dhead' }, h('b', {}, title), h('button', { type: 'button', class: 'btn ghost sm', onclick: close, 'aria-label': 'إغلاق' }, ico('x', 18))), body));
+  document.body.append(wrap); return { close, wrap };
+};
+
+export async function renderViz(root) {
+  trackUse('viz');
+  let proj = null, sel = null, compare = false, busy = 0;
+  let kind = 'image', tool = 'render', level = settings().level, pmode = 'library';
+  let libPick = null, refs = [], maskBlob = null;
+
+  /* ---------- عناصر الواجهة ---------- */
+  const title = h('input', { class: 'vs-title', value: '', 'aria-label': 'اسم المشروع' });
+  title.onchange = async () => { if (proj) { proj.name = title.value.trim() || 'مشروع'; await S.saveProject(proj); } };
+  const canvas = h('div', { class: 'vs-canvas' }), graph = h('div', { class: 'vs-graph' }), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.classList.add('vs-wires'); graph.append(svg); canvas.append(graph);
+  const empty = h('div', { class: 'vs-empty' }, ico('image', 48), h('h3', {}, 'ابدأ الإبداع'), h('p', { class: 'muted' }, 'اسحب صورة (لقطة فيوبورت، ريندر، اسكتش، مسقط) إلى هنا، أو اختر «إنشاء صورة من النص».'));
+  const fileIn = h('input', { type: 'file', accept: 'image/*,video/*,.itqviz', multiple: true, class: 'hidden' });
+  const addBtn = h('button', { type: 'button', class: 'btn' }, ico('upload', 16), 'إضافة صورة');
+  addBtn.onclick = () => fileIn.click();
+  empty.append(addBtn);
+  canvas.append(empty);
+  const preview = h('div', { class: 'vs-preview' }), cmpBtn = h('button', { type: 'button', class: 'btn ghost sm' }, 'مقارنة');
+  const pvBar = h('div', { class: 'vs-pvbar' });
+
+  // اللوحة الجانبية
+  const kindTabs = h('div', { class: 'vs-tabs' });
+  const toolSel = h('select', { class: 'input' }), modelSel = h('select', { class: 'input' }), modelInfo = h('div', { class: 'vs-badges' });
+  const resSel = h('select', { class: 'input' }), arSel = h('select', { class: 'input' }, ...RATIOS.map(([v, t]) => h('option', { value: v }, t))), nSel = h('select', { class: 'input' }, ...[1, 2, 3, 4].map(n => h('option', { value: n }, n === 1 ? 'صورة واحدة' : n + ' صور')));
+  const lvlSeg = h('div', { class: 'vs-seg' }), lvlHint = h('small', { class: 'muted' });
+  const refBox = h('div', { class: 'vs-refs' }), refIn = h('input', { type: 'file', accept: 'image/*', multiple: true, class: 'hidden' });
+  const maskRow = h('div', { class: 'vs-mask hidden' });
+  const pSeg = h('div', { class: 'vs-seg' }), pArea = h('div', { class: 'vs-parea' });
+  const make = h('button', { type: 'button', class: 'btn vs-make' }, ico('wand-sparkles', 18), 'تنفيذ');
+  const note = h('p', { class: 'muted vs-note' });
+
+  /* ---------- الحسابات والنماذج ---------- */
+  const accBtn = h('button', { type: 'button', class: 'btn light sm' }, ico('key-round', 15), 'الحسابات والنماذج');
+  accBtn.onclick = () => accounts();
+  async function refreshModels() { await P.refreshDynamic().catch(() => { }); paintModels(); }
+
+  function paintKinds() {
+    kindTabs.innerHTML = '';
+    for (const [k, t, i] of [['image', 'صورة', 'image'], ['video', 'فيديو', 'video'], ['3d', '3D', 'box']])
+      kindTabs.append(h('button', { type: 'button', class: k === kind ? 'on' : '', onclick: () => { kind = k; paintAll(); } }, ico(i, 16), t));
+  }
+  function paintTools() {
+    toolSel.innerHTML = '';
+    if (kind === 'image') for (const t of L.IMAGE_TOOLS) toolSel.append(h('option', { value: t.id, selected: t.id === tool }, t.ar));
+    toolSel.onchange = () => { tool = toolSel.value; libPick = null; paintAll(); };
+  }
+  function paintModels() {
+    const list = P.allModels(kind), cur = modelSel.value || settings()['model_' + kind];
+    modelSel.innerHTML = '';
+    const groups = {};
+    for (const m of list) (groups[m.prov] = groups[m.prov] || []).push(m);
+    for (const [prov, ms] of Object.entries(groups)) {
+      const ok = P.connected(prov), g = h('optgroup', { label: P.PROVIDERS[prov]?.short + (ok ? '' : ' — غير مربوط') });
+      for (const m of ms) g.append(h('option', { value: m.id, disabled: !ok }, m.name + (m.cost ? '  ' + m.cost : '')));
+      modelSel.append(g);
+    }
+    const usable = list.filter(P.usable);
+    modelSel.value = usable.some(m => m.id === cur) ? cur : (usable[0]?.id || '');
+    paintModelOpts();
+  }
+  const curModel = () => P.allModels(kind).find(m => m.id === modelSel.value);
+  modelSel.onchange = () => { setSettings({ ['model_' + kind]: modelSel.value }); paintModelOpts(); };
+  function paintModelOpts() {
+    const m = curModel(); modelInfo.innerHTML = '';
+    if (!m) { modelInfo.append(h('span', { class: 'muted' }, 'لا يوجد نموذج متاح. اربط حسابًا من «الحسابات والنماذج».')); return; }
+    for (const b of m.badges || []) modelInfo.append(h('em', {}, b));
+    modelInfo.append(h('small', { class: 'muted' }, P.PROVIDERS[m.prov]?.short));
+    const res = m.res || (m.prov === 'site' ? ['1K', '2K', '4K'] : null);
+    resSel.innerHTML = ''; (res || ['تلقائي']).forEach(r => resSel.append(h('option', { value: res ? r : '' }, r)));
+    resSel.disabled = !res;
+  }
+
+  function paintLevel() {
+    lvlSeg.innerHTML = '';
+    for (const [k, t, d] of L.LEVELS) lvlSeg.append(h('button', { type: 'button', class: k === level ? 'on' : '', title: d, onclick: () => { level = k; setSettings({ level }); paintLevel(); } }, t));
+    lvlHint.textContent = L.LEVELS.find(x => x[0] === level)[2];
+  }
+  function paintRefs() {
+    refBox.innerHTML = '';
+    const t = L.TOOL_BY[tool], max = Math.min(curModel()?.refs ?? 3, 3);
+    refs.forEach((b, i) => { const u = URL.createObjectURL(b); refBox.append(h('div', { class: 'vs-ref' }, h('img', { src: u }), h('button', { type: 'button', onclick: () => { refs.splice(i, 1); paintRefs(); }, 'aria-label': 'حذف' }, '×'))); });
+    if (refs.length < max) refBox.append(h('button', { type: 'button', class: 'vs-ref add', onclick: () => refIn.click() }, ico('plus', 18), h('small', {}, t?.ref ? 'مرجع مطلوب' : 'مرجع')));
+  }
+  refIn.onchange = () => { for (const f of refIn.files) if (refs.length < 3) refs.push(f); refIn.value = ''; paintRefs(); };
+
+  /* ---------- البرومبت: ثلاث طرق ---------- */
+  const userTxt = h('textarea', { class: 'input', rows: 4, placeholder: 'اكتب البرومبت بأي لغة…' });
+  const aiReq = h('textarea', { class: 'input', rows: 3, placeholder: 'صف ما تريده بالعربية، مثل: حوّلها لريندر نهاري لفيلا مودرن بحجر بيج وزجاج ولاندسكيب نخيل' });
+  const aiOut = h('textarea', { class: 'input', rows: 5, placeholder: 'سيظهر البرومبت المكتوب هنا، ويمكنك تعديله.' });
+  const aiNotes = h('ul', { class: 'vs-notes' });
+  const refineChk = h('input', { type: 'checkbox', checked: true });
+  function paintPrompt() {
+    pSeg.innerHTML = '';
+    for (const [k, t] of [['library', 'من المكتبة'], ['ai', 'يكتبه الذكاء الاصطناعي'], ['own', 'أكتبه بنفسي']]) pSeg.append(h('button', { type: 'button', class: k === pmode ? 'on' : '', onclick: () => { pmode = k; paintPrompt(); } }, t));
+    pArea.innerHTML = '';
+    if (pmode === 'library') {
+      const pickBtn = h('button', { type: 'button', class: 'btn light' }, ico('library', 16), libPick ? 'تغيير البرومبت' : 'اختر من مكتبة البرومبتات');
+      pickBtn.onclick = () => libraryPicker();
+      const extra = h('textarea', { class: 'input', rows: 2, placeholder: 'إضافة اختيارية على البرومبت…' });
+      extra.oninput = () => { if (libPick) libPick.extra = extra.value; };
+      if (libPick) extra.value = libPick.extra || '';
+      pArea.append(pickBtn, libPick ? h('div', { class: 'vs-pick' }, h('b', {}, libPick.ar), h('small', { dir: 'ltr' }, libPick.en)) : h('p', { class: 'muted' }, `${L.libraryFor(tool).length} برومبت جاهز لهذه الأداة، بالمستويات الثلاثة.`), extra);
+    } else if (pmode === 'ai') {
+      const go = h('button', { type: 'button', class: 'btn light' }, ico('sparkles', 16), 'اكتب البرومبت');
+      go.onclick = async () => {
+        go.disabled = true; go.lastChild.textContent = 'جارٍ الكتابة…';
+        try { const src = await inputBlob(); const d = await P.aiPrompt({ action: 'write', kind, tool: L.TOOL_BY[tool]?.ar, level, request: aiReq.value, image: src }); aiOut.value = d.prompt || ''; paintNotes(d); }
+        catch (e) { toast(e.message, true); }
+        go.disabled = false; go.lastChild.textContent = 'اكتب البرومبت';
+      };
+      pArea.append(aiReq, go, aiOut, aiNotes);
+    } else {
+      const fromImg = h('button', { type: 'button', class: 'btn ghost sm' }, ico('scan', 14), 'استخرج برومبت من صورة');
+      const fi = h('input', { type: 'file', accept: 'image/*', class: 'hidden' });
+      fromImg.onclick = () => fi.click();
+      fi.onchange = async () => { const f = fi.files[0]; fi.value = ''; if (!f) return; toast('جارٍ تحليل الصورة…'); try { const d = await P.aiPrompt({ action: 'describe', kind, level, image: f }); userTxt.value = d.prompt || ''; } catch (e) { toast(e.message, true); } };
+      pArea.append(userTxt, h('div', { class: 'row', style: { gap: '8px', flexWrap: 'wrap', alignItems: 'center' } }, h('label', { class: 'check' }, refineChk, ' اقترح تحسينًا وشروطًا قبل التنفيذ'), fromImg, fi));
+    }
+  }
+  function paintNotes(d) { aiNotes.innerHTML = ''; for (const n of [d.summary_ar, ...(d.notes_ar || [])].filter(Boolean)) aiNotes.append(h('li', {}, n)); }
+
+  function libraryPicker() {
+    const q = h('input', { class: 'input', type: 'search', placeholder: 'ابحث في البرومبتات…' });
+    const chips = h('div', { class: 'rs-chips' }), list = h('div', { class: 'vs-liblist' });
+    const all = L.libraryFor(tool), groups = [...new Set(all.map(x => x.group))];
+    let g = '', comm = [];
+    const draw = () => {
+      list.innerHTML = '';
+      const w = q.value.trim().toLowerCase();
+      const items = g === '__c' ? comm.map(c => ({ id: 'c:' + c.id, ar: c.t || 'برومبت من المستخدمين', en: c.p, group: 'المستخدمون', uses: c.ok })) : all.filter(x => (!g || x.group === g));
+      const shown = items.filter(x => !w || x.ar.includes(w) || x.en.toLowerCase().includes(w)).slice(0, 300);
+      for (const x of shown) list.append(h('button', { type: 'button', class: 'vs-libitem', onclick: () => { libPick = { ...x }; dlg.close(); paintPrompt(); } }, h('b', {}, x.ar), h('small', { dir: 'ltr' }, x.en), x.uses ? h('em', {}, `نجح ${x.uses} مرة`) : null));
+      if (!shown.length) list.append(h('p', { class: 'muted' }, 'لا توجد نتائج.'));
+    };
+    const chip = (t, v) => { const b = h('button', { type: 'button', class: g === v ? 'on' : '' }, t); b.onclick = () => { g = v; chips.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); draw(); }; return b; };
+    chips.append(chip('الكل', ''), ...groups.map(x => chip(x, x)), chip('أضافها المستخدمون', '__c'));
+    q.oninput = draw;
+    const dlg = modal(`مكتبة البرومبتات — ${L.TOOL_BY[tool]?.ar}`, h('div', {}, h('p', { class: 'muted' }, 'يُطبَّق مستوى الإبداع المختار والشروط الأساسية للأداة تلقائيًا على أي برومبت تختاره.'), q, chips, list), { wide: true });
+    draw();
+    L.community(kind, tool).then(c => { comm = c; });
+  }
+
+  /* ---------- الحسابات ---------- */
+  function accounts() {
+    const box = h('div', { class: 'vs-accs' });
+    const paint = () => {
+      box.innerHTML = '';
+      for (const [id, pv] of Object.entries(P.PROVIDERS)) {
+        const ok = P.connected(id), st = h('small', { class: ok ? 'ok-t' : 'muted' }, ok ? '✓ مربوط' : 'غير مربوط');
+        const card = h('div', { class: 'panel vs-acc' }, h('div', { class: 'vs-acchead' }, h('b', {}, pv.name), st), h('p', { class: 'muted' }, pv.hint));
+        if (id === 'site') { card.append(h('a', { href: '#/subscribe', class: 'btn ghost sm' }, 'تفعيل كود الاشتراك')); box.append(card); continue; }
+        if (pv.oauth) { const b = h('button', { type: 'button', class: 'btn sm' }, 'تسجيل الدخول بحساب OpenRouter'); b.onclick = async () => { try { await P.openRouterLogin(); toast('تم ربط حسابك في OpenRouter.'); await refreshModels(); paint(); } catch (e) { toast(e.message, true); } }; card.append(b); }
+        const inp = h('input', { class: 'input', type: 'password', dir: 'ltr', placeholder: ok ? '•••••••• (محفوظ)' : 'الصق مفتاح API هنا', autocomplete: 'off' });
+        const save = h('button', { type: 'button', class: 'btn sm' }, 'حفظ واختبار');
+        save.onclick = async () => { const v = inp.value.trim(); if (v.length < 10) return toast('المفتاح غير صحيح.', true); P.setKey(id, v); save.disabled = true; const good = await P.testKey(id); save.disabled = false; toast(good ? 'تم الربط بنجاح.' : 'حُفظ المفتاح، لكن تعذّر التحقق منه الآن. تأكد من صحته.', !good); await refreshModels(); paint(); };
+        const off = h('button', { type: 'button', class: 'btn ghost sm', disabled: !ok }, 'إلغاء الربط');
+        off.onclick = () => { P.setKey(id, ''); refreshModels(); paint(); };
+        card.append(h('div', { class: 'row', style: { gap: '6px', flexWrap: 'wrap' } }, inp, save, off, h('a', { href: pv.url, target: '_blank', rel: 'noopener', class: 'btn ghost sm' }, ico('external-link', 14), 'احصل على مفتاح')));
+        box.append(card);
+      }
+    };
+    paint();
+    modal('الحسابات والنماذج', h('div', {}, h('p', { class: 'note info' }, 'اربط حسابك الخاص في أي مزوّد لتستخدم نماذجه برصيدك أنت. تُحفظ المفاتيح على هذا الجهاز فقط ولا تُرسل إلى موقعنا (إلا مرورًا مؤقتًا عند الحاجة دون حفظ). يمكن ربط أكثر من حساب والتنقل بينها في أي لحظة.'), box), { wide: true });
+  }
+
+  /* ---------- المشروع واللوحة ---------- */
+  async function open(p) {
+    proj = p; title.value = p.name; sel = p.nodes.filter(n => n.kind !== 'text').at(-1)?.id || null;
+    // طلبات كانت جارية عند الإغلاق: تُستكمل أو تُعلَّم بأنها انقطعت
+    for (const n of p.nodes.filter(n => n.status === 'running')) {
+      if (n.job) resumeNode(n); else { n.status = 'failed'; n.error = 'انقطع الطلب قبل اكتماله. اختر نموذجًا للمتابعة.'; }
+    }
+    await S.saveProject(p); try { localStorage.setItem('itq-vz-last', p.id); } catch { }
+    await drawGraph(); drawPreview();
+  }
+  async function ensureProject() { if (!proj) await open(await S.newProject('مشروع ' + new Date().toLocaleDateString('ar-SA-u-nu-latn'))); return proj; }
+
+  async function addFiles(files) {
+    for (const f of files) {
+      if (/\.itqviz$/i.test(f.name)) { try { await open(await S.importProject(f)); toast('تم فتح المشروع.'); } catch (e) { toast(e.message, true); } continue; }
+      if (!/^(image|video)\//.test(f.type)) continue;
+      await ensureProject();
+      const th = await S.thumbOf(f);
+      const n = S.addNode(proj, { kind: 'source', media: await S.putMedia(f), thumb: th ? await S.putMedia(th.blob) : null, w: th?.w, h: th?.h, mime: f.type, label: 'المصدر', name: f.name });
+      sel = n.id;
+    }
+    if (proj) { await S.saveProject(proj); await drawGraph(); drawPreview(); }
+  }
+  fileIn.onchange = () => { addFiles([...fileIn.files]); fileIn.value = ''; };
+  canvas.ondragover = (e) => { e.preventDefault(); canvas.classList.add('drag'); };
+  canvas.ondragleave = () => canvas.classList.remove('drag');
+  canvas.ondrop = (e) => { e.preventDefault(); canvas.classList.remove('drag'); addFiles([...e.dataTransfer.files]); };
+
+  // تخطيط شجري: كل مصدر في صف، والنتائج إلى جانبه
+  async function drawGraph() {
+    graph.querySelectorAll('.vs-node').forEach(x => x.remove());
+    svg.innerHTML = '';
+    const nodes = proj?.nodes || [];
+    empty.classList.toggle('hidden', nodes.length > 0);
+    if (!nodes.length) return;
+    const W = 230, Hh = 250, GX = 70, GY = 34, pos = {};
+    let row = 0;
+    const place = (n, d) => { const kids = S.children(proj, n.id); if (!kids.length) { pos[n.id] = { x: d, y: row++ }; return; } kids.forEach(k => place(k, d + 1)); const ys = kids.map(k => pos[k.id].y); pos[n.id] = { x: d, y: (Math.min(...ys) + Math.max(...ys)) / 2 }; };
+    nodes.filter(n => !n.parent || !S.nodeOf(proj, n.parent)).forEach(n => { place(n, 0); row += 0.25; });
+    const maxX = Math.max(...Object.values(pos).map(p => p.x)), maxY = Math.max(...Object.values(pos).map(p => p.y));
+    graph.style.width = (maxX + 1) * (W + GX) + 'px'; graph.style.height = (maxY + 1) * (Hh + GY) + 'px';
+    svg.setAttribute('width', graph.style.width); svg.setAttribute('height', graph.style.height);
+    const X = (p) => p.x * (W + GX), Y = (p) => p.y * (Hh + GY);
+    for (const n of nodes) {
+      const p = pos[n.id]; if (!p) continue;
+      const card = await nodeCard(n);
+      card.style.insetInlineStart = X(p) + 'px'; card.style.top = Y(p) + 'px';
+      graph.append(card);
+    }
+    // إعادة رسم الأسلاك بعد معرفة العرض الفعلي
+    requestAnimationFrame(() => { if (graph.offsetWidth) redrawWires(pos, X, Y, W); });
+  }
+  function redrawWires(pos, X, Y, W) {
+    svg.innerHTML = ''; const rtl = getComputedStyle(graph).direction === 'rtl', GW = graph.offsetWidth;
+    for (const n of proj.nodes) {
+      const p = pos[n.id], a = n.parent && pos[n.parent]; if (!p || !a) continue;
+      const x1 = rtl ? GW - X(a) - W : X(a) + W, x2 = rtl ? GW - X(p) : X(p), y1 = Y(a) + 110, y2 = Y(p) + 110, c = rtl ? -35 : 35;
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', `M${x1},${y1} C${x1 + c},${y1} ${x2 - c},${y2} ${x2},${y2}`); svg.append(path);
+    }
+  }
+  async function nodeCard(n) {
+    const isVid = (n.mime || '').startsWith('video/') || n.kind === 'video';
+    const thumb = n.thumb ? h('img', { src: await mediaUrl(n.thumb), alt: '' }) : h('div', { class: 'vs-ph' }, n.status === 'running' ? h('span', { class: 'spin' }) : ico(n.kind === '3d' ? 'box' : n.kind === 'video' ? 'video' : 'image', 30));
+    const card = h('div', { class: 'vs-node' + (n.id === sel ? ' on' : '') + (n.status === 'failed' ? ' bad' : '') + (n.status === 'running' ? ' run' : ''), onclick: () => { sel = n.id; graph.querySelectorAll('.vs-node').forEach(x => x.classList.toggle('on', x === card)); drawPreview(); } },
+      h('div', { class: 'vs-thumb' }, thumb, isVid && n.status === 'ok' ? h('span', { class: 'vs-play' }, ico('play', 22)) : null),
+      h('b', {}, n.kind === 'source' ? 'المصدر' : n.model?.name || ''), n.toolName ? h('small', { class: 'muted' }, n.toolName) : null,
+      n.status === 'running' ? h('small', { class: 'vs-st' }, n.progress || 'جارٍ التنفيذ…') : null);
+    if (n.status === 'failed') card.append(continueBox(n));
+    return card;
+  }
+  // «تابع بـ…»: قائمة منسدلة بالنماذج المتاحة لإكمال نفس الخطوة بالمدخلات نفسها
+  function continueBox(n) {
+    const s = h('select', { class: 'input', onclick: (e) => e.stopPropagation() });
+    const list = P.allModels(n.kind).filter(m => P.usable(m));
+    for (const m of list) s.append(h('option', { value: m.id, selected: m.id !== n.model?.id && !s.value }, m.name + (m.id === n.model?.id ? ' (نفسه)' : '')));
+    const b = h('button', { type: 'button', class: 'btn sm', onclick: (e) => { e.stopPropagation(); retry(n, s.value); } }, 'تابع');
+    return h('div', { class: 'vs-cont', onclick: (e) => e.stopPropagation() }, h('small', { class: 'no-t' }, n.error || 'تعذّر التنفيذ'), h('small', {}, 'تابع بـ:'), h('div', { class: 'row', style: { gap: '4px' } }, s, b));
+  }
+
+  async function drawPreview() {
+    preview.innerHTML = ''; pvBar.innerHTML = '';
+    const n = proj && S.nodeOf(proj, sel);
+    if (!n || !n.media) { preview.append(h('p', { class: 'muted center' }, n?.status === 'running' ? 'جارٍ التنفيذ…' : 'اختر صورة من اللوحة')); return; }
+    const u = await mediaUrl(n.media), par = n.parent && S.nodeOf(proj, n.parent);
+    const isVid = (n.mime || '').startsWith('video/');
+    if (compare && par?.media && !isVid) {
+      const pu = await mediaUrl(par.media), cut = h('div', { class: 'vs-cmpcut' }, h('img', { src: pu })), rng = h('input', { type: 'range', min: 0, max: 100, value: 50 });
+      rng.oninput = () => { cut.style.width = rng.value + '%'; };
+      preview.append(h('div', { class: 'vs-cmp' }, h('img', { src: u }), cut), rng);
+    } else preview.append(isVid ? h('video', { src: u, controls: true, loop: true }) : n.kind === '3d' ? h('div', { class: 'muted center' }, ico('box', 40), h('p', {}, 'موديل ثلاثي الأبعاد — نزّله وافتحه في ماكس')) : h('img', { src: u }));
+    const dl = h('button', { type: 'button', class: 'btn ghost sm' }, ico('download', 14), 'تنزيل');
+    dl.onclick = async () => { const b = await S.getMedia(n.media); download(b, `ITQAN_Viz_${(proj.name || 'p').replace(/\s+/g, '_')}_${n.id}.${extOf(b, n)}`); };
+    cmpBtn.classList.toggle('on', compare); cmpBtn.onclick = () => { compare = !compare; drawPreview(); };
+    const del = h('button', { type: 'button', class: 'btn ghost sm' }, ico('trash-2', 14), 'حذف');
+    del.onclick = async () => { if (!confirm('حذف هذه الصورة وما تفرع منها؟')) return; await S.removeNode(proj, n.id); sel = null; await S.saveProject(proj); await drawGraph(); drawPreview(); };
+    const cp = n.prompt ? h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { navigator.clipboard?.writeText(n.prompt); toast('نُسخ البرومبت.'); } }, 'نسخ البرومبت') : null;
+    pvBar.append(dl, par?.media ? cmpBtn : '', cp || '', del);
+  }
+  const extOf = (b, n) => n.kind === '3d' ? (n.ext || 'glb') : (b.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace('quicktime', 'mov');
+
+  /* ---------- التنفيذ ---------- */
+  async function inputBlob() { const n = proj && S.nodeOf(proj, sel); return n?.media && !(n.mime || '').startsWith('video/') && n.kind !== '3d' ? S.getMedia(n.media) : null; }
+  async function promptContent() {
+    if (pmode === 'library') return libPick ? [libPick.en, libPick.extra].filter(Boolean).join('. ') : '';
+    if (pmode === 'ai') return aiOut.value.trim();
+    let txt = userTxt.value.trim();
+    if (txt && refineChk.checked) {
+      toast('جارٍ اقتراح تحسين للبرومبت…');
+      let d; try { d = await P.aiPrompt({ action: 'refine', kind, tool: L.TOOL_BY[tool]?.ar, level, prompt: txt, image: await inputBlob() }); } catch (e) { toast(e.message + ' — سيُستخدم برومبتك كما هو.', true); return txt; }
+      txt = await new Promise((res) => {
+        const mine = h('button', { type: 'button', class: 'vs-choice' }, h('b', {}, 'برومبتي كما كتبته'), h('p', {}, txt));
+        const better = h('textarea', { class: 'input', rows: 6 }); better.value = d.prompt || '';
+        const useB = h('button', { type: 'button', class: 'btn' }, 'استخدم المحسّن');
+        const notes = h('ul', { class: 'vs-notes' }, ...[d.summary_ar, ...(d.notes_ar || [])].filter(Boolean).map(x => h('li', {}, x)));
+        const dlg = modal('اقتراح تحسين البرومبت', h('div', { class: 'vs-choose' }, mine, h('div', { class: 'vs-choice best' }, h('b', {}, 'المقترح (يمكنك تعديله)'), better, notes, useB)), { wide: true });
+        mine.onclick = () => { dlg.close(); res(txt); };
+        useB.onclick = () => { dlg.close(); res(better.value.trim() || txt); };
+        dlg.wrap.addEventListener('click', (e) => { if (e.target === dlg.wrap) res(txt); });
+      });
+      userTxt.value = txt;
+    }
+    return txt;
+  }
+
+  make.onclick = async () => {
+    const m = curModel(); if (!m) return accounts();
+    const t = L.TOOL_BY[tool];
+    const src = t.need === 'image' ? await inputBlob() : null;
+    if (t.need === 'image' && !src) return toast('اختر صورة من اللوحة أو أضف صورة أولًا.', true);
+    if (t.mask && !maskBlob) return toast('حدّد الجزء المراد تعديله بالفرشاة أولًا.', true);
+    if (t.ref && !refs.length) return toast('أضف صورة مرجعية لهذه الأداة.', true);
+    const content = await promptContent();
+    if (!content && ['edit', 'create', 'inpaint'].includes(tool)) return toast('اكتب أو اختر وصفًا أولًا.', true);
+    await ensureProject();
+    const parent = t.need === 'image' ? sel : null, pn = parent && S.nodeOf(proj, parent);
+    const prompt = L.assemble({ tool, level, content, hasMask: !!(t.mask && maskBlob), refs: refs.length });
+    const inputs = { refs: await Promise.all(refs.map(b => S.putMedia(b))), mask: t.mask && maskBlob ? await S.putMedia(maskBlob) : null };
+    const params = { res: resSel.value || '', aspect: arSel.value, n: +nSel.value, aspectAuto: pn?.w ? nearest(pn.w, pn.h) : null };
+    const node = S.addNode(proj, { kind: 'image', parent, status: 'running', model: { id: m.id, name: m.name, prov: m.prov }, tool, toolName: t.ar, level, prompt, userPrompt: content, pmode, inputs, params });
+    await S.saveProject(proj); await drawGraph();
+    execute(node, m);
+    if (pmode === 'library' && libPick?.id?.startsWith('c:')) fetch('/api/vzlib', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'used', kind, tool, id: libPick.id.slice(2), ok: true }) }).catch(() => { });
+  };
+
+  async function taskOf(node) {
+    const pn = node.parent && S.nodeOf(proj, node.parent);
+    return { kind: node.kind, prompt: node.prompt, image: pn?.media ? await S.getMedia(pn.media) : null, mask: node.inputs?.mask ? await S.getMedia(node.inputs.mask) : null,
+      refs: (await Promise.all((node.inputs?.refs || []).map(S.getMedia))).filter(Boolean), ...node.params, level: node.level };
+  }
+  async function execute(node, m) {
+    busy++; paintBusy();
+    const upd = (msg) => { node.progress = msg; const el = [...graph.querySelectorAll('.vs-node.run .vs-st')]; if (el.length) drawGraphSoon(); };
+    try {
+      const out = await P.run(m, await taskOf(node), { onStatus: upd, onJob: async (job) => { node.job = job; await S.saveProject(proj); } });
+      await finish(node, out);
+      if (node.pmode !== 'library' && node.userPrompt) L.share({ kind: node.kind, tool: node.tool, prompt: node.userPrompt, title: node.toolName, level: node.level, ok: true });
+    } catch (e) {
+      node.status = 'failed'; node.error = e.message; node.errCode = e.code; delete node.job;
+      await S.saveProject(proj);
+      toast(e.code === 'quota' ? 'توقف النموذج بسبب حد الاستخدام. كل ما وصلت إليه محفوظ؛ اختر نموذجًا آخر من «تابع بـ» على البطاقة.' : e.message, true, 8000);
+    }
+    busy--; paintBusy(); await drawGraph(); drawPreview();
+  }
+  async function resumeNode(node) {
+    busy++; paintBusy();
+    try { await finish(node, await P.resume(node.job, { onStatus: (m) => { node.progress = m; drawGraphSoon(); } })); toast('اكتمل طلب كان جاريًا.'); }
+    catch (e) { node.status = 'failed'; node.error = e.message; delete node.job; await S.saveProject(proj); }
+    busy--; paintBusy(); await drawGraph(); drawPreview();
+  }
+  async function finish(node, out) {
+    const blobs = out.images || (out.video ? [out.video] : out.mesh ? [out.mesh] : []);
+    if (!blobs.length) throw new Error('لم يُرجع النموذج نتيجة.');
+    const targets = [node];
+    for (let i = 1; i < blobs.length; i++) { const c = structuredClone(node); delete c.id; delete c.job; targets.push(S.addNode(proj, c)); }
+    for (let i = 0; i < blobs.length; i++) {
+      const t = targets[i], b = blobs[i];
+      t.media = await S.putMedia(b); t.mime = b.type || (out.mesh ? 'model/gltf-binary' : 'image/png'); if (out.ext) t.ext = out.ext;
+      const th = out.mesh ? null : await S.thumbOf(b); if (th) { t.thumb = await S.putMedia(th.blob); t.w = th.w; t.h = th.h; }
+      t.status = 'ok'; delete t.error; delete t.job; delete t.progress;
+      autosave(t, b);
+    }
+    sel = node.id;
+    await S.saveProject(proj);
+  }
+  // حفظ تلقائي للنتائج على الجهاز (في برنامج سطح المكتب)
+  async function autosave(n, b) {
+    if (!window.itqDesktop || !settings().autosave) return;
+    try { await window.itqDesktop.save(`${n.id}.${extOf(b, n)}`, b, 'Viz/' + (proj.name || 'Project').replace(/[\\/:*?"<>|]+/g, ' ').trim()); } catch { }
+  }
+  async function retry(n, modelId) {
+    const m = P.allModels(n.kind).find(x => x.id === modelId); if (!m) return;
+    n.model = { id: m.id, name: m.name, prov: m.prov }; n.status = 'running'; delete n.error; n.progress = '';
+    await S.saveProject(proj); await drawGraph();
+    execute(n, m);
+  }
+  let soon = 0; function drawGraphSoon() { clearTimeout(soon); soon = setTimeout(() => drawGraph(), 400); }
+  function paintBusy() { note.textContent = busy ? `جارٍ تنفيذ ${busy} طلب… يمكنك متابعة العمل، وكل نتيجة تُحفظ فور وصولها.` : ''; }
+
+  /* ---------- قناع التعديل الجزئي ---------- */
+  async function maskEditor() {
+    const src = await inputBlob(); if (!src) return toast('اختر صورة أولًا.', true);
+    const bmp = await createImageBitmap(src), k = Math.min(1, 1100 / Math.max(bmp.width, bmp.height));
+    const view = h('canvas', { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k), class: 'vs-maskc' });
+    const vx = view.getContext('2d'), mk = document.createElement('canvas'); mk.width = view.width; mk.height = view.height;
+    const mx = mk.getContext('2d'); mx.fillStyle = '#000'; mx.fillRect(0, 0, mk.width, mk.height);
+    let size = 40, erase = false, down = false, last = null;
+    const paint = () => { vx.drawImage(bmp, 0, 0, view.width, view.height); vx.globalAlpha = 0.45; vx.globalCompositeOperation = 'source-over'; const t = document.createElement('canvas'); t.width = mk.width; t.height = mk.height; const tx = t.getContext('2d'); tx.drawImage(mk, 0, 0); tx.globalCompositeOperation = 'source-in'; tx.fillStyle = '#ef4444'; tx.fillRect(0, 0, t.width, t.height); const d = mx.getImageData(0, 0, mk.width, mk.height); const o = tx.getImageData(0, 0, t.width, t.height); for (let i = 0; i < d.data.length; i += 4) o.data[i + 3] = d.data[i] > 127 ? 255 : 0; tx.putImageData(o, 0, 0); vx.drawImage(t, 0, 0); vx.globalAlpha = 1; };
+    const pt = (e) => { const r = view.getBoundingClientRect(); return [(e.clientX - r.left) * view.width / r.width, (e.clientY - r.top) * view.height / r.height]; };
+    const stroke = (a, b) => { mx.strokeStyle = mx.fillStyle = erase ? '#000' : '#fff'; mx.lineWidth = size; mx.lineCap = 'round'; mx.beginPath(); mx.moveTo(...a); mx.lineTo(...b); mx.stroke(); paint(); };
+    view.onpointerdown = (e) => { down = true; last = pt(e); stroke(last, last); view.setPointerCapture(e.pointerId); };
+    view.onpointermove = (e) => { if (!down) return; const p = pt(e); stroke(last, p); last = p; };
+    view.onpointerup = () => { down = false; };
+    const sz = h('input', { type: 'range', min: 5, max: 160, value: size, oninput: (e) => { size = +e.target.value; } });
+    const brush = h('button', { type: 'button', class: 'btn sm' }, 'فرشاة'), er = h('button', { type: 'button', class: 'btn ghost sm' }, 'ممحاة');
+    brush.onclick = () => { erase = false; brush.className = 'btn sm'; er.className = 'btn ghost sm'; };
+    er.onclick = () => { erase = true; er.className = 'btn sm'; brush.className = 'btn ghost sm'; };
+    const clr = h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { mx.fillStyle = '#000'; mx.fillRect(0, 0, mk.width, mk.height); paint(); } }, 'مسح');
+    const done = h('button', { type: 'button', class: 'btn' }, 'اعتماد التحديد');
+    const dlg = modal('حدّد الجزء المراد تعديله', h('div', {}, h('div', { class: 'row', style: { gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '8px' } }, brush, er, h('label', {}, 'الحجم ', sz), clr, done), view), { wide: true });
+    done.onclick = async () => {
+      const full = document.createElement('canvas'); full.width = bmp.width; full.height = bmp.height; const fx = full.getContext('2d'); fx.imageSmoothingEnabled = false; fx.drawImage(mk, 0, 0, full.width, full.height);
+      maskBlob = await new Promise(r => full.toBlob(r, 'image/png')); dlg.close(); paintMask(); toast('تم تحديد الجزء.');
+    };
+    paint();
+  }
+  function paintMask() {
+    maskRow.innerHTML = ''; maskRow.classList.toggle('hidden', !L.TOOL_BY[tool]?.mask);
+    const b = h('button', { type: 'button', class: 'btn light sm' }, ico('paintbrush', 14), maskBlob ? 'تعديل التحديد' : 'حدّد الجزء بالفرشاة');
+    b.onclick = maskEditor; maskRow.append(b, maskBlob ? h('small', { class: 'ok-t' }, '✓ تم التحديد') : h('small', { class: 'muted' }, 'لم يُحدَّد بعد'));
+  }
+
+  /* ---------- المشاريع والإعدادات ونافذة البداية ---------- */
+  async function projectsDlg() {
+    const list = h('div', { class: 'vs-projs' });
+    const draw = async () => {
+      list.innerHTML = '';
+      const all = await S.listProjects();
+      if (!all.length) list.append(h('p', { class: 'muted' }, 'لا توجد مشاريع بعد.'));
+      for (const p of all) {
+        const n = p.nodes.filter(x => x.media).length;
+        const exp = h('button', { type: 'button', class: 'btn ghost sm' }, ico('download', 14), 'حفظ ملف');
+        exp.onclick = async () => { download(await S.exportProject(p), `${p.name.replace(/[\\/:*?"<>|]+/g, ' ')}.itqviz`); };
+        const del = h('button', { type: 'button', class: 'btn ghost sm' }, ico('trash-2', 14));
+        del.onclick = async () => { if (!confirm(`حذف المشروع «${p.name}» نهائيًا من هذا الجهاز؟`)) return; await S.deleteProject(p); if (proj?.id === p.id) { proj = null; await drawGraph(); drawPreview(); } draw(); };
+        list.append(h('div', { class: 'vs-proj' }, h('button', { type: 'button', class: 'vs-projopen', onclick: async () => { await open(await S.getProject(p.id)); dlg.close(); } }, h('b', {}, p.name), h('small', { class: 'muted' }, `${n} ملف · ${new Date(p.updated).toLocaleString('ar-SA-u-nu-latn')}`)), exp, del));
+      }
+    };
+    const nw = h('button', { type: 'button', class: 'btn' }, ico('plus', 16), 'مشروع جديد');
+    nw.onclick = async () => { await open(await S.newProject()); dlg.close(); };
+    const imp = h('button', { type: 'button', class: 'btn light' }, ico('upload', 16), 'فتح ملف مشروع (.itqviz)');
+    const ii = h('input', { type: 'file', accept: '.itqviz,.zip', class: 'hidden', onchange: async (e) => { const f = e.target.files[0]; if (!f) return; try { await open(await S.importProject(f)); dlg.close(); } catch (er) { toast(er.message, true); } } });
+    imp.onclick = () => ii.click();
+    const dlg = modal('المشاريع', h('div', {}, h('div', { class: 'row', style: { gap: '8px', marginBottom: '10px' } }, nw, imp, ii), h('p', { class: 'muted' }, 'المشاريع محفوظة على هذا الجهاز، وكل نتيجة تُحفظ فور وصولها. لنقل مشروع إلى جهاز آخر احفظه ملفًا ثم افتحه هناك.'), list), { wide: true });
+    draw();
+  }
+  function settingsDlg() {
+    const st = settings();
+    const row = (k, label, hint) => { const c = h('input', { type: 'checkbox', checked: !!st[k], onchange: (e) => setSettings({ [k]: e.target.checked }) }); return h('label', { class: 'vs-setrow' }, c, h('span', {}, h('b', {}, label), h('small', { class: 'muted' }, hint))); };
+    modal('الإعدادات', h('div', { class: 'vs-settings' },
+      row('private', 'الوضع الخاص', 'لا تُرسل أي برومبت كتبته إلى مكتبة البرومبتات المشتركة.'),
+      window.itqDesktop ? row('autosave', 'حفظ النتائج تلقائيًا على الجهاز', 'كل صورة أو فيديو يُحفظ في مجلد التنزيلات ← Viz ← اسم المشروع.') : '',
+      row('startup', 'إظهار نافذة البداية', 'عرض القوالب والمشاريع الأخيرة عند فتح الأداة.')));
+  }
+  function startup() {
+    const tpl = [['render', 'من الفيوبورت إلى ريندر', 'حوّل لقطة الفيوبورت أو الاسكتش إلى ريندر واقعي', 'wand-sparkles'], ['atmos', 'الوقت والجو', 'نهار، غروب، ليل، مطر، ضباب…', 'sun'], ['staging', 'تأثيث فراغ فارغ', 'أثاث وديكور بطراز تختاره', 'armchair'],
+      ['plan', 'من المسقط إلى ريندر', 'منظور أيزومتري أو مسقط ملون', 'map'], ['create', 'إنشاء صورة من النص', 'صف التصميم فيُنشأ من الصفر', 'pencil'], ['mood', 'مطابقة الأجواء', 'انقل إضاءة صورة تعجبك إلى ريندرك', 'contrast']];
+    const grid = h('div', { class: 'vs-tpls' });
+    for (const [id, t, d, i] of tpl) grid.append(h('button', { type: 'button', class: 'vs-tpl', onclick: async () => { tool = id; kind = 'image'; await open(await S.newProject(t)); dlg.close(); paintAll(); if (id !== 'create') fileIn.click(); } }, ico(i, 26), h('b', {}, t), h('small', { class: 'muted' }, d)));
+    const recent = h('div', { class: 'vs-projs' });
+    S.listProjects().then(all => all.slice(0, 4).forEach(p => recent.append(h('button', { type: 'button', class: 'vs-projopen', onclick: async () => { await open(p); dlg.close(); } }, h('b', {}, p.name), h('small', { class: 'muted' }, new Date(p.updated).toLocaleDateString('ar-SA-u-nu-latn'))))));
+    const hide = h('input', { type: 'checkbox', onchange: (e) => setSettings({ startup: !e.target.checked }) });
+    const dlg = modal('ابدأ الإبداع', h('div', {}, h('p', { class: 'muted' }, 'اختر قالبًا، أو افتح مشروعًا سابقًا، أو ابدأ مشروعًا فارغًا.'), grid,
+      h('button', { type: 'button', class: 'vs-tpl wide', onclick: async () => { await open(await S.newProject()); dlg.close(); } }, ico('plus', 22), h('b', {}, 'مشروع فارغ')),
+      h('h4', {}, 'المشاريع الأخيرة'), recent, h('label', { class: 'check', style: { marginTop: '10px' } }, hide, ' لا تُظهر هذه النافذة مرة أخرى')), { wide: true });
+  }
+
+  /* ---------- الرسم العام ---------- */
+  function paintAll() {
+    paintKinds(); paintTools(); paintModels(); paintLevel(); paintRefs(); paintPrompt(); paintMask();
+    const t = L.TOOL_BY[tool];
+    const soon = kind !== 'image';
+    imgPanel.classList.toggle('hidden', soon); soonBox.classList.toggle('hidden', !soon);
+    arField.classList.toggle('hidden', tool === 'upscale');
+    make.lastChild.textContent = t?.need === 'image' ? 'تنفيذ على الصورة المحددة' : 'إنشاء';
+  }
+  const arField = h('label', { class: 'field' }, h('span', {}, 'نسبة الأبعاد'), arSel);
+  const soonBox = h('div', { class: 'note info hidden' }, 'أدوات الفيديو (صورة إلى فيديو، بداية ونهاية، سيناريو متعدد اللقطات، فيديو إلى فيديو، حركات الكاميرا والعدسات والعناصر الثابتة) وأدوات الـ 3D تُضاف في التحديث القادم. النماذج وحساباتها جاهزة من الآن في «الحسابات والنماذج».');
+  const imgPanel = h('div', { class: 'vs-form' },
+    h('label', { class: 'field' }, h('span', {}, 'الأداة'), toolSel),
+    h('label', { class: 'field' }, h('span', {}, 'النموذج'), modelSel), modelInfo,
+    h('div', { class: 'vs-2' }, h('label', { class: 'field' }, h('span', {}, 'الدقة'), resSel), arField),
+    h('label', { class: 'field' }, h('span', {}, 'عدد النسخ'), nSel),
+    h('div', { class: 'field' }, h('span', {}, 'مستوى الإبداع'), lvlSeg, lvlHint),
+    maskRow,
+    h('div', { class: 'field' }, h('span', {}, 'صور مرجعية (اختياري)'), refBox, refIn),
+    h('div', { class: 'field' }, h('span', {}, 'البرومبت'), pSeg, pArea),
+    make, note);
+
+  const projBtn = h('button', { type: 'button', class: 'btn light sm' }, ico('folder-open', 15), 'المشاريع');
+  projBtn.onclick = projectsDlg;
+  const saveBtn = h('button', { type: 'button', class: 'btn light sm' }, ico('save', 15), 'حفظ ملف');
+  saveBtn.onclick = async () => { if (!proj) return toast('لا يوجد مشروع مفتوح.', true); download(await S.exportProject(proj), `${proj.name.replace(/[\\/:*?"<>|]+/g, ' ')}.itqviz`); };
+  const setBtn = h('button', { type: 'button', class: 'btn ghost sm', 'aria-label': 'الإعدادات' }, ico('settings', 16));
+  setBtn.onclick = settingsDlg;
+  const addSm = h('button', { type: 'button', class: 'btn light sm' }, ico('upload', 15), 'إضافة صورة');
+  addSm.onclick = () => fileIn.click();
+
+  root.append(h('div', { class: 'vs-app' },
+    h('div', { class: 'vs-top' }, ico('sparkles', 20), title, h('div', { class: 'vs-topbtns' }, addSm, projBtn, saveBtn, accBtn, setBtn), fileIn),
+    h('div', { class: 'vs-main' },
+      h('div', { class: 'vs-left' }, canvas),
+      h('aside', { class: 'vs-side' }, h('div', { class: 'vs-pv' }, preview, pvBar), kindTabs, imgPanel, soonBox))));
+
+  paintAll();
+  refreshModels();
+  // فتح آخر مشروع أو نافذة البداية
+  let last = null; try { last = localStorage.getItem('itq-vz-last'); } catch { }
+  const lp = last && await S.getProject(last);
+  if (lp) await open(lp); else drawPreview();
+  if (settings().startup && !lp?.nodes?.length) startup();
+}

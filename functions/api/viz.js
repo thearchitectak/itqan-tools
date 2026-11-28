@@ -23,6 +23,13 @@ const ATMOS = {
   fog: 'misty foggy atmosphere with soft depth haze',
 };
 function buildPrompt(b) {
+  // الاستوديو الجديد يرسل البرومبت كاملًا جاهزًا (مع الشروط الأساسية ومستوى الإبداع)
+  if (b.raw) {
+    const p = String(b.prompt || '').slice(0, 6000).trim() || 'Make this architectural image photorealistic.';
+    const m = b.mask ? '\nThe image after the first one is a black-and-white mask: change ONLY the white region and keep everything else pixel-identical. Return the full image without the mask.' : '';
+    const r = b.refs?.length || b.ref ? '\nThe remaining images are references: use them only for the style, materials, mood or elements they show, as the instructions say.' : '';
+    return p + m + r;
+  }
   const user = String(b.prompt || '').slice(0, 1500).trim();
   const extra = user ? `\nAdditional instructions from the user (follow them unless they conflict with the rules above): ${user}` : '';
   const refNote = b.ref ? '\nThe last image is a reference: use it ONLY as a reference for the materials, colors, mood or style it shows, not for its layout or content.' : '';
@@ -46,9 +53,10 @@ export async function onRequestPost({ request, env }) {
   const cfg = await getConfig(env), V = cfg.viz || {};
   if (cfg.aiTools?.enabled === false) return err('الذكاء الاصطناعي في الأدوات متوقف حاليًا.', 403);
   let b; try { b = await request.json(); } catch { return err('بيانات غير صالحة.'); }
-  if (!okImg(b?.image)) return err('الصورة غير صالحة أو حجمها كبير جدًا.');
+  if (!(b?.raw && b.mode === 'create' && !b.image) && !okImg(b?.image)) return err('الصورة غير صالحة أو حجمها كبير جدًا.');
   if (b.mask && !okImg(b.mask)) return err('قناع التحديد غير صالح.');
   if (b.ref && !okImg(b.ref)) return err('الصورة المرجعية غير صالحة أو حجمها كبير جدًا.');
+  if (b.refs != null && (!Array.isArray(b.refs) || b.refs.length > 3 || !b.refs.every(okImg))) return err('الصور المرجعية غير صالحة (ثلاث صور على الأكثر).');
   if (b.mode === 'edit' && !b.mask) return err('حدّد الجزء المراد تعديله أولًا.');
 
   const engines = (V.engines || []).filter(e => e.enabled !== false && e.model);
@@ -74,12 +82,13 @@ export async function onRequestPost({ request, env }) {
 
   let out;
   try {
-    if (env.AI_MOCK === '1') out = { mime: b.image.mime, data: b.image.data };
+    if (env.AI_MOCK === '1') out = b.image ? { mime: b.image.mime, data: b.image.data } : { mime: 'image/png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' };
     else {
       if (!env.GEMINI_API_KEY) throw Object.assign(new Error('nokey'), { code: 'nokey' });
-      const parts = [{ inline_data: { mime_type: b.image.mime, data: b.image.data } }];
+      const parts = b.image ? [{ inline_data: { mime_type: b.image.mime, data: b.image.data } }] : [];
       if (b.mask) parts.push({ inline_data: { mime_type: b.mask.mime, data: b.mask.data } });
       if (b.ref) parts.push({ inline_data: { mime_type: b.ref.mime, data: b.ref.data } });
+      for (const x of b.refs || []) parts.push({ inline_data: { mime_type: x.mime, data: x.data } });
       parts.push({ text: buildPrompt(b) });
       const imageConfig = { imageSize: size }; if (RATIOS.includes(b.aspect)) imageConfig.aspectRatio = b.aspect;
       const call = (gc) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(eng.model)}:generateContent`, {

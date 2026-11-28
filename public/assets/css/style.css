@@ -760,3 +760,108 @@ iframe.service-frame { width: 100%; min-height: 75vh; border: 1px solid var(--li
 .psl-links { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:8px }
 .psl-links a { display:flex; flex-direction:column; gap:2px; padding:10px; border:1px solid var(--line); border-radius:10px; text-decoration:none; color:var(--ink) }
 .psl-links a:hover { border-color:var(--tool-color, var(--primary)) }
+
+/* ---------- برنامج سطح المكتب ومركز التنزيلات ---------- */
+.dk-feats { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:10px; margin:12px 0 }
+.dk-feat { display:flex; flex-direction:column; gap:6px; margin:0 } .dk-feat p { margin:0 } .dk-feat > span { color:var(--tool-color, var(--primary)) }
+.dk-status { line-height:1.9 }
+.dk-items { display:grid; gap:10px; margin:12px 0 }
+.dk-item { display:flex; gap:14px; align-items:flex-start; margin:0 }
+.dk-ic { flex:none; width:52px; height:52px; border-radius:14px; display:grid; place-items:center; background:color-mix(in srgb, var(--tool-color, var(--primary)) 12%, transparent); color:var(--tool-color, var(--primary)) }
+.dk-body { flex:1; min-width:0 } .dk-body p { margin:4px 0 }
+.dk-head { display:flex; gap:8px; align-items:center; flex-wrap:wrap }
+.dk-badge { font-style:normal; font-size:12px; font-weight:700; padding:2px 9px; border-radius:999px; background:#e2e8f0; color:#334155 }
+.dk-badge.up { background:#fef3c7; color:#92400e } .dk-badge.ok { background:#dcfce7; color:#166534 } .dk-badge.lock { background:#fee2e2; color:#991b1b }
+.dk-st { word-break:break-all; font-size:13px }
+.dk-btns { display:flex; gap:8px; flex-wrap:wrap; margin-top:6px }
+.psl-texim { aspect-ratio:1; overflow:hidden; border-radius:8px; background:#e5e7eb }
+.psl-texim img { width:100%; height:100%; object-fit:cover; display:block }
+.psl-texim img.psl-crop { transform:scale(2.3) }
+
+/* ---------- استوديو Viz (الإصدار الثاني) ---------- */
+.vs-app { border:1px solid var(--line); border-radius:16px; overflow:hidden; background:var(--card) }
+.vs-top { display:flex; align-items:center; gap:10px; padding:8px 12px; border-bottom:1px solid var(--line); flex-wrap:wrap; color:var(--tool-color, var(--primary)) }
+.vs-title { border:1px solid transparent; background:transparent; font:inherit; font-weight:800; font-size:17px; color:var(--ink); padding:4px 8px; border-radius:8px; min-width:180px; flex:1 }
+.vs-title:hover, .vs-title:focus { border-color:var(--line); outline:none }
+.vs-topbtns { display:flex; gap:6px; flex-wrap:wrap }
+.vs-main { display:grid; grid-template-columns:minmax(0,1fr) 380px; min-height:720px }
+.vs-left { position:relative; background:#0f1419; min-width:0 }
+.vs-canvas { position:absolute; inset:0; overflow:auto; padding:24px }
+.vs-canvas.drag { outline:3px dashed var(--tool-color, var(--primary)); outline-offset:-10px }
+.vs-graph { position:relative; min-width:100%; min-height:100% }
+.vs-wires { position:absolute; inset-inline-start:0; top:0; pointer-events:none; overflow:visible }
+.vs-wires path { fill:none; stroke:#475569; stroke-width:2 }
+.vs-empty { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:8px; text-align:center; color:#cbd5e1; padding:20px }
+.vs-empty h3 { margin:6px 0 0; color:#fff; font-size:26px } .vs-empty .muted { color:#94a3b8 }
+.vs-node { position:absolute; width:230px; background:#1e2630; border:2px solid #2b3542; border-radius:14px; padding:8px; color:#e2e8f0; cursor:pointer; display:flex; flex-direction:column; gap:4px; text-align:center }
+.vs-node:hover { border-color:#475569 } .vs-node.on { border-color:var(--tool-color, var(--primary)); box-shadow:0 0 0 3px color-mix(in srgb, var(--tool-color, var(--primary)) 35%, transparent) }
+.vs-node.bad { border-color:#b91c1c } .vs-node.run { border-style:dashed }
+.vs-node b { font-size:13px } .vs-node .muted { color:#94a3b8; font-size:11px }
+.vs-thumb { position:relative; height:150px; border-radius:10px; overflow:hidden; background:#0b0f14; display:grid; place-items:center }
+.vs-thumb img { width:100%; height:100%; object-fit:cover }
+.vs-ph { color:#64748b } .vs-play { position:absolute; inset:0; display:grid; place-items:center; color:#fff; background:rgba(0,0,0,.25) }
+.vs-st { color:#fbbf24; font-size:12px }
+.vs-cont { display:flex; flex-direction:column; gap:3px; text-align:start; font-size:11px; color:#e2e8f0; max-height:120px; overflow:auto }
+.vs-cont .no-t { color:#fca5a5; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden }
+.vs-cont select { font-size:12px; padding:4px; min-width:0; flex:1 }
+.spin { width:28px; height:28px; border:3px solid #334155; border-top-color:var(--tool-color, var(--primary)); border-radius:50%; animation:vs-spin 1s linear infinite; display:inline-block }
+@keyframes vs-spin { to { transform:rotate(360deg) } }
+.vs-side { border-inline-start:1px solid var(--line); padding:10px; display:flex; flex-direction:column; gap:10px; overflow:auto; max-height:880px }
+.vs-pv { background:#0f1419; border-radius:12px; padding:6px }
+.vs-preview { min-height:200px; display:grid; place-items:center; color:#94a3b8 }
+.vs-preview img, .vs-preview video { max-width:100%; max-height:320px; border-radius:8px; display:block }
+.vs-pvbar { display:flex; gap:4px; flex-wrap:wrap; margin-top:6px } .vs-pvbar .btn { color:#e2e8f0 } .vs-pvbar .btn.on { background:var(--tool-color, var(--primary)); color:#fff }
+.vs-cmp { position:relative; display:inline-block } .vs-cmp > img { display:block }
+.vs-cmpcut { position:absolute; inset-block:0; inset-inline-start:0; width:50%; overflow:hidden; border-inline-end:2px solid #fff }
+.vs-cmpcut img { height:100%; max-width:none !important; width:auto; max-height:none !important }
+.vs-pv input[type=range] { width:100% }
+.vs-tabs { display:grid; grid-template-columns:repeat(3,1fr); border-bottom:1px solid var(--line) }
+.vs-tabs button { display:flex; align-items:center; justify-content:center; gap:6px; background:none; border:0; border-bottom:3px solid transparent; padding:9px; font:inherit; font-weight:700; color:var(--ink-2); cursor:pointer }
+.vs-tabs button.on { color:var(--tool-color, var(--primary)); border-bottom-color:currentColor }
+.vs-form { display:flex; flex-direction:column; gap:10px } .vs-form .field { margin:0 }
+.vs-2 { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+.vs-badges { display:flex; gap:4px; flex-wrap:wrap; align-items:center; margin-top:-4px }
+.vs-badges em { font-style:normal; font-size:11px; border:1px solid var(--line); border-radius:999px; padding:1px 8px; color:var(--ink-2) }
+.vs-seg { display:flex; border:1px solid var(--line); border-radius:10px; overflow:hidden }
+.vs-seg button { flex:1; border:0; background:var(--card); padding:7px 4px; font:inherit; font-size:13px; font-weight:700; color:var(--ink-2); cursor:pointer }
+.vs-seg button + button { border-inline-start:1px solid var(--line) }
+.vs-seg button.on { background:var(--tool-color, var(--primary)); color:#fff }
+.vs-parea { display:flex; flex-direction:column; gap:6px; margin-top:6px }
+.vs-pick { border:1px solid var(--line); border-radius:10px; padding:8px; display:flex; flex-direction:column; gap:4px; font-size:13px }
+.vs-pick small { color:var(--ink-2); max-height:60px; overflow:auto }
+.vs-notes { margin:0; padding-inline-start:18px; font-size:13px; color:var(--ink-2) }
+.vs-refs { display:flex; gap:6px; flex-wrap:wrap }
+.vs-ref { position:relative; width:64px; height:64px; border-radius:8px; overflow:hidden; border:1px solid var(--line); background:var(--bg) }
+.vs-ref img { width:100%; height:100%; object-fit:cover }
+.vs-ref button { position:absolute; top:2px; inset-inline-end:2px; border:0; background:#000a; color:#fff; border-radius:50%; width:20px; height:20px; cursor:pointer; line-height:1 }
+.vs-ref.add { display:grid; place-items:center; cursor:pointer; color:var(--ink-2); font:inherit; font-size:11px; padding:4px }
+.vs-mask { display:flex; gap:8px; align-items:center }
+.vs-make { width:100%; justify-content:center; padding:12px; font-size:16px }
+.vs-note { margin:0; font-size:13px }
+.vs-modal { position:fixed; inset:0; background:rgba(15,23,42,.55); display:grid; place-items:center; z-index:1000; padding:16px }
+.vs-dialog { background:var(--card); border-radius:16px; width:min(560px,100%); max-height:90vh; overflow:auto; padding:16px; box-shadow:0 20px 60px rgba(0,0,0,.3) }
+.vs-dialog.wide { width:min(980px,100%) }
+.vs-dhead { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; font-size:18px }
+.vs-liblist { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:8px; max-height:55vh; overflow:auto; margin-top:8px }
+.vs-libitem { text-align:start; border:1px solid var(--line); border-radius:10px; padding:8px 10px; background:var(--card); cursor:pointer; font:inherit; display:flex; flex-direction:column; gap:4px }
+.vs-libitem:hover { border-color:var(--tool-color, var(--primary)) }
+.vs-libitem small { color:var(--ink-2); font-size:11px; max-height:48px; overflow:hidden }
+.vs-libitem em { font-style:normal; font-size:11px; color:#15803d }
+.vs-accs { display:grid; gap:10px }
+.vs-acc { margin:0 } .vs-acc p { margin:4px 0 8px } .vs-acc .input { flex:1; min-width:200px }
+.vs-acchead { display:flex; justify-content:space-between; gap:8px; align-items:center }
+.vs-choose { display:grid; grid-template-columns:1fr 1.4fr; gap:12px }
+.vs-choice { text-align:start; border:1px solid var(--line); border-radius:12px; padding:12px; background:var(--card); font:inherit; display:flex; flex-direction:column; gap:8px; cursor:pointer }
+.vs-choice.best { border-color:var(--tool-color, var(--primary)); cursor:default }
+.vs-choice p { margin:0; white-space:pre-wrap; color:var(--ink-2) }
+.vs-maskc { max-width:100%; border-radius:8px; touch-action:none; cursor:crosshair; display:block }
+.vs-projs { display:grid; gap:6px }
+.vs-proj { display:flex; gap:6px; align-items:center }
+.vs-projopen { flex:1; text-align:start; border:1px solid var(--line); border-radius:10px; padding:8px 12px; background:var(--card); font:inherit; cursor:pointer; display:flex; flex-direction:column; gap:2px }
+.vs-projopen:hover, .vs-tpl:hover { border-color:var(--tool-color, var(--primary)) }
+.vs-tpls { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:10px; margin-bottom:10px }
+.vs-tpl { border:1px solid var(--line); border-radius:14px; padding:14px; background:var(--card); font:inherit; cursor:pointer; display:flex; flex-direction:column; gap:6px; align-items:flex-start; text-align:start; color:var(--ink) }
+.vs-tpl > span { color:var(--tool-color, var(--primary)) } .vs-tpl.wide { width:100%; flex-direction:row; align-items:center }
+.vs-settings { display:grid; gap:10px }
+.vs-setrow { display:flex; gap:10px; align-items:flex-start; border:1px solid var(--line); border-radius:10px; padding:10px } .vs-setrow span { display:flex; flex-direction:column; gap:2px }
+@media (max-width: 980px) { .vs-main { grid-template-columns:1fr } .vs-left { min-height:460px } .vs-side { border-inline-start:0; border-top:1px solid var(--line); max-height:none } .vs-choose { grid-template-columns:1fr } }
