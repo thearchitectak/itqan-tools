@@ -97,6 +97,15 @@ export async function renderViz(root) {
     if (!m) { modelInfo.append(h('span', { class: 'muted' }, 'لا يوجد نموذج متاح. اربط حسابًا من «الحسابات والنماذج».')); return; }
     for (const b of m.badges || []) modelInfo.append(h('em', {}, b));
     modelInfo.append(h('small', { class: 'muted' }, P.PROVIDERS[m.prov]?.short));
+    if (m.prov === 'free') {
+      const q = h('small', { class: 'vs-fq' }, 'جارٍ حساب رصيدك…'); modelInfo.append(q);
+      P.freeQuota().then(d => {
+        if (!d) { q.textContent = 'فعّل كود الاشتراك لاستخدام الرصيد المجاني'; return; }
+        const n = d.images?.[m.model] ?? 0;
+        q.textContent = `متبقٍ لك اليوم ≈ ${n === 0 ? 'لا شيء' : n === 1 ? 'صورة واحدة' : n === 2 ? 'صورتان' : n + (n < 11 ? ' صور' : ' صورة')} بهذا النموذج` + (d.codes > 1 ? ` (الرصيد مقسوم على ${d.codes} أكواد)` : '') + ' — يتجدد 3:00 فجرًا';
+        q.className = 'vs-fq ' + (n ? 'ok-t' : 'no-t');
+      });
+    }
     const res = m.res || (m.prov === 'site' ? ['1K', '2K', '4K'] : null);
     resSel.innerHTML = ''; (res || ['تلقائي']).forEach(r => resSel.append(h('option', { value: res ? r : '' }, r)));
     resSel.disabled = !res;
@@ -501,6 +510,7 @@ export async function renderViz(root) {
     const upd = (msg) => { node.progress = msg; const el = [...graph.querySelectorAll('.vs-node.run .vs-st')]; if (el.length) drawGraphSoon(); };
     try {
       const out = await P.run(m, await taskOf(node), { onStatus: upd, onJob: async (job) => { node.job = job; await S.saveProject(proj); } });
+      if (m.prov === 'free') setTimeout(paintModelOpts, 300);
       await finish(node, out);
       if (node.pmode !== 'library' && node.userPrompt) L.share({ kind: node.tool === 'v2v' ? 'v2v' : node.kind, tool: node.tool, prompt: node.userPrompt, title: node.toolName, level: node.level, ok: true });
     } catch (e) {

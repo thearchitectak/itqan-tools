@@ -278,6 +278,14 @@ const sizeFor = async (t, long = 1024) => {
   else if (t.image) { const bmp = await createImageBitmap(t.image); const k = long / Math.max(bmp.width, bmp.height); w = Math.round(bmp.width * k); h = Math.round(bmp.height * k); }
   return { w: Math.round(w / 16) * 16, h: Math.round(h / 16) * 16 };
 };
+// رصيدك اليومي المتبقي من النماذج المجانية (يُقسَّم رصيد الموقع على الأكواد المفعّلة)
+let fq = null, fqT = 0;
+export async function freeQuota(force) {
+  if (!force && fq && Date.now() - fqT < 60e3) return fq;
+  const tk = licenseToken(); if (!tk) return null;
+  try { const d = await (await fetch('/api/vzfree?token=' + encodeURIComponent(tk))).json(); fq = d.quota || null; fqT = Date.now(); } catch { }
+  return fq;
+}
 async function runFree(m, t, onStatus) {
   onStatus?.('جارٍ التوليد بالنموذج المجاني…');
   const { w, h } = await sizeFor(t);
@@ -297,6 +305,7 @@ async function runFree(m, t, onStatus) {
     if (!r.ok) { if (out.length) break; throw new AIError(d.error || 'تعذّر التوليد بالنموذج المجاني.', d.quota || r.status === 429 ? 'quota' : 'other', 'free'); }
     out.push(await (await fetch(`data:${d.image.mime};base64,${d.image.data}`)).blob());
   }
+  fqT = 0;
   return { images: out };
 }
 /* ---- Pollinations (مجاني، المفتاح اختياري) ---- */

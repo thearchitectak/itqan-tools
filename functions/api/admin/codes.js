@@ -16,6 +16,7 @@ const clean = (b, rec = {}) => {
     maxDevices: Math.max(0, Math.min(50, Number(b.maxDevices ?? rec.maxDevices ?? 1) || 0)),
     dailyLimit: Math.max(0, Math.min(10000, Number(b.dailyLimit ?? rec.dailyLimit ?? 0) || 0)), // 0 = الحد الافتراضي من الإعدادات
     pluginDaily: Math.max(0, Math.min(10000, Number(b.pluginDaily ?? rec.pluginDaily ?? 0) || 0)), // حد مصنع البلجنز اليومي (0 = الافتراضي)
+    freeShare: Math.max(0, Math.min(100, Number(b.freeShare ?? rec.freeShare ?? 0) || 0)), // نسبة ثابتة من رصيد النماذج المجانية (0 = تقسيم متساوٍ تلقائي)
   };
 };
 
@@ -73,5 +74,6 @@ export async function onRequestDelete({ request, env }) {
   const code = normCode(new URL(request.url).searchParams.get('code'));
   if (!code) return err('الكود غير صالح.');
   await env.ITQAN_KV.delete(LIC_PREFIX + code);
+  try { await env.ITQAN_KV.delete('vzf:codes'); } catch { }
   return json({ ok: true });
 }

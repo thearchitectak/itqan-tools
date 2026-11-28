@@ -117,6 +117,7 @@ function subs(m) {
   const cName = inp({ placeholder: 'اسم العميل' }), cPhone = inp({ dir: 'ltr', placeholder: '+9665…' }), cNote = inp({ placeholder: 'ملاحظة داخلية (اختيارية)' });
   const cDev = inp({ type: 'number', min: 0, max: 50, value: 1, dir: 'ltr' });
   const cLim = inp({ type: 'number', min: 0, value: '', dir: 'ltr', placeholder: 'الافتراضي' });
+  const cShare = inp({ type: 'number', min: 0, max: 100, value: '', dir: 'ltr', placeholder: 'تلقائي (بالتساوي)' });
   const cDur = sel([['30', 'شهر'], ['90', '3 أشهر'], ['180', '6 أشهر'], ['365', 'سنة'], ['0', 'مدى الحياة'], ['date', 'تاريخ محدد…']], '30');
   const cDate = inp({ type: 'date', dir: 'ltr', class: 'input hidden' }); cDur.onchange = () => cDate.classList.toggle('hidden', cDur.value !== 'date');
   const picks = new Set();
@@ -130,7 +131,7 @@ function subs(m) {
   mk.onclick = async () => {
     const tools = allChk.checked ? ['*'] : [...picks];
     if (!tools.length) return toast('اختر الأدوات التي يفتحها الكود.', true);
-    const body = { name: cName.value.trim(), phone: cPhone.value.trim(), note: cNote.value.trim(), tools, maxDevices: +cDev.value || 0, dailyLimit: +cLim.value || 0 };
+    const body = { name: cName.value.trim(), phone: cPhone.value.trim(), note: cNote.value.trim(), tools, maxDevices: +cDev.value || 0, dailyLimit: +cLim.value || 0, freeShare: +cShare.value || 0 };
     if (cDur.value === 'date') { if (!cDate.value) return toast('حدد تاريخ الانتهاء.', true); body.expires = cDate.value + 'T23:59:59+03:00'; } else body.days = +cDur.value;
     mk.disabled = true;
     try {
@@ -141,7 +142,7 @@ function subs(m) {
     mk.disabled = false;
   };
   m.append(h('div', { class: 'panel' }, h('h2', { style: { marginTop: 0 } }, 'إنشاء كود اشتراك'),
-    h('div', { class: 'opts' }, field('اسم العميل', cName), field('رقم واتساب العميل', cPhone), field('المدة', h('div', { class: 'row' }, cDur, cDate)), field('عدد الأجهزة المسموح بها (0 = دون حد)', cDev), field('حد Viz اليومي بالوحدات (فارغ = الافتراضي)', cLim), h('div', { class: 'field', style: { gridColumn: '1/-1' } }, h('span', {}, 'ملاحظة'), cNote)),
+    h('div', { class: 'opts' }, field('اسم العميل', cName), field('رقم واتساب العميل', cPhone), field('المدة', h('div', { class: 'row' }, cDur, cDate)), field('عدد الأجهزة المسموح بها (0 = دون حد)', cDev), field('حد Viz اليومي بالوحدات (فارغ = الافتراضي)', cLim), field('نصيبه من النماذج المجانية % (فارغ = بالتساوي)', cShare), h('div', { class: 'field', style: { gridColumn: '1/-1' } }, h('span', {}, 'ملاحظة'), cNote)),
     h('div', { class: 'field' }, h('span', {}, 'الأدوات التي يفتحها الكود'), pt.length ? toolBox : h('p', { class: 'muted' }, 'فعّل خيار «مدفوعة» لأداة واحدة على الأقل من تبويب «الأدوات» واحفظ التغييرات أولًا.')),
     h('div', { class: 'actions' }, mk), result));
 
@@ -192,14 +193,15 @@ function subs(m) {
   function editForm(c) {
     const n = inp(), ph = inp({ dir: 'ltr' }), no = inp(), dv = inp({ type: 'number', min: 0, max: 50, dir: 'ltr' }), ex = inp({ type: 'date', dir: 'ltr' }), lim = inp({ type: 'number', min: 0, dir: 'ltr', placeholder: 'الافتراضي' });
     lim.value = c.dailyLimit || '';
+    const shr = inp({ type: 'number', min: 0, max: 100, dir: 'ltr', placeholder: 'تلقائي (بالتساوي)' }); shr.value = c.freeShare || '';
     n.value = c.name || ''; ph.value = c.phone || ''; no.value = c.note || ''; dv.value = c.maxDevices ?? 1; ex.value = c.expires ? c.expires.slice(0, 10) : '';
     const set = new Set(c.tools || []);
     const box = h('div', { class: 'chk-grid' }, [{ id: '*', title: 'كل الأدوات الاحترافية' }, ...paidTools()].map(t => { const k = h('input', { type: 'checkbox', checked: set.has(t.id) }); k.onchange = () => k.checked ? set.add(t.id) : set.delete(t.id); return h('label', { class: 'check' }, k, t.title); }));
     const save = h('button', { class: 'btn sm', type: 'button' }, 'حفظ التعديل');
-    save.onclick = () => act(c, { name: n.value, phone: ph.value, note: no.value, maxDevices: +dv.value || 0, dailyLimit: +lim.value || 0, tools: [...set], expires: ex.value ? ex.value + 'T23:59:59+03:00' : null }, 'تم حفظ التعديل.');
+    save.onclick = () => act(c, { name: n.value, phone: ph.value, note: no.value, maxDevices: +dv.value || 0, dailyLimit: +lim.value || 0, freeShare: +shr.value || 0, tools: [...set], expires: ex.value ? ex.value + 'T23:59:59+03:00' : null }, 'تم حفظ التعديل.');
     const devList = (c.devices || []).map(d => h('div', { class: 'row muted', style: { fontSize: '13px' } }, h('span', { style: { flex: 1 } }, `${arDate(d.first)} — ${/mobi|android|iphone/i.test(d.ua) ? 'جوال' : 'حاسوب'} — آخر استخدام ${arDate(d.last)}`),
       h('button', { class: 'btn light sm', type: 'button', onclick: () => act(c, { action: 'removeDevice', device: d.id }, 'تمت إزالة الجهاز.') }, 'إزالة')));
-    return h('div', { class: 'panel', style: { marginTop: '10px' } }, h('div', { class: 'opts' }, field('الاسم', n), field('رقم واتساب', ph), field('عدد الأجهزة', dv), field('تاريخ الانتهاء (فارغ = مدى الحياة)', ex), field('حد Viz اليومي (فارغ = الافتراضي)', lim), h('div', { class: 'field', style: { gridColumn: '1/-1' } }, h('span', {}, 'ملاحظة'), no)),
+    return h('div', { class: 'panel', style: { marginTop: '10px' } }, h('div', { class: 'opts' }, field('الاسم', n), field('رقم واتساب', ph), field('عدد الأجهزة', dv), field('تاريخ الانتهاء (فارغ = مدى الحياة)', ex), field('حد Viz اليومي (فارغ = الافتراضي)', lim), field('نصيبه من النماذج المجانية % (فارغ = بالتساوي)', shr), h('div', { class: 'field', style: { gridColumn: '1/-1' } }, h('span', {}, 'ملاحظة'), no)),
       h('div', { class: 'field' }, h('span', {}, 'الأدوات'), box), devList.length ? h('div', { class: 'field' }, h('span', {}, 'الأجهزة المسجلة'), ...devList) : null, h('div', { class: 'actions' }, save));
   }
   function codeResult(c) {
@@ -499,7 +501,8 @@ function vizSettings() {
       field('أعلى دقة مسموح بها', bind(sel([['1K', '1K'], ['2K', '2K'], ['4K', '4K']], V.maxSize), V, 'maxSize')),
       field('وحدات إضافية لدقة 4K', bind(inp({ type: 'number', min: 0 }), V.sizeCost, '4K', 'num')),
       field('الحد اليومي لكل كود (بالوحدات)', bind(inp({ type: 'number', min: 0 }), V, 'dailyPerCode', 'num'), 'يمكن تخصيصه لكل عميل عند إنشاء الكود. صفر = بلا حد'),
-      field('إن جُعلت الأداة مجانية: الحد اليومي لكل زائر', bind(inp({ type: 'number', min: 0 }), V, 'freeDailyPerIp', 'num'))),
+      field('إن جُعلت الأداة مجانية: الحد اليومي لكل زائر', bind(inp({ type: 'number', min: 0 }), V, 'freeDailyPerIp', 'num')),
+      field('رصيد النماذج المجانية اليومي (Neurons)', bind(inp({ type: 'number', min: 0, placeholder: '10000' }), V, 'freeNeurons', 'num'), 'رصيد Cloudflare Workers AI في حسابك: 10,000 يوميًا في الخطة المجانية (يتجدد 3:00 فجرًا). يُقسَّم بالتساوي على الأكواد المفعّلة التي تشمل Viz، فإن كان كودًا واحدًا فالرصيد كله له. ولتخصيص نسبة لعميل بعينه عدّل كوده. إن اشتركت في Workers Paid يمكنك رفع الرقم (الزيادة تُحاسب بنحو 0.011$ لكل 1000).')),
     vizLibReview(), pluginMakerSettings(), modelsSettings(), pmAppSettings(), desktopAppSettings());
 }
 

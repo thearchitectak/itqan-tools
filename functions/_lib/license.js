@@ -21,7 +21,10 @@ export async function getCode(env, code) {
   if (!env.ITQAN_KV || !code) return null;
   try { return await env.ITQAN_KV.get(LIC_PREFIX + code, 'json'); } catch { return null; }
 }
-export async function putCode(env, rec) { await env.ITQAN_KV.put(LIC_PREFIX + rec.code, JSON.stringify(rec)); }
+export async function putCode(env, rec) {
+  await env.ITQAN_KV.put(LIC_PREFIX + rec.code, JSON.stringify(rec));
+  try { await env.ITQAN_KV.delete('vzf:codes'); } catch { } // يُعاد حساب توزيع رصيد النماذج المجانية
+}
 
 // حالة الكود: active | expired | suspended
 export function codeState(rec, now = Date.now()) {
