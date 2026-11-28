@@ -5,11 +5,13 @@ import { CONFIG } from '../app.js';
 
 /* ---------------- المزوّدون ---------------- */
 export const PROVIDERS = {
+  free: { name: 'نماذج مجانية مفتوحة المصدر (FLUX.2 على خادم إتقان)', short: 'مجاني — إتقان', kinds: ['image'], key: false, free: true, hint: 'تعمل مجانًا دون أي حساب، بحد يومي معقول. مناسبة للمتابعة عند انتهاء حد النماذج الأخرى.' },
+  pollinations: { name: 'Pollinations (مجاني)', short: 'Pollinations', kinds: ['image'], key: true, optionalKey: true, free: true, url: 'https://enter.pollinations.ai', hint: 'منصة مفتوحة تتيح نماذج صور مجانية. تعمل دون مفتاح بحدود بسيطة، والمفتاح المجاني من حسابك يرفع الحدود.' },
   site: { name: 'رصيد إتقان (كود الاشتراك)', short: 'إتقان', kinds: ['image', 'text'], key: false, hint: 'يعمل بكود اشتراكك في الموقع دون أي حساب خارجي، ضمن حدك اليومي.' },
   google: { name: 'Google AI Studio (Gemini و Nano Banana)', short: 'Google', kinds: ['image', 'text'], key: true, url: 'https://aistudio.google.com/apikey', hint: 'أنشئ مفتاحًا مجانيًا من Google AI Studio والصقه هنا.' },
   openrouter: { name: 'OpenRouter (عشرات النماذج بحساب واحد)', short: 'OpenRouter', kinds: ['image', 'text'], key: true, oauth: true, url: 'https://openrouter.ai/keys', hint: 'سجّل الدخول بحسابك في OpenRouter بضغطة واحدة، والرصيد من حسابك.' },
   fal: { name: 'fal.ai (Kling و Veo و Seedance و Nano Banana و 3D)', short: 'fal', kinds: ['image', 'video', 'v2v', '3d'], key: true, url: 'https://fal.ai/dashboard/keys', hint: 'حساب واحد يفتح أفضل نماذج الصور والفيديو والـ 3D. أنشئ مفتاح API والصقه هنا.' },
-  openai: { name: 'OpenAI (GPT Image)', short: 'OpenAI', kinds: ['image', 'text'], key: true, url: 'https://platform.openai.com/api-keys', hint: 'مفتاح API من حسابك في OpenAI.' },
+  openai: { name: 'ChatGPT — OpenAI (GPT Image)', short: 'ChatGPT', kinds: ['image', 'text'], key: true, url: 'https://platform.openai.com/api-keys', hint: 'نماذج الصور نفسها التي يستخدمها ChatGPT. تحتاج مفتاح API من platform.openai.com برصيد مدفوع؛ اشتراك ChatGPT Plus وحده لا يكفي لأن OpenAI تفصل بينهما.' },
   meshy: { name: 'Meshy (موديلات 3D)', short: 'Meshy', kinds: ['3d'], key: true, url: 'https://www.meshy.ai/settings/api', hint: 'مفتاح API من حسابك في Meshy لتحويل الصور إلى موديلات 3D.' },
 };
 
@@ -17,6 +19,18 @@ export const PROVIDERS = {
 // fam = طريقة بناء الطلب. القائمة قابلة للتعديل من لوحة التحكم (vizStudio.models) دون تعديل الكود.
 const B = { p: 'دقيق', q: 'جودة', f: 'سريع', c: 'اقتصادي', a: 'صوت', e: 'بداية ونهاية', r: 'عناصر ثابتة' };
 export const DEFAULT_MODELS = [
+  // الصور — مجانية
+  { id: 'free-klein', prov: 'free', kind: 'image', name: 'FLUX.2 Klein', model: 'klein', fam: 'cf', badges: ['مجاني', B.f], refs: 3, aspect: true, cost: 'مجاني' },
+  { id: 'free-klein9', prov: 'free', kind: 'image', name: 'FLUX.2 Klein 9B', model: 'klein9', fam: 'cf', badges: ['مجاني', B.q], refs: 3, aspect: true, cost: 'مجاني' },
+  { id: 'free-dev', prov: 'free', kind: 'image', name: 'FLUX.2 Dev (أبطأ وأدق)', model: 'dev', fam: 'cf', badges: ['مجاني', B.p], refs: 3, aspect: true, cost: 'مجاني' },
+  { id: 'pol-kontext', prov: 'pollinations', kind: 'image', name: 'FLUX Kontext — Pollinations', model: 'kontext', fam: 'pol', badges: ['مجاني', B.p], aspect: true, cost: 'مجاني' },
+  { id: 'pol-nb', prov: 'pollinations', kind: 'image', name: 'Nano Banana — Pollinations', model: 'nanobanana', fam: 'pol', badges: ['مجاني', B.q], aspect: true, cost: 'مجاني بحدود' },
+  { id: 'pol-seedream', prov: 'pollinations', kind: 'image', name: 'Seedream — Pollinations', model: 'seedream', fam: 'pol', badges: ['مجاني'], aspect: true, cost: 'مجاني بحدود' },
+  { id: 'pol-flux', prov: 'pollinations', kind: 'image', name: 'FLUX (إنشاء من النص) — Pollinations', model: 'flux', fam: 'pol', badges: ['مجاني', B.f], aspect: true, t2iOnly: true, cost: 'مجاني' },
+  // ChatGPT (OpenAI)
+  { id: 'oa-gpt-image-2', prov: 'openai', kind: 'image', model: 'gpt-image-2', name: 'GPT Image 2 (ChatGPT)', badges: [B.q, B.p], refs: 9, mask: true, aspect: true },
+  { id: 'oa-gpt-image-1.5', prov: 'openai', kind: 'image', model: 'gpt-image-1.5', name: 'GPT Image 1.5', badges: [B.q], refs: 9, mask: true, aspect: true },
+  { id: 'oa-gpt-image-1-mini', prov: 'openai', kind: 'image', model: 'gpt-image-1-mini', name: 'GPT Image Mini', badges: [B.f, B.c], refs: 9, mask: true, aspect: true },
   // الصور
   { id: 'site', prov: 'site', kind: 'image', name: 'Nano Banana — رصيد إتقان', fam: 'site', badges: [B.q], res: ['1K', '2K', '4K'], aspect: true, refs: 3, mask: true },
   { id: 'fal-nbp', prov: 'fal', kind: 'image', name: 'Nano Banana Pro', ep: 'fal-ai/nano-banana-pro/edit', t2i: 'fal-ai/nano-banana-pro', fam: 'img-urls', badges: [B.p, B.q], res: ['1K', '2K', '4K'], aspect: true, refs: 13, mask: true, cost: '≈ $0.15' },
@@ -54,7 +68,7 @@ export function allModels(kind) {
 const KK = 'itq-vz-keys';
 export const keys = () => { try { return JSON.parse(localStorage.getItem(KK) || '{}'); } catch { return {}; } };
 export function setKey(p, v) { const k = keys(); if (v) k[p] = v; else delete k[p]; try { localStorage.setItem(KK, JSON.stringify(k)); } catch { } dynamic = dynamic.filter(m => m.prov !== p); }
-export const connected = (p) => p === 'site' ? true : !!keys()[p];
+export const connected = (p) => p === 'site' || p === 'free' || (PROVIDERS[p]?.optionalKey) ? true : !!keys()[p];
 export const usable = (m) => connected(m.prov);
 
 /* ---------------- الشبكة: مباشر ثم عبر خادم الموقع ---------------- */
@@ -137,6 +151,8 @@ export async function run(model, task, { onStatus, onJob, signal } = {}) {
   const prov = model.prov;
   if (!connected(prov)) throw new AIError(`اربط حسابك في ${PROVIDERS[prov]?.short || prov} أولًا من «الحسابات».`, 'auth', prov);
   if (prov === 'site') return runSite(model, task, onStatus);
+  if (prov === 'free') return runFree(model, task, onStatus);
+  if (prov === 'pollinations') return runPollinations(model, task, onStatus);
   if (prov === 'google') return runGoogle(model, task, onStatus);
   if (prov === 'openrouter') return runOpenRouter(model, task, onStatus);
   if (prov === 'openai') return runOpenAI(model, task, onStatus);
@@ -245,6 +261,54 @@ async function elementsInput(t) {
   return out;
 }
 
+/* ---- النماذج المجانية: FLUX.2 على خادم الموقع ---- */
+const sizeFor = async (t, long = 1024) => {
+  let w = 1024, h = 1024;
+  const ar = t.aspect && t.aspect !== 'original' ? t.aspect : t.aspectAuto;
+  if (ar) { const [a, b] = ar.split(':').map(Number); if (a >= b) { w = long; h = Math.round(long * b / a); } else { h = long; w = Math.round(long * a / b); } }
+  else if (t.image) { const bmp = await createImageBitmap(t.image); const k = long / Math.max(bmp.width, bmp.height); w = Math.round(bmp.width * k); h = Math.round(bmp.height * k); }
+  return { w: Math.round(w / 16) * 16, h: Math.round(h / 16) * 16 };
+};
+async function runFree(m, t, onStatus) {
+  onStatus?.('جارٍ التوليد بالنموذج المجاني…');
+  const { w, h } = await sizeFor(t);
+  const body = { model: m.model, prompt: t.prompt.slice(0, 2500), width: w, height: h, token: licenseToken() };
+  if (t.image) body.image = await splitData(await fitImage(t.image, 512, 'image/jpeg'));
+  if (t.refs?.length) body.refs = await Promise.all(t.refs.slice(0, 3).map(async b => splitData(await fitImage(b, 512, 'image/jpeg'))));
+  const out = [];
+  for (let i = 0; i < (t.n || 1); i++) {
+    const r = await fetch('/api/vzfree', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { if (out.length) break; throw new AIError(d.error || 'تعذّر التوليد بالنموذج المجاني.', d.quota || r.status === 429 ? 'quota' : 'other', 'free'); }
+    out.push(await (await fetch(`data:${d.image.mime};base64,${d.image.data}`)).blob());
+  }
+  return { images: out };
+}
+/* ---- Pollinations (مجاني، المفتاح اختياري) ---- */
+async function runPollinations(m, t, onStatus) {
+  onStatus?.('جارٍ تجهيز الصورة…');
+  const { w, h } = await sizeFor(t);
+  let imageUrl = '';
+  if (t.image && !m.t2iOnly) {
+    const x = await splitData(await fitImage(t.image, 1280, 'image/jpeg'));
+    const r = await fetch('/api/vztmp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(x) });
+    const d = await r.json().catch(() => ({})); if (!r.ok) throw new AIError(d.error || 'تعذّر تجهيز الصورة.', 'other', 'pollinations');
+    imageUrl = d.url;
+  }
+  const out = [];
+  for (let i = 0; i < (t.n || 1); i++) {
+    onStatus?.('جارٍ التوليد بالنموذج المجاني…');
+    const q = new URLSearchParams({ model: m.model, width: w, height: h, nologo: 'true', enhance: 'false', private: 'true', seed: String(Math.floor(Math.random() * 1e9)) });
+    if (imageUrl) q.set('image', imageUrl);
+    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(t.prompt.slice(0, 1800))}?${q}`;
+    const H = keys().pollinations ? { authorization: 'Bearer ' + keys().pollinations } : {};
+    const r = await net(url, { headers: H });
+    if (!r.ok || !(r.headers.get('content-type') || '').startsWith('image/')) { if (out.length) break; await fail('pollinations', r); }
+    out.push(await r.blob());
+  }
+  return { images: out };
+}
+
 /* ---- رصيد الموقع ---- */
 async function runSite(m, t, onStatus) {
   onStatus?.('جارٍ التوليد…');
@@ -256,7 +320,7 @@ async function runSite(m, t, onStatus) {
   for (let i = 0; i < (t.n || 1); i++) {
     const r = await fetch('/api/viz', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) { if (out.length) break; throw new AIError(d.error || 'تعذّر التوليد.', r.status === 429 || /حد الاستخدام/.test(d.error || '') ? 'quota' : d.license ? 'auth' : 'other', 'site'); }
+    if (!r.ok) { if (out.length) break; throw new AIError(d.error || 'تعذّر التوليد.', r.status === 429 || /حد الاستخدام|الحصة|غير متاح حاليًا|الدفع|الرصيد/.test(d.error || '') ? 'quota' : d.license ? 'auth' : 'other', 'site'); }
     out.push(await (await fetch(`data:${d.image.mime};base64,${d.image.data}`)).blob());
   }
   return { images: out };
@@ -369,7 +433,6 @@ export async function refreshDynamic() {
         out.push({ id: 'or-' + x.id, prov: 'openrouter', kind: 'image', model: x.id, name: x.name.replace(/^[^:]+:\s*/, ''), badges: [], aspect: true, refs: 3, cost: x.pricing?.image ? `≈ $${(+x.pricing.image).toFixed(3)}` : '' });
     } catch { }
   }
-  if (k.openai) for (const id of ['gpt-image-1', 'gpt-image-1-mini']) out.push({ id: 'oa-' + id, prov: 'openai', kind: 'image', model: id, name: id.replace('gpt-image', 'GPT Image').replace('-mini', ' Mini'), badges: id.includes('mini') ? [B.f, B.c] : [B.q], refs: 9, mask: true });
   dynamic = out;
   return out;
 }
@@ -433,6 +496,7 @@ export async function testKey(p) {
     openrouter: () => net('https://openrouter.ai/api/v1/key', { headers: { authorization: 'Bearer ' + k } }),
     openai: () => net('https://api.openai.com/v1/models', { headers: { authorization: 'Bearer ' + k } }),
     meshy: () => net('https://api.meshy.ai/openapi/v1/balance', { headers: { authorization: 'Bearer ' + k } }),
+    pollinations: () => net('https://image.pollinations.ai/models', { headers: { authorization: 'Bearer ' + k } }),
     fal: () => net('https://queue.fal.run/fal-ai/nano-banana/requests/00000000-0000-0000-0000-000000000000/status', { headers: { authorization: 'Key ' + k } }),
   };
   try { const r = await tries[p](); return p === 'fal' ? r.status !== 401 && r.status !== 403 : r.ok; } catch { return false; }

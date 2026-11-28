@@ -86,7 +86,7 @@ export async function renderViz(root) {
       modelSel.append(g);
     }
     const usable = list.filter(P.usable);
-    modelSel.value = usable.some(m => m.id === cur) ? cur : (usable[0]?.id || '');
+    modelSel.value = usable.some(m => m.id === cur) ? cur : (usable.find(m => m.prov === 'site')?.id || usable.find(m => !m.badges?.includes('مجاني'))?.id || usable[0]?.id || '');
     paintModelOpts();
   }
   const curModel = () => P.allModels(mkind()).find(m => m.id === modelSel.value);
@@ -181,11 +181,13 @@ export async function renderViz(root) {
         const ok = P.connected(id), st = h('small', { class: ok ? 'ok-t' : 'muted' }, ok ? '✓ مربوط' : 'غير مربوط');
         const card = h('div', { class: 'panel vs-acc' }, h('div', { class: 'vs-acchead' }, h('b', {}, pv.name), st), h('p', { class: 'muted' }, pv.hint));
         if (id === 'site') { card.append(h('a', { href: '#/subscribe', class: 'btn ghost sm' }, 'تفعيل كود الاشتراك')); box.append(card); continue; }
+        if (id === 'free') { st.textContent = '✓ متاح للجميع'; st.className = 'ok-t'; box.append(card); continue; }
+        if (pv.optionalKey && !P.keys()[id]) { st.textContent = '✓ يعمل دون مفتاح'; st.className = 'ok-t'; }
         if (pv.oauth) { const b = h('button', { type: 'button', class: 'btn sm' }, 'تسجيل الدخول بحساب OpenRouter'); b.onclick = async () => { try { await P.openRouterLogin(); toast('تم ربط حسابك في OpenRouter.'); await refreshModels(); paint(); } catch (e) { toast(e.message, true); } }; card.append(b); }
         const inp = h('input', { class: 'input', type: 'password', dir: 'ltr', placeholder: ok ? '•••••••• (محفوظ)' : 'الصق مفتاح API هنا', autocomplete: 'off' });
         const save = h('button', { type: 'button', class: 'btn sm' }, 'حفظ واختبار');
         save.onclick = async () => { const v = inp.value.trim(); if (v.length < 10) return toast('المفتاح غير صحيح.', true); P.setKey(id, v); save.disabled = true; const good = await P.testKey(id); save.disabled = false; toast(good ? 'تم الربط بنجاح.' : 'حُفظ المفتاح، لكن تعذّر التحقق منه الآن. تأكد من صحته.', !good); await refreshModels(); paint(); };
-        const off = h('button', { type: 'button', class: 'btn ghost sm', disabled: !ok }, 'إلغاء الربط');
+        const off = h('button', { type: 'button', class: 'btn ghost sm', disabled: !P.keys()[id] }, 'إلغاء الربط');
         off.onclick = () => { P.setKey(id, ''); refreshModels(); paint(); };
         card.append(h('div', { class: 'row', style: { gap: '6px', flexWrap: 'wrap' } }, inp, save, off, h('a', { href: pv.url, target: '_blank', rel: 'noopener', class: 'btn ghost sm' }, ico('external-link', 14), 'احصل على مفتاح')));
         box.append(card);
@@ -268,8 +270,10 @@ export async function renderViz(root) {
   // «تابع بـ…»: قائمة منسدلة بالنماذج المتاحة لإكمال نفس الخطوة بالمدخلات نفسها
   function continueBox(n) {
     const s = h('select', { class: 'input', onclick: (e) => e.stopPropagation() });
-    const list = P.allModels(n.tool === 'v2v' ? 'v2v' : n.kind).filter(m => P.usable(m));
-    for (const m of list) s.append(h('option', { value: m.id, selected: m.id !== n.model?.id && !s.value }, m.name + (m.id === n.model?.id ? ' (نفسه)' : '')));
+    // النماذج المجانية أولًا عند توقف نموذج بسبب الحد
+    const list = P.allModels(n.tool === 'v2v' ? 'v2v' : n.kind).filter(m => P.usable(m)).sort((a, b) => (n.errCode === 'quota' ? (b.badges?.includes('مجاني') ? 1 : 0) - (a.badges?.includes('مجاني') ? 1 : 0) : 0));
+    for (const m of list) s.append(h('option', { value: m.id }, m.name + (m.id === n.model?.id ? ' (نفسه)' : '')));
+    s.value = (list.find(m => m.id !== n.model?.id) || list[0])?.id || '';
     const b = h('button', { type: 'button', class: 'btn sm', onclick: (e) => { e.stopPropagation(); retry(n, s.value); } }, 'تابع');
     return h('div', { class: 'vs-cont', onclick: (e) => e.stopPropagation() }, h('small', { class: 'no-t' }, n.error || 'تعذّر التنفيذ'), h('small', {}, 'تابع بـ:'), h('div', { class: 'row', style: { gap: '4px' } }, s, b));
   }
@@ -429,7 +433,7 @@ export async function renderViz(root) {
     } catch (e) {
       node.status = 'failed'; node.error = e.message; node.errCode = e.code; delete node.job;
       await S.saveProject(proj);
-      toast(e.code === 'quota' ? 'توقف النموذج بسبب حد الاستخدام. كل ما وصلت إليه محفوظ؛ اختر نموذجًا آخر من «تابع بـ» على البطاقة.' : e.message, true, 8000);
+      toast(e.code === 'quota' ? 'توقف النموذج بسبب حد الاستخدام. كل ما وصلت إليه محفوظ؛ اختر من «تابع بـ» على البطاقة نموذجًا آخر، والنماذج المجانية في أول القائمة.' : e.message, true, 8000);
     }
     busy--; paintBusy(); await drawGraph(); drawPreview();
   }
