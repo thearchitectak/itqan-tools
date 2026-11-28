@@ -1,6 +1,6 @@
 // وسيط لمزوّدي الذكاء الاصطناعي في استوديو Viz عندما يمنع المتصفح الاتصال المباشر (CORS).
 // يمرّر الطلب كما هو إلى عناوين محددة فقط، ومفتاح المستخدم يمر في الطلب نفسه ولا يُحفظ أو يُسجَّل.
-const ALLOW = ['image.pollinations.ai', 'gen.pollinations.ai', 'queue.fal.run', 'fal.run', 'rest.alpha.fal.ai', 'rest.fal.ai', 'api.meshy.ai', 'api.openai.com', 'openrouter.ai', 'generativelanguage.googleapis.com'];
+const ALLOW = ['image.pollinations.ai', 'gen.pollinations.ai', 'queue.fal.run', 'fal.run', 'rest.alpha.fal.ai', 'rest.fal.ai', 'api.meshy.ai', 'api.openai.com', 'openrouter.ai', 'generativelanguage.googleapis.com', 'api.cloudflare.com'];
 const PASS = ['authorization', 'content-type', 'x-goog-api-key', 'x-fal-object-lifecycle-preference', 'http-referer', 'x-title'];
 
 async function handle({ request }) {

@@ -23,16 +23,20 @@ export async function onRequestPost({ request, env }) {
   const lic = b.token ? await checkLicense(env, b.token, 'viz') : { ok: false };
   const key = lic.ok ? `vzf:${dayOf()}:${lic.rec.code}` : `vzfi:${dayOf()}:${clientIp(request)}`, limit = lic.ok ? 40 : 10;
   const used = Number(await env.ITQAN_KV?.get(key)) || 0;
-  if (used >= limit) return json({ error: `وصلت إلى الحد اليومي للنماذج المجانية (${limit} صورة). يتجدد غدًا، أو اربط حسابًا خاصًا بك.`, quota: true }, 429);
+  if (used >= limit) return json({ error: `وصلت إلى الحد اليومي للنماذج المجانية (${limit} صورة). يتجدد الساعة 3:00 فجرًا بتوقيت السعودية، أو اربط حساب Cloudflare المجاني الخاص بك من «الحسابات».`, quota: true }, 429);
   const w = Math.max(256, Math.min(1536, Math.round((+b.width || 1024) / 16) * 16)), h = Math.max(256, Math.min(1536, Math.round((+b.height || 1024) / 16) * 16));
   const form = new FormData();
   form.append('prompt', prompt); form.append('width', String(w)); form.append('height', String(h));
-  if (model === MODELS.dev) form.append('steps', '25');
+  if (model === MODELS.dev) form.append('steps', '20'); // أقل استهلاكًا للرصيد المشترك
   imgs.forEach((x, i) => form.append('input_image_' + i, b64ToBlob(x), 'in' + i));
   const fr = new Response(form);
   let out;
   try { out = await env.AI.run(model, { multipart: { body: fr.body, contentType: fr.headers.get('content-type') } }); }
-  catch (e) { const m = String(e?.message || e); return json({ error: 'تعذّر التوليد بالنموذج المجاني: ' + m.slice(0, 200), quota: /limit|quota|neuron|capacity|429/i.test(m) }, /limit|quota|neuron|429/i.test(m) ? 429 : 502); }
+  catch (e) {
+    const m = String(e?.message || e);
+    if (/neuron|allocation|4006|daily free/i.test(m)) return json({ error: 'نفد الرصيد اليومي المجاني المشترك لخادم إتقان (يستهلكه كل زوار الموقع)، ويتجدد الساعة 3:00 فجرًا بتوقيت السعودية. للاستخدام الكثير اربط حساب Cloudflare المجاني الخاص بك من «الحسابات» واحصل على رصيد يومي لك وحدك.', quota: true }, 429);
+    return json({ error: 'تعذّر التوليد بالنموذج المجاني: ' + m.slice(0, 200), quota: /limit|quota|capacity|429/i.test(m) }, /limit|quota|429/i.test(m) ? 429 : 502);
+  }
   const image = out?.image || out?.result?.image;
   if (!image) return err('لم يُرجع النموذج المجاني صورة.', 502);
   try { await env.ITQAN_KV?.put(key, String(used + 1), { expirationTtl: 90000 }); } catch { }

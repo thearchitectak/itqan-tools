@@ -83,7 +83,7 @@ export async function renderViz(root) {
     for (const m of list) (groups[m.prov] = groups[m.prov] || []).push(m);
     for (const [prov, ms] of Object.entries(groups)) {
       const ok = P.connected(prov), g = h('optgroup', { label: P.PROVIDERS[prov]?.short + (ok ? '' : ' — غير مربوط') });
-      for (const m of ms) g.append(h('option', { value: m.id, disabled: !ok }, '\u2068' + m.name + '\u2069' + (m.cost ? ' — \u2068' + m.cost + '\u2069' : '')));
+      for (const m of ms) { const u = P.usable(m); g.append(h('option', { value: m.id, disabled: !u }, '\u2068' + m.name + '\u2069' + (ok && !u ? ' — يحتاج مفتاحًا مجانيًا' : m.cost ? ' — \u2068' + m.cost + '\u2069' : ''))); }
       modelSel.append(g);
     }
     const usable = list.filter(P.usable);
@@ -183,11 +183,13 @@ export async function renderViz(root) {
         const card = h('div', { class: 'panel vs-acc' }, h('div', { class: 'vs-acchead' }, h('b', {}, pv.name), st), h('p', { class: 'muted' }, pv.hint));
         if (id === 'site') { card.append(h('a', { href: '#/subscribe', class: 'btn ghost sm' }, 'تفعيل كود الاشتراك')); box.append(card); continue; }
         if (id === 'free') { st.textContent = '✓ متاح للجميع'; st.className = 'ok-t'; box.append(card); continue; }
-        if (pv.optionalKey && !P.keys()[id]) { st.textContent = '✓ يعمل دون مفتاح'; st.className = 'ok-t'; }
+        if (pv.optionalKey && !P.keys()[id]) { st.textContent = 'يعمل جزئيًا دون مفتاح'; st.className = 'muted'; }
         if (pv.oauth) { const b = h('button', { type: 'button', class: 'btn sm' }, 'تسجيل الدخول بحساب OpenRouter'); b.onclick = async () => { try { await P.openRouterLogin(); toast('تم ربط حسابك في OpenRouter.'); await refreshModels(); paint(); } catch (e) { toast(e.message, true); } }; card.append(b); }
-        const inp = h('input', { class: 'input', type: 'password', dir: 'ltr', placeholder: ok ? '•••••••• (محفوظ)' : 'الصق مفتاح API هنا', autocomplete: 'off' });
+        const saved = !!P.keys()[id];
+        const ins = (pv.fields || [['key', 'مفتاح API']]).map(([, lb]) => h('input', { class: 'input', type: 'password', dir: 'ltr', placeholder: saved ? lb + ' •••• (محفوظ)' : (pv.fields ? lb : 'الصق مفتاح API هنا'), autocomplete: 'off' }));
+        const inp = ins.length > 1 ? h('div', { class: 'row', style: { gap: '6px', flex: '1 1 100%' } }, ...ins) : ins[0];
         const save = h('button', { type: 'button', class: 'btn sm' }, 'حفظ واختبار');
-        save.onclick = async () => { const v = inp.value.trim(); if (v.length < 10) return toast('المفتاح غير صحيح.', true); P.setKey(id, v); save.disabled = true; const good = await P.testKey(id); save.disabled = false; toast(good ? 'تم الربط بنجاح.' : 'حُفظ المفتاح، لكن تعذّر التحقق منه الآن. تأكد من صحته.', !good); await refreshModels(); paint(); };
+        save.onclick = async () => { const vals = ins.map(x => x.value.trim()); if (vals.some(v => v.length < 10)) return toast(pv.fields ? 'أكمل الحقلين بشكل صحيح.' : 'المفتاح غير صحيح.', true); const v = vals.join('|'); P.setKey(id, v); save.disabled = true; const good = await P.testKey(id); save.disabled = false; toast(good ? 'تم الربط بنجاح.' : 'حُفظ المفتاح، لكن تعذّر التحقق منه الآن. تأكد من صحته.', !good); await refreshModels(); paint(); };
         const off = h('button', { type: 'button', class: 'btn ghost sm', disabled: !P.keys()[id] }, 'إلغاء الربط');
         off.onclick = () => { P.setKey(id, ''); refreshModels(); paint(); };
         card.append(h('div', { class: 'row', style: { gap: '6px', flexWrap: 'wrap' } }, inp, save, off, h('a', { href: pv.url, target: '_blank', rel: 'noopener', class: 'btn ghost sm' }, ico('external-link', 14), 'احصل على مفتاح')));
@@ -226,42 +228,97 @@ export async function renderViz(root) {
   canvas.ondragleave = () => canvas.classList.remove('drag');
   canvas.ondrop = (e) => { e.preventDefault(); canvas.classList.remove('drag'); addFiles([...e.dataTransfer.files]); };
 
-  // تخطيط شجري: كل مصدر في صف، والنتائج إلى جانبه
+  // تخطيط شجري تلقائي (كل مصدر في صف والنتائج إلى جانبه)، ومن تسحب بطاقته تبقى حيث وضعتها
+  const W = 230, CARD_H = 250, GX = 70, GY = 34, PAD = 40;
+  let pos = {};
   async function drawGraph() {
     graph.querySelectorAll('.vs-node').forEach(x => x.remove());
     svg.innerHTML = '';
     const nodes = proj?.nodes || [];
     empty.classList.toggle('hidden', nodes.length > 0);
     if (!nodes.length) return;
-    const W = 230, Hh = 250, GX = 70, GY = 34, pos = {};
-    let row = 0;
-    const place = (n, d) => { const kids = S.children(proj, n.id); if (!kids.length) { pos[n.id] = { x: d, y: row++ }; return; } kids.forEach(k => place(k, d + 1)); const ys = kids.map(k => pos[k.id].y); pos[n.id] = { x: d, y: (Math.min(...ys) + Math.max(...ys)) / 2 }; };
+    const grid = {}; let row = 0;
+    const place = (n, d) => { const kids = S.children(proj, n.id); if (!kids.length) { grid[n.id] = { x: d, y: row++ }; return; } kids.forEach(k => place(k, d + 1)); const ys = kids.map(k => grid[k.id].y); grid[n.id] = { x: d, y: (Math.min(...ys) + Math.max(...ys)) / 2 }; };
     nodes.filter(n => !n.parent || !S.nodeOf(proj, n.parent)).forEach(n => { place(n, 0); row += 0.25; });
-    const maxX = Math.max(...Object.values(pos).map(p => p.x)), maxY = Math.max(...Object.values(pos).map(p => p.y));
-    graph.style.width = (maxX + 1) * (W + GX) + 'px'; graph.style.height = (maxY + 1) * (Hh + GY) + 'px';
-    svg.setAttribute('width', graph.style.width); svg.setAttribute('height', graph.style.height);
-    const X = (p) => p.x * (W + GX), Y = (p) => p.y * (Hh + GY);
+    pos = {};
+    for (const n of nodes) { const g = grid[n.id]; if (!g) continue; pos[n.id] = n.pos && Number.isFinite(n.pos.x) ? { x: Math.max(0, n.pos.x), y: Math.max(0, n.pos.y) } : { x: g.x * (W + GX), y: g.y * (CARD_H + GY) }; }
+    sizeGraph();
     for (const n of nodes) {
       const p = pos[n.id]; if (!p) continue;
       const card = await nodeCard(n);
-      card.style.insetInlineStart = X(p) + 'px'; card.style.top = Y(p) + 'px';
+      card.style.insetInlineStart = p.x + 'px'; card.style.top = p.y + 'px';
+      makeDraggable(card, n);
       graph.append(card);
     }
-    // إعادة رسم الأسلاك بعد معرفة العرض الفعلي
-    requestAnimationFrame(() => { if (graph.offsetWidth) redrawWires(pos, X, Y, W); });
+    requestAnimationFrame(() => { if (graph.offsetWidth) redrawWires(); });
   }
-  function redrawWires(pos, X, Y, W) {
+  function sizeGraph() {
+    const ps = Object.values(pos); if (!ps.length) return;
+    graph.style.width = Math.max(...ps.map(p => p.x)) + W + PAD + 'px'; graph.style.height = Math.max(...ps.map(p => p.y)) + CARD_H + PAD + 'px';
+    svg.setAttribute('width', graph.style.width); svg.setAttribute('height', graph.style.height);
+  }
+  function redrawWires() {
     svg.innerHTML = ''; const rtl = getComputedStyle(graph).direction === 'rtl', GW = graph.offsetWidth;
+    svg.setAttribute('width', GW); svg.setAttribute('height', graph.offsetHeight);
     for (const n of proj.nodes) {
       const p = pos[n.id], a = n.parent && pos[n.parent]; if (!p || !a) continue;
-      const x1 = rtl ? GW - X(a) - W : X(a) + W, x2 = rtl ? GW - X(p) : X(p), y1 = Y(a) + 110, y2 = Y(p) + 110, c = rtl ? -35 : 35;
+      const aRight = a.x + W <= p.x, aLeft = p.x + W <= a.x; // اتجاه السلك حسب موضع البطاقتين
+      let x1, x2;
+      if (aRight || (!aLeft && a.x <= p.x)) { x1 = a.x + W; x2 = p.x; } else { x1 = a.x; x2 = p.x + W; }
+      if (rtl) { x1 = GW - x1; x2 = GW - x2; }
+      const y1 = a.y + 110, y2 = p.y + 110, c = (x2 > x1 ? 1 : -1) * Math.max(35, Math.abs(x2 - x1) / 2);
       const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', `M${x1},${y1} C${x1 + c},${y1} ${x2 - c},${y2} ${x2},${y2}`); svg.append(path);
     }
   }
+  // سحب البطاقات بحرية: يحفظ الموضع في المشروع، والنقرة دون سحب تبقى تحديدًا عاديًا
+  let justDragged = false;
+  function makeDraggable(card, n) {
+    card.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || e.target.closest('select,button,input,textarea,a')) return;
+      e.preventDefault();
+      const rtl = getComputedStyle(graph).direction === 'rtl', sx = e.clientX, sy = e.clientY, start = { ...pos[n.id] };
+      let moved = false;
+      const mv = (ev) => {
+        const dx = (ev.clientX - sx) * (rtl ? -1 : 1), dy = ev.clientY - sy;
+        if (!moved && Math.hypot(dx, dy) < 5) return;
+        if (!moved) { moved = true; card.classList.add('dragging'); }
+        pos[n.id] = { x: Math.max(0, Math.round(start.x + dx)), y: Math.max(0, Math.round(start.y + dy)) };
+        card.style.insetInlineStart = pos[n.id].x + 'px'; card.style.top = pos[n.id].y + 'px';
+        sizeGraph(); redrawWires();
+        // تمرير تلقائي عند الاقتراب من حافة اللوحة
+        const r = canvas.getBoundingClientRect(), edge = 40;
+        if (ev.clientY > r.bottom - edge) canvas.scrollTop += 14; else if (ev.clientY < r.top + edge) canvas.scrollTop -= 14;
+        if (ev.clientX > r.right - edge) canvas.scrollLeft += 14; else if (ev.clientX < r.left + edge) canvas.scrollLeft -= 14;
+      };
+      const up = async () => {
+        window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up);
+        if (!moved) return;
+        card.classList.remove('dragging'); justDragged = true; setTimeout(() => { justDragged = false; }, 0);
+        n.pos = { ...pos[n.id] }; await S.saveProject(proj);
+      };
+      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+    });
+  }
+  // تحريك اللوحة نفسها بالسحب على المساحة الفارغة
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('.vs-node,.vs-cvtools') || !(proj?.nodes?.length)) return;
+    e.preventDefault();
+    const sx = e.clientX, sy = e.clientY, sl = canvas.scrollLeft, st = canvas.scrollTop;
+    canvas.classList.add('panning');
+    const mv = (ev) => { canvas.scrollLeft = sl - (ev.clientX - sx); canvas.scrollTop = st - (ev.clientY - sy); };
+    const up = () => { canvas.classList.remove('panning'); window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+  });
+  async function autoArrange() {
+    if (!proj?.nodes?.length) return;
+    proj.nodes.forEach(n => { delete n.pos; }); await S.saveProject(proj); await drawGraph();
+    toast('أُعيد ترتيب البطاقات تلقائيًا.');
+  }
+  const arrangeBtn = h('button', { type: 'button', class: 'vs-cvtools btn light sm', title: 'إعادة ترتيب كل البطاقات تلقائيًا (يلغي الترتيب اليدوي)', onclick: autoArrange }, ico('layout-grid', 14), 'ترتيب تلقائي');
   async function nodeCard(n) {
     const isVid = (n.mime || '').startsWith('video/') || n.kind === 'video';
     const thumb = n.thumb ? h('img', { src: await mediaUrl(n.thumb), alt: '' }) : h('div', { class: 'vs-ph' }, n.status === 'running' ? h('span', { class: 'spin' }) : ico(n.kind === '3d' ? 'box' : n.kind === 'video' ? 'video' : 'image', 30));
-    const card = h('div', { class: 'vs-node' + (n.id === sel ? ' on' : '') + (n.status === 'failed' ? ' bad' : '') + (n.status === 'running' ? ' run' : ''), onclick: () => { sel = n.id; graph.querySelectorAll('.vs-node').forEach(x => x.classList.toggle('on', x === card)); drawPreview(); } },
+    const card = h('div', { class: 'vs-node' + (n.id === sel ? ' on' : '') + (n.status === 'failed' ? ' bad' : '') + (n.status === 'running' ? ' run' : ''), onclick: () => { if (justDragged) return; sel = n.id; graph.querySelectorAll('.vs-node').forEach(x => x.classList.toggle('on', x === card)); drawPreview(); } },
       h('div', { class: 'vs-thumb' }, thumb, isVid && n.status === 'ok' ? h('span', { class: 'vs-play' }, ico('play', 22)) : null),
       h('b', {}, n.kind === 'source' ? 'المصدر' : n.model?.name || ''), n.toolName ? h('small', { class: 'muted' }, n.toolName) : null,
       n.status === 'running' ? h('small', { class: 'vs-st' }, n.progress || 'جارٍ التنفيذ…') : null);
@@ -704,7 +761,7 @@ export async function renderViz(root) {
   root.append(h('div', { class: 'vs-app' },
     h('div', { class: 'vs-top' }, ico('sparkles', 20), title, h('div', { class: 'vs-topbtns' }, addSm, projBtn, saveBtn, boardBtn, accBtn, setBtn), fileIn),
     h('div', { class: 'vs-main' },
-      h('div', { class: 'vs-left' }, canvas),
+      h('div', { class: 'vs-left' }, canvas, arrangeBtn),
       h('aside', { class: 'vs-side' }, h('div', { class: 'vs-pv' }, preview, pvBar), kindTabs, imgPanel))));
 
   paintAll();

@@ -6,8 +6,11 @@ import { GUARD, GUARD_SHORT } from './prompts.js';
 
 /* ---------------- المزوّدون ---------------- */
 export const PROVIDERS = {
-  free: { name: 'نماذج مجانية مفتوحة المصدر (FLUX.2 على خادم إتقان)', short: 'مجاني — إتقان', kinds: ['image'], key: false, free: true, hint: 'تعمل مجانًا دون أي حساب، بحد يومي معقول. مناسبة للمتابعة عند انتهاء حد النماذج الأخرى.' },
-  pollinations: { name: 'Pollinations (مجاني)', short: 'Pollinations', kinds: ['image'], key: true, optionalKey: true, free: true, url: 'https://enter.pollinations.ai', hint: 'منصة مفتوحة تتيح نماذج صور مجانية. تعمل دون مفتاح بحدود بسيطة، والمفتاح المجاني من حسابك يرفع الحدود.' },
+  free: { name: 'نماذج مجانية مفتوحة المصدر (FLUX.2 على خادم إتقان)', short: 'مجاني — إتقان', kinds: ['image'], key: false, free: true, hint: 'تعمل دون أي حساب، لكن رصيدها اليومي مشترك بين كل زوار الموقع فينفد سريعًا. يتجدد يوميًا الساعة 3:00 فجرًا بتوقيت السعودية. للاستخدام اليومي الكثير اربط حساب Cloudflare الخاص بك (مجاني) أدناه.' },
+  cloudflare: { name: 'حسابك في Cloudflare — FLUX.2 مجانًا (موصى به)', short: 'Cloudflare (حسابك)', kinds: ['image'], key: true, free: true, fields: [['acc', 'Account ID'], ['tok', 'API Token']], url: 'https://dash.cloudflare.com/profile/api-tokens',
+    hint: 'حساب Cloudflare المجاني يمنحك رصيدًا يوميًا خاصًا بك وحدك (10,000 Neuron) يتجدد كل يوم الساعة 3:00 فجرًا بتوقيت السعودية: نحو 80 صورة يوميًا بـ Klein، أو 6 بـ Klein 9B، أو صورتين بـ Dev. الخطوات: أنشئ حسابًا مجانيًا في dash.cloudflare.com ← انسخ Account ID من صفحة Workers AI ← أنشئ API Token من قالب «Workers AI» ← الصقهما هنا.' },
+  pollinations: { name: 'Pollinations (مجاني بمفتاح مجاني)', short: 'Pollinations', kinds: ['image'], key: true, optionalKey: true, free: true, url: 'https://enter.pollinations.ai',
+    hint: 'دون مفتاح يعمل نموذج «FLUX من النص» فقط (صورة كل 45 ثانية). سجّل مجانًا في enter.pollinations.ai وأنشئ مفتاحًا لتفتح نماذج تحرير الصور (Kontext و Klein و Wan و GPT Image) برصيد Pollen يومي مجاني يتجدد كل يوم.' },
   site: { name: 'رصيد إتقان (كود الاشتراك)', short: 'إتقان', kinds: ['image', 'text'], key: false, hint: 'يعمل بكود اشتراكك في الموقع دون أي حساب خارجي، ضمن حدك اليومي.' },
   google: { name: 'Google AI Studio (Gemini و Nano Banana)', short: 'Google', kinds: ['image', 'text'], key: true, url: 'https://aistudio.google.com/apikey', hint: 'أنشئ مفتاحًا مجانيًا من Google AI Studio والصقه هنا.' },
   openrouter: { name: 'OpenRouter (عشرات النماذج بحساب واحد)', short: 'OpenRouter', kinds: ['image', 'text'], key: true, oauth: true, url: 'https://openrouter.ai/keys', hint: 'سجّل الدخول بحسابك في OpenRouter بضغطة واحدة، والرصيد من حسابك.' },
@@ -21,13 +24,17 @@ export const PROVIDERS = {
 const B = { p: 'دقيق', q: 'جودة', f: 'سريع', c: 'اقتصادي', a: 'صوت', e: 'بداية ونهاية', r: 'عناصر ثابتة' };
 export const DEFAULT_MODELS = [
   // الصور — مجانية
-  { id: 'free-klein', prov: 'free', kind: 'image', name: 'FLUX.2 Klein', model: 'klein', fam: 'cf', badges: ['مجاني', B.f], refs: 3, aspect: true, cost: 'مجاني' },
-  { id: 'free-klein9', prov: 'free', kind: 'image', name: 'FLUX.2 Klein 9B', model: 'klein9', fam: 'cf', badges: ['مجاني', B.q], refs: 3, aspect: true, cost: 'مجاني' },
-  { id: 'free-dev', prov: 'free', kind: 'image', name: 'FLUX.2 Dev (أبطأ وأدق)', model: 'dev', fam: 'cf', badges: ['مجاني', B.p], refs: 3, aspect: true, cost: 'مجاني' },
-  { id: 'pol-kontext', prov: 'pollinations', kind: 'image', name: 'FLUX Kontext — Pollinations', model: 'kontext', fam: 'pol', badges: ['مجاني', B.p], aspect: true, cost: 'مجاني' },
-  { id: 'pol-nb', prov: 'pollinations', kind: 'image', name: 'Nano Banana — Pollinations', model: 'nanobanana', fam: 'pol', badges: ['مجاني', B.q], aspect: true, cost: 'مجاني بحدود' },
-  { id: 'pol-seedream', prov: 'pollinations', kind: 'image', name: 'Seedream — Pollinations', model: 'seedream', fam: 'pol', badges: ['مجاني'], aspect: true, cost: 'مجاني بحدود' },
-  { id: 'pol-flux', prov: 'pollinations', kind: 'image', name: 'FLUX (إنشاء من النص) — Pollinations', model: 'flux', fam: 'pol', badges: ['مجاني', B.f], aspect: true, t2iOnly: true, cost: 'مجاني' },
+  { id: 'cf-klein', prov: 'cloudflare', kind: 'image', name: 'FLUX.2 Klein — حسابك', model: 'klein', fam: 'cf', badges: ['مجاني', B.f], refs: 3, aspect: true, cost: '≈ 80 صورة يوميًا' },
+  { id: 'cf-klein9', prov: 'cloudflare', kind: 'image', name: 'FLUX.2 Klein 9B — حسابك', model: 'klein9', fam: 'cf', badges: ['مجاني', B.q], refs: 3, aspect: true, cost: '≈ 6 صور يوميًا' },
+  { id: 'cf-dev', prov: 'cloudflare', kind: 'image', name: 'FLUX.2 Dev — حسابك (أدق)', model: 'dev', fam: 'cf', badges: ['مجاني', B.p], refs: 3, aspect: true, cost: '≈ صورتان يوميًا' },
+  { id: 'free-klein', prov: 'free', kind: 'image', name: 'FLUX.2 Klein', model: 'klein', fam: 'cf', badges: ['مجاني', B.f], refs: 3, aspect: true, cost: 'رصيد مشترك' },
+  { id: 'free-klein9', prov: 'free', kind: 'image', name: 'FLUX.2 Klein 9B', model: 'klein9', fam: 'cf', badges: ['مجاني', B.q], refs: 3, aspect: true, cost: 'رصيد مشترك' },
+  { id: 'free-dev', prov: 'free', kind: 'image', name: 'FLUX.2 Dev (أبطأ وأدق)', model: 'dev', fam: 'cf', badges: ['مجاني', B.p], refs: 3, aspect: true, cost: 'رصيد مشترك — مكلف' },
+  { id: 'pol-kontext', prov: 'pollinations', kind: 'image', name: 'FLUX Kontext — Pollinations', model: 'kontext', fam: 'pol', needKey: true, badges: ['مجاني', B.p], aspect: true, cost: 'بمفتاح مجاني' },
+  { id: 'pol-klein', prov: 'pollinations', kind: 'image', name: 'FLUX.2 Klein — Pollinations', model: 'klein', fam: 'pol', needKey: true, badges: ['مجاني', B.f], aspect: true, cost: 'بمفتاح مجاني' },
+  { id: 'pol-wan', prov: 'pollinations', kind: 'image', name: 'Wan 2.7 Image — Pollinations', model: 'wan-image', fam: 'pol', needKey: true, badges: ['مجاني', B.q], aspect: true, cost: 'بمفتاح مجاني' },
+  { id: 'pol-gpt', prov: 'pollinations', kind: 'image', name: 'GPT Image Mini — Pollinations', model: 'gptimage', fam: 'pol', needKey: true, badges: ['مجاني'], aspect: true, cost: 'بمفتاح مجاني' },
+  { id: 'pol-flux', prov: 'pollinations', kind: 'image', name: 'FLUX (إنشاء من النص) — Pollinations', model: 'flux', fam: 'pol', badges: ['مجاني', B.f], aspect: true, t2iOnly: true, cost: 'دون مفتاح' },
   // ChatGPT (OpenAI)
   { id: 'oa-gpt-image-2', prov: 'openai', kind: 'image', model: 'gpt-image-2', name: 'GPT Image 2 (ChatGPT)', badges: [B.q, B.p], refs: 9, mask: true, aspect: true },
   { id: 'oa-gpt-image-1.5', prov: 'openai', kind: 'image', model: 'gpt-image-1.5', name: 'GPT Image 1.5', badges: [B.q], refs: 9, mask: true, aspect: true },
@@ -70,10 +77,10 @@ const KK = 'itq-vz-keys';
 export const keys = () => { try { return JSON.parse(localStorage.getItem(KK) || '{}'); } catch { return {}; } };
 export function setKey(p, v) { const k = keys(); if (v) k[p] = v; else delete k[p]; try { localStorage.setItem(KK, JSON.stringify(k)); } catch { } dynamic = dynamic.filter(m => m.prov !== p); }
 export const connected = (p) => p === 'site' || p === 'free' || (PROVIDERS[p]?.optionalKey) ? true : !!keys()[p];
-export const usable = (m) => connected(m.prov);
+export const usable = (m) => connected(m.prov) && !(m.needKey && !keys()[m.prov]);
 
 /* ---------------- الشبكة: مباشر ثم عبر خادم الموقع ---------------- */
-const viaProxy = new Set();
+const viaProxy = new Set(['api.cloudflare.com']); // واجهة Cloudflare لا تسمح بالاتصال من المتصفح مباشرة
 async function net(url, init = {}) {
   const host = new URL(url).hostname;
   if (!viaProxy.has(host)) {
@@ -153,6 +160,7 @@ export async function run(model, task, { onStatus, onJob, signal } = {}) {
   if (!connected(prov)) throw new AIError(`اربط حسابك في ${PROVIDERS[prov]?.short || prov} أولًا من «الحسابات».`, 'auth', prov);
   if (prov === 'site') return runSite(model, task, onStatus);
   if (prov === 'free') return runFree(model, task, onStatus);
+  if (prov === 'cloudflare') return runCloudflare(model, task, onStatus);
   if (prov === 'pollinations') return runPollinations(model, task, onStatus);
   if (prov === 'google') return runGoogle(model, task, onStatus);
   if (prov === 'openrouter') return runOpenRouter(model, task, onStatus);
@@ -293,8 +301,10 @@ async function runFree(m, t, onStatus) {
 }
 /* ---- Pollinations (مجاني، المفتاح اختياري) ---- */
 async function runPollinations(m, t, onStatus) {
+  const key = keys().pollinations;
+  if (m.needKey && !key) throw new AIError('هذا النموذج يحتاج مفتاح Pollinations المجاني. سجّل في enter.pollinations.ai وأنشئ مفتاحًا ثم الصقه في «الحسابات».', 'auth', 'pollinations');
   onStatus?.('جارٍ تجهيز الصورة…');
-  const { w, h } = await sizeFor(t);
+  const { w, h } = await sizeFor(t, key ? 1024 : 768);
   let imageUrl = '';
   if (t.image && !m.t2iOnly) {
     const x = await splitData(await fitImage(t.image, 1280, 'image/jpeg'));
@@ -304,15 +314,47 @@ async function runPollinations(m, t, onStatus) {
   }
   const out = [];
   for (let i = 0; i < (t.n || 1); i++) {
-    onStatus?.('جارٍ التوليد بالنموذج المجاني…');
+    onStatus?.(key ? 'جارٍ التوليد عبر Pollinations…' : 'جارٍ التوليد (الطابور المجاني قد يستغرق دقيقة)…');
     const q = new URLSearchParams({ model: m.model, width: w, height: h, nologo: 'true', enhance: 'false', private: 'true', seed: String(Math.floor(Math.random() * 1e9)) });
     if (imageUrl) q.set('image', imageUrl);
     const pr = t.prompt.length > 1800 ? t.prompt.replace(GUARD, GUARD_SHORT) : t.prompt;
-    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(pr.slice(0, 1900))}?${q}`;
-    const H = keys().pollinations ? { authorization: 'Bearer ' + keys().pollinations } : {};
-    const r = await net(url, { headers: H });
+    // بمفتاح: الواجهة الحديثة gen.pollinations.ai (كل النماذج المجانية)، ودونه: الواجهة الكلاسيكية (FLUX فقط)
+    const url = key ? `https://gen.pollinations.ai/image/${encodeURIComponent(pr.slice(0, 1900))}?${q}` : `https://image.pollinations.ai/prompt/${encodeURIComponent(pr.slice(0, 1900))}?${q}`;
+    const r = await net(url, { headers: key ? { authorization: 'Bearer ' + key } : {} });
+    if (r.status === 402 || r.status === 429) { if (out.length) break; throw new AIError(key ? 'انتهى رصيد Pollen المجاني لهذا اليوم في حسابك، ويتجدد تلقائيًا كل يوم. تابع بنموذج آخر الآن.' : 'الطابور المجاني دون مفتاح يسمح بصورة كل 45 ثانية تقريبًا. انتظر قليلًا ثم أعد المحاولة، أو أضف مفتاحًا مجانيًا.', 'quota', 'pollinations'); }
     if (!r.ok || !(r.headers.get('content-type') || '').startsWith('image/')) { if (out.length) break; await fail('pollinations', r); }
     out.push(await r.blob());
+  }
+  return { images: out };
+}
+
+/* ---- حساب Cloudflare الخاص بالمستخدم: Workers AI برصيده اليومي المجاني ---- */
+const CF_MODELS = { klein: 'flux-2-klein-4b', klein9: 'flux-2-klein-9b', dev: 'flux-2-dev' };
+const cfCred = () => { const [acc, tok] = String(keys().cloudflare || '').split('|'); return { acc: (acc || '').trim(), tok: (tok || '').trim() }; };
+async function runCloudflare(m, t, onStatus) {
+  const { acc, tok } = cfCred(); if (!acc || !tok) throw new AIError('أدخل Account ID و API Token من حساب Cloudflare في «الحسابات».', 'auth', 'cloudflare');
+  const { w, h } = await sizeFor(t);
+  const inSize = m.model === 'dev' ? 512 : 1024;
+  const imgs = [t.image, ...(t.refs || []).slice(0, 3)].filter(Boolean);
+  const blobs = await Promise.all(imgs.map((b, i) => fitImage(b, i ? Math.min(inSize, 768) : inSize, 'image/jpeg')));
+  const url = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(acc)}/ai/run/@cf/black-forest-labs/${CF_MODELS[m.model] || CF_MODELS.klein}`;
+  const out = [];
+  for (let i = 0; i < (t.n || 1); i++) {
+    onStatus?.('جارٍ التوليد في حسابك على Cloudflare…');
+    const f = new FormData();
+    f.append('prompt', t.prompt.slice(0, 4000)); f.append('width', String(w)); f.append('height', String(h));
+    if (m.model === 'dev') f.append('steps', '25');
+    blobs.forEach((b, k) => f.append('input_image_' + k, b, 'in' + k + '.jpg'));
+    const r = await net(url, { method: 'POST', headers: { authorization: 'Bearer ' + tok }, body: f });
+    const d = await r.json().catch(() => null);
+    const img = d?.result?.image || d?.image;
+    if (!r.ok || !img) {
+      if (out.length) break;
+      const msg = d?.errors?.map(e => e.message).join(' — ') || d?.error || r.statusText || 'تعذّر التوليد';
+      if (/neuron|allocation|daily|limit|quota|4006/i.test(msg) || r.status === 429) throw new AIError('انتهى رصيدك اليومي المجاني في Cloudflare، ويتجدد الساعة 3:00 فجرًا بتوقيت السعودية. جرّب Klein الأقل استهلاكًا أو تابع بنموذج آخر.', 'quota', 'cloudflare');
+      throw new AIError(`${MSG[classify('cloudflare', r.status, msg)]}: ${msg}`.slice(0, 400), classify('cloudflare', r.status, msg), 'cloudflare');
+    }
+    out.push(await (await fetch('data:image/png;base64,' + img)).blob());
   }
   return { images: out };
 }
@@ -504,7 +546,8 @@ export async function testKey(p) {
     openrouter: () => net('https://openrouter.ai/api/v1/key', { headers: { authorization: 'Bearer ' + k } }),
     openai: () => net('https://api.openai.com/v1/models', { headers: { authorization: 'Bearer ' + k } }),
     meshy: () => net('https://api.meshy.ai/openapi/v1/balance', { headers: { authorization: 'Bearer ' + k } }),
-    pollinations: () => net('https://image.pollinations.ai/models', { headers: { authorization: 'Bearer ' + k } }),
+    pollinations: () => net('https://gen.pollinations.ai/account/balance', { headers: { authorization: 'Bearer ' + k } }),
+    cloudflare: () => { const { acc, tok } = cfCred(); return net(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(acc)}/ai/models/search?per_page=1`, { headers: { authorization: 'Bearer ' + tok } }); },
     fal: () => net('https://queue.fal.run/fal-ai/nano-banana/requests/00000000-0000-0000-0000-000000000000/status', { headers: { authorization: 'Key ' + k } }),
   };
   try { const r = await tries[p](); return p === 'fal' ? r.status !== 401 && r.status !== 403 : r.ok; } catch { return false; }
