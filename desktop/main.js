@@ -108,6 +108,8 @@ function createWindow() {
   // الروابط الخارجية تُفتح في المتصفح، ونوافذ المعاينة الداخلية (blob) تبقى داخل البرنامج
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith(ORIGIN) || url.startsWith('blob:') || url === 'about:blank') return { action: 'allow', overrideBrowserWindowOptions: { icon: iconPath(), autoHideMenuBar: true } };
+    // نافذة تسجيل الدخول بحساب OpenRouter داخل البرنامج (تعود إلى صفحة الموقع التي ترسل الرمز إلى الاستوديو)
+    if (url.startsWith('https://openrouter.ai/auth')) return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 720, icon: iconPath(), autoHideMenuBar: true, webPreferences: { contextIsolation: true, sandbox: true } } };
     if (/^https?:|^mailto:/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });

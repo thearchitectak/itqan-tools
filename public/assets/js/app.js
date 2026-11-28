@@ -227,7 +227,7 @@ async function renderTool(id) {
     else if (id === 'desktop-app') { const m = await import('./render/desktop.js'); body.innerHTML = ''; await m.renderDesktopApp(body); }
     else if (id === 'ps-library') { const m = await import('./render/pslibrary.js'); body.innerHTML = ''; m.renderPsLibrary(body); }
     else if (id === 'font-maker') { const m = await import('./fontmaker/ui.js'); body.innerHTML = ''; await m.renderFontMaker(body); }
-    else if (id === 'viz') { const m = await import('./viz.js'); body.innerHTML = ''; m.renderViz(body); }
+    else if (id === 'viz') { const m = await import('./vz/studio.js'); body.innerHTML = ''; await m.renderViz(body); }
     else if (id === 'remove-watermark') { const m = await import('./pdfclean/ui.js'); body.innerHTML = ''; m.renderWatermark(body); }
     else if (id === 'omr') { const m = await import('./omr/omr.js'); body.innerHTML = ''; m.renderOmr(body, t); }
     else if (id === 'feasibility') { const m = await import('./feasibility.js'); body.innerHTML = ''; m.renderFeasibility(body, t, CONFIG); }
