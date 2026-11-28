@@ -1,0 +1,65 @@
+{
+  "name": "itqan-tools-desktop",
+  "productName": "ITQAN Tools",
+  "version": "1.0.0",
+  "description": "أدوات إتقان لسطح المكتب — المهندس/ أحمد خالد",
+  "author": "Eng. Ahmed Khaled",
+  "license": "MIT",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "prepare-site": "node scripts/prepare.mjs",
+    "start": "node scripts/prepare.mjs && electron .",
+    "dist": "node scripts/prepare.mjs && electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.itqan.tools",
+    "productName": "ITQAN Tools",
+    "copyright": "© Eng. Ahmed Khaled",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "app-config.json",
+      "site/**/*",
+      "build/icon.png"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "ITQAN_Tools_Setup_${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "ITQAN Tools",
+      "uninstallDisplayName": "ITQAN Tools",
+      "installerLanguages": [
+        "ar_SA",
+        "en_US"
+      ],
+      "language": "1025",
+      "include": "build/installer.nsh",
+      "runAfterFinish": true
+    },
+    "publish": null
+  }
+}

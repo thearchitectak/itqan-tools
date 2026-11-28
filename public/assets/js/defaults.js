@@ -90,6 +90,7 @@ export const BUILTIN_TOOLS = [
   { id: 'tex-maps', category: 'render', icon: 'layers', color: '#7c3aed', title: 'تحويل صورة الخامة إلى خرائط', desc: 'حوّل صورة أي خامة إلى خرائط Normal و Roughness و Displacement و AO متكررة دون فواصل، مع الشرح لـ Corona و V-Ray.' },
 
   { id: 'revit-tools', category: 'revit', icon: 'building-2', color: '#1d4ed8', badge: 'احترافية', paid: true, title: 'أدوات إتقان لـ Revit', desc: 'إضافة لـ Revit (عبر pyRevit) بتبويب خاص: ترقيم الغرف والأبواب، أرضيات وأسقف من الغرف، جدول الغرف إلى Excel، إنشاء اللوحات دفعة واحدة، تصدير PDF و DWG، وحذف المساقط غير المستخدمة.' },
+  { id: 'desktop-app', category: 'custom', icon: 'monitor-down', color: '#0f766e', badge: 'جديد', title: 'برنامج أدوات إتقان لسطح المكتب', desc: 'كل أدوات الموقع في برنامج ويندوز يعمل دون إنترنت، مع مركز تنزيلات يحمّل أحدث بلجنات ماكس و Revit ومدير المشاريع بكودك مباشرة من أيقونة على سطح المكتب.' },
   { id: 'ps-library', category: 'photoshop', icon: 'swatch-book', color: '#db2777', badge: 'جديد', title: 'مكتبة المصمم لـ Photoshop', desc: 'كل ما يحتاجه المصمم في مكان واحد: آلاف الخطوط العربية والإنجليزية المجانية، وأكثر من 200 ألف أيقونة متجهة بلونك، وأنماط .pat من آلاف الخامات، ولوحات ألوان .aco و .ase، وصور وخلفيات بتراخيص مفتوحة، ودليل الموكب والفُرَش والأكشن.' },
   { id: 'ps-patterns', category: 'photoshop', icon: 'grid-3x3', color: '#2563eb', badge: 'جديد', title: 'صانع أنماط Photoshop (.pat)', desc: 'حوّل صور الخامات إلى ملف أنماط Photoshop جاهز، بمقاس تختاره ومعالجة تجعلها متكررة دون فواصل، مع معاينة التكرار.' },
   { id: 'ps-brushes', category: 'photoshop', icon: 'paintbrush', color: '#2563eb', badge: 'جديد', title: 'صانع فُرَش Photoshop (.abr)', desc: 'حوّل الصور (أشجار، أشخاص، توقيعك، شعار مكتبك) أو أي نص عربي إلى فُرَش Photoshop بمقاس حتى 2500 بكسل.' },
@@ -263,6 +264,10 @@ export const DEFAULT_CONFIG = {
     sizeCost: { '1K': 0, '2K': 0, '4K': 1 }, // وحدات إضافية حسب الدقة
     dailyPerCode: 40,     // وحدات يومية لكل كود اشتراك (يمكن تخصيصها لكل كود)
     freeDailyPerIp: 3,    // إن جُعلت الأداة مجانية: وحدات يومية لكل زائر
+  },
+  desktopApp: {
+    downloadUrl: '', // رابط ملف تثبيت برنامج سطح المكتب (عام للجميع)
+    version: '',
   },
   pmApp: {
     downloadUrl: '', // رابط ملف تثبيت برنامج مدير المشاريع لويندوز (يظهر للمشتركين فقط)

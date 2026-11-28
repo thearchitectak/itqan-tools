@@ -500,7 +500,16 @@ function vizSettings() {
       field('وحدات إضافية لدقة 4K', bind(inp({ type: 'number', min: 0 }), V.sizeCost, '4K', 'num')),
       field('الحد اليومي لكل كود (بالوحدات)', bind(inp({ type: 'number', min: 0 }), V, 'dailyPerCode', 'num'), 'يمكن تخصيصه لكل عميل عند إنشاء الكود. صفر = بلا حد'),
       field('إن جُعلت الأداة مجانية: الحد اليومي لكل زائر', bind(inp({ type: 'number', min: 0 }), V, 'freeDailyPerIp', 'num'))),
-    pluginMakerSettings(), modelsSettings(), pmAppSettings());
+    pluginMakerSettings(), modelsSettings(), pmAppSettings(), desktopAppSettings());
+}
+
+function desktopAppSettings() {
+  const P = cfg.desktopApp = Object.assign({ downloadUrl: '', version: '' }, cfg.desktopApp || {});
+  return h('div', { style: { marginTop: '18px', paddingTop: '14px', borderTop: '1px solid var(--line)' } },
+    h('h3', { style: { marginTop: 0 } }, 'برنامج أدوات إتقان لسطح المكتب'),
+    h('p', { class: 'muted' }, 'ابنِ ملف التثبيت من GitHub: تبويب Actions ← Build ITQAN Tools Desktop ← Run workflow (مع تفعيل Release). ثم ضع رابط ملف ‎.exe ورقم الإصدار هنا: يظهر الرابط لكل الزوار، وينبّه البرنامج المثبَّت مستخدميه عند ارتفاع رقم الإصدار.'),
+    h('div', { class: 'opts' }, field('رابط التنزيل (https)', bind(inp({ dir: 'ltr', placeholder: 'https://github.com/…/releases/download/desktop-v1.0.0/ITQAN_Tools_Setup_1.0.0.exe' }), P, 'downloadUrl')),
+      field('رقم الإصدار', bind(inp({ dir: 'ltr', placeholder: '1.0.0' }), P, 'version'))));
 }
 
 function pmAppSettings() {

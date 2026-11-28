@@ -137,12 +137,39 @@ function iconsTab() {
   const grid = h('div', { class: 'psl-icons' }), info = h('p', { class: 'muted' });
   const picked = new Set();
   const dl = h('button', { type: 'button', class: 'btn', disabled: true }, ico('download', 16), 'تنزيل المحدد (SVG و PNG)');
-  const svgUrl = (id) => { const [p, n] = id.split(':'); return `https://api.iconify.design/${p}/${n}.svg?color=${encodeURIComponent(color.value)}`; };
+  // رسم الأيقونات من بيانات Iconify (JSON) محليًا: أسرع، ولا يتأثر بحجب روابط SVG في بعض الشبكات
+  const bodies = new Map();
+  async function loadBodies(ids) {
+    const by = {};
+    for (const id of ids) { if (bodies.has(id)) continue; const [p, n] = id.split(':'); (by[p] = by[p] || []).push(n); }
+    await Promise.all(Object.entries(by).map(async ([p, names]) => {
+      for (let i = 0; i < names.length; i += 80) {
+        const part = names.slice(i, i + 80);
+        try {
+          const d = await (await fetch(`https://api.iconify.design/${p}.json?icons=${part.join(',')}`)).json();
+          for (const n of part) {
+            let k = n, extra = {}; const al = d.aliases?.[n]; if (!d.icons?.[k] && al) { k = al.parent; extra = al; }
+            const ic = d.icons?.[k]; if (!ic) continue;
+            bodies.set(`${p}:${n}`, { body: ic.body, l: ic.left || 0, t: ic.top || 0, w: ic.width || d.width || 24, h: ic.height || d.height || 24, hf: extra.hFlip || ic.hFlip, vf: extra.vFlip || ic.vFlip });
+          }
+        } catch { }
+      }
+    }));
+  }
+  const svgOf = (id, size) => {
+    const b = bodies.get(id); if (!b) return '';
+    const tf = b.hf || b.vf ? `<g transform="translate(${b.hf ? b.w : 0} ${b.vf ? b.h : 0}) scale(${b.hf ? -1 : 1} ${b.vf ? -1 : 1})">${b.body}</g>` : b.body;
+    const k = size ? size / Math.max(b.w, b.h) : 1;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.l} ${b.t} ${b.w} ${b.h}" width="${+(b.w * k).toFixed(2)}" height="${+(b.h * k).toFixed(2)}" fill="currentColor" style="color:${color.value}">${tf}</svg>`;
+  };
+  const svgUrl = (id) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgOf(id, 48));
   const refreshBtn = () => { dl.disabled = !picked.size; dl.lastChild.textContent = picked.size ? `تنزيل المحدد: ${fmtN(picked.size)} (SVG و PNG)` : 'تنزيل المحدد (SVG و PNG)'; };
   let all = [], shown = 0;
-  const page = () => {
+  const page = async () => {
     const part = all.slice(shown, shown + 96); shown += part.length;
+    more.disabled = true; await loadBodies(part); more.disabled = false;
     for (const id of part) {
+      if (!bodies.has(id)) continue;
       const b = h('button', { type: 'button', class: 'psl-icon' + (picked.has(id) ? ' on' : ''), title: id }, h('img', { src: svgUrl(id), alt: '', loading: 'lazy' }));
       b.onclick = () => { picked.has(id) ? picked.delete(id) : picked.add(id); b.classList.toggle('on'); refreshBtn(); };
       grid.append(b);
@@ -157,12 +184,12 @@ function iconsTab() {
     try {
       const p = new URLSearchParams({ query: w + (style.value ? ' style=' + style.value : ''), limit: '480', prefixes: set.value || ICON_FREE });
       const d = await (await fetch('https://api.iconify.design/search?' + p)).json();
-      all = d.icons || []; page();
+      all = d.icons || []; await page();
       if (!all.length) grid.append(h('p', { class: 'muted center' }, 'لا توجد نتائج. جرّب كلمة إنجليزية أخرى.'));
     } catch (e) { info.textContent = 'تعذّر الاتصال بمكتبة الأيقونات: ' + e.message; }
   };
   async function svgToPng(svg, size) {
-    const img = await blobImg(new Blob([svg.replace('<svg ', `<svg width="${size}" height="${size}" `)], { type: 'image/svg+xml' }));
+    const img = await loadImgUrl('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace(/ width="[^"]+" height="[^"]+"/, ` width="${size}" height="${size}"`)));
     const c = document.createElement('canvas'); c.width = c.height = size; c.getContext('2d').drawImage(img, 0, 0, size, size);
     return new Promise(res => c.toBlob(res, 'image/png'));
   }
@@ -171,7 +198,8 @@ function iconsTab() {
     try {
       const files = [];
       for (const id of picked) {
-        const svg = await (await fetch(svgUrl(id))).text(), nm = id.replace(':', '_');
+        const svg = svgOf(id), nm = id.replace(':', '_');
+        if (!svg) continue;
         files.push([`SVG/${nm}.svg`, svg], [`PNG/${nm}.png`, await svgToPng(svg, +px.value)]);
       }
       files.push(['LICENSES.txt', 'Icons provided via Iconify (iconify.design). Each icon keeps the license of its set (MIT, Apache 2.0, ISC or CC BY 4.0).\r\nSets used: ' + [...new Set([...picked].map(x => x.split(':')[0]))].join(', ') + '\r\n']);
@@ -206,7 +234,9 @@ function patternsTab() {
       total = r.total; offset += r.items.length;
       for (const m of r.items) {
         const k = m.src + ':' + m.id;
-        const b = h('button', { type: 'button', class: 'rs-card' + (picked.has(k) ? ' on' : ''), title: m.name }, h('img', { src: m.thumb, alt: '', loading: 'lazy' }), h('span', {}, m.name), h('small', { class: 'rs-st' }, m.src === 'ph' ? 'Poly Haven · CC0' : 'ambientCG · CC0'));
+        // معاينة مسطحة للخامة (لا كرة ثلاثية الأبعاد): Poly Haven تتيح صورة مسطحة، ومعاينة ambientCG تُقصّ من وسطها
+        const img = m.src === 'ph' ? h('img', { src: `https://cdn.polyhaven.com/asset_img/primary/${m.id}.png?width=320`, alt: '', loading: 'lazy' }) : h('img', { src: m.thumb, alt: '', loading: 'lazy', class: 'psl-crop' });
+        const b = h('button', { type: 'button', class: 'rs-card psl-tex' + (picked.has(k) ? ' on' : ''), title: m.name }, h('div', { class: 'psl-texim' }, img), h('span', {}, m.name), h('small', { class: 'rs-st' }, m.src === 'ph' ? 'Poly Haven · CC0' : 'ambientCG · CC0'));
         b.onclick = () => { picked.has(k) ? picked.delete(k) : picked.set(k, m); b.classList.toggle('on'); refreshBtn(); };
         grid.append(b);
       }
@@ -217,6 +247,8 @@ function patternsTab() {
   };
   const more = pager(page);
   const run = () => { grid.innerHTML = ''; offset = 0; words = toQuery(q.value); info.textContent = 'جارٍ تحميل الخامات…'; page(); };
+  const quick = h('div', { class: 'rs-chips' }, ...[['خشب', 'wood'], ['باركيه', 'parquet'], ['رخام', 'marble'], ['حجر', 'stone'], ['طوب', 'brick'], ['خرسانة', 'concrete'], ['بلاط', 'tiles'], ['قماش', 'fabric'], ['جلد', 'leather'], ['ورق وكرتون', 'paper cardboard'],
+    ['نجيل وعشب', 'grass'], ['رمل وتربة', 'ground'], ['أسفلت', 'asphalt'], ['معدن', 'metal'], ['مياه', 'water']].map(([a, e]) => h('button', { type: 'button', onclick: () => { q.value = e; run(); } }, a)));
   dl.onclick = async () => {
     dl.disabled = true; const items = []; let i = 0;
     for (const m of picked.values()) {
@@ -225,7 +257,7 @@ function patternsTab() {
         let blob;
         const res = +size.value > 1024 ? '2k' : '1k';
         if (m.src === 'ph') { try { blob = await (await smartFetch(`https://dl.polyhaven.org/file/ph-assets/Textures/jpg/${res}/${m.id}/${m.id}_diff_${res}.jpg`)).blob(); } catch { blob = (await fetchMaps(m, '2k', 'jpg')).maps.basecolor; } }
-        else blob = (await fetchMaps(m, res, 'jpg')).maps.basecolor;
+        else { try { blob = await (await smartFetch(`https://f003.backblazeb2.com/file/ambientCG-Web/media/surface-preview/${m.id}/${m.id}_SQ_Color.jpg`)).blob(); } catch { blob = (await fetchMaps(m, res, 'jpg')).maps.basecolor; } }
         let c = toCanvas(await blobImg(blob), +size.value, '#ffffff'); if (seam.checked) c = makeSeamless(c);
         items.push({ canvas: c, name: m.name });
       } catch (e) { toast(`تعذّر تجهيز ${m.name}: ${e.message}`, true); }
@@ -234,7 +266,8 @@ function patternsTab() {
     refreshBtn();
   };
   let tm; q.oninput = () => { clearTimeout(tm); tm = setTimeout(run, 450); };
-  return { el: h('div', {}, h('div', { class: 'psl-bar' }, q, size, h('label', { class: 'check' }, seam, ' معالجة إضافية لإخفاء الفواصل')), info, grid, h('div', { class: 'actions center' }, more),
+  return { el: h('div', {}, h('div', { class: 'note info' }, 'صور أسطح حقيقية متكررة دون فواصل (خشب، رخام، طوب، بلاط، قماش، عشب…) تتحول إلى أنماط Photoshop. يستخدمها المصمم في تلوين المساقط والواجهات المعمارية ولوحات العرض، وفي الخلفيات والموكب وPattern Overlay وأداة Pattern Stamp.'),
+    h('div', { class: 'psl-bar' }, q, size, h('label', { class: 'check' }, seam, ' معالجة إضافية لإخفاء الفواصل')), quick, info, grid, h('div', { class: 'actions center' }, more),
     h('div', { class: 'panel ps-actions psl-sticky' }, dl, h('a', { class: 'btn ghost sm', href: '#/tool/ps-patterns' }, 'أو حوّل صورك أنت إلى أنماط')),
     h('p', { class: 'muted credit' }, 'الخامات من Poly Haven و ambientCG، وكلها CC0: مجانية تمامًا للاستخدام التجاري دون ذكر المصدر. خامات المكتبتين متكررة أصلًا دون فواصل.')), run };
 }
@@ -393,7 +426,7 @@ function sitesTab() {
 
 /* ================================================================ الواجهة */
 export function renderPsLibrary(root) {
-  const TABS = [['fonts', 'الخطوط', 'type', fontsTab], ['icons', 'الأيقونات والأشكال', 'shapes', iconsTab], ['patterns', 'الأنماط والخامات', 'grid-3x3', patternsTab], ['palettes', 'لوحات الألوان', 'palette', palettesTab],
+  const TABS = [['fonts', 'الخطوط', 'type', fontsTab], ['icons', 'الأيقونات والأشكال', 'shapes', iconsTab], ['patterns', 'أنماط الأسطح (.pat)', 'grid-3x3', patternsTab], ['palettes', 'لوحات الألوان', 'palette', palettesTab],
     ['images', 'الصور والخلفيات', 'images', imagesTab], ['sites', 'موكب وفُرَش وأكشن', 'layers', sitesTab]];
   const bar = h('div', { class: 'psl-tabs' }), body = h('div', {}), made = {};
   const show = (id) => {
@@ -404,7 +437,7 @@ export function renderPsLibrary(root) {
     try { localStorage.setItem('itq-psl-tab', id); } catch { }
   };
   TABS.forEach(([id, t, ic]) => bar.append(h('button', { type: 'button', 'data-id': id, onclick: () => show(id) }, ico(ic, 17), t)));
-  root.append(h('div', { class: 'note info' }, 'كل ما يحتاجه المصمم في مكان واحد: آلاف الخطوط المجانية بالعربية والإنجليزية، وأكثر من 200 ألف أيقونة متجهة بلونك، وأنماط Photoshop جاهزة من آلاف الخامات المجانية، ولوحات ألوان بصيغة Photoshop، وصور وخلفيات بتراخيص مفتوحة، ودليل لأفضل مواقع الموكب والفُرَش والأكشن المجانية.'), bar, body);
+  root.append(bar, body);
   let first = 'fonts'; try { first = localStorage.getItem('itq-psl-tab') || 'fonts'; } catch { }
   show(TABS.some(x => x[0] === first) ? first : 'fonts');
 }
