@@ -27,6 +27,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "whatsapp-auto.js",
       "app-config.json",
       "site/**/*",
       "build/icon.png"

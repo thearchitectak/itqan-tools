@@ -19,4 +19,11 @@ contextBridge.exposeInMainWorld('itqDesktop', {
   // صور قادمة من 3ds Max («أرسل اللقطة إلى Viz»)
   onInbox: (fn) => { inbox.add(fn); return () => inbox.delete(fn); },
   takeInbox: () => ipcRenderer.invoke('itq:take-inbox'),
+  // مُرسِل رسائل واتساب: نافذة واتساب ويب داخل البرنامج والإرسال التلقائي رسالةً رسالة
+  wa: {
+    open: () => ipcRenderer.invoke('itq:wa-open'),
+    state: () => ipcRenderer.invoke('itq:wa-state'),
+    send: (job) => ipcRenderer.invoke('itq:wa-send', job),
+    stop: () => ipcRenderer.invoke('itq:wa-stop'),
+  },
 });

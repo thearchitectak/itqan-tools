@@ -6,6 +6,7 @@ const { app, BrowserWindow, protocol, net, session, shell, ipcMain, dialog, Menu
 const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
+const waAuto = require('./whatsapp-auto.js');
 
 const CFG = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'app-config.json'), 'utf8')); } catch { return {}; } })();
 const SITE = (CFG.site || 'https://itqan-tools.pages.dev').replace(/\/+$/, '');
@@ -248,6 +249,7 @@ else {
     }
     buildMenu();
     createWindow();
+    waAuto.register(() => win);
     startInbox();
     setTimeout(() => checkAppUpdate(false), 8000);
   });

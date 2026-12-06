@@ -56,7 +56,9 @@ const CSS = `
 .wa td.m{max-width:420px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink-3);font-size:14px}
 .wa-tag{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;white-space:nowrap}
 .wa-t-pending{background:var(--line)}.wa-t-sent{background:color-mix(in srgb,var(--wa) 22%,transparent);color:var(--wa)}
-.wa-t-skipped{background:#8882}.wa-t-bad{background:#d9631e2e;color:var(--wa-warn)}
+.wa-t-skipped{background:#8882}.wa-t-bad,.wa-t-nowa,.wa-t-fail{background:#d9631e2e;color:var(--wa-warn)}
+.wa-auto .wa-row label{flex:1 1 120px}.wa-auto-st{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--wa-paper);font-size:15px;line-height:1.7}
+.wa-auto-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.wa-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#aaa;margin-inline-end:6px}.wa-dot.on{background:var(--wa)}.wa-dot.off{background:var(--wa-warn)}
 .wa-tips ul{margin:8px 0 0;padding-inline-start:20px}
 .wa-chk{display:flex!important;align-items:center;gap:8px;flex:1 1 100%!important;color:var(--ink)!important}
 .wa-chk input{width:18px;height:18px;accent-color:var(--wa)}
@@ -91,13 +93,14 @@ const HTML = `
       </div>
       <div class="wa-row"><label class="wa-chk"><input type="checkbox" data-r="dupSkip"> تخطَّ الأرقام المكررة (تُرسل الرسالة لأول ظهور للرقم فقط)</label></div>
       <div class="wa-stat" data-r="stat"></div>
+      <p class="wa-mute" data-r="webNote" hidden style="color:var(--wa-warn)">واتساب ويب لا يسمح لأي موقع بالتحكم في تبويبه، فتفتح كل رسالة تبويبًا جديدًا. الأسرع: «تطبيق الحاسوب»، أو الإرسال التلقائي في برنامج أدوات إتقان.</p>
       <p class="wa-mute">الأرقام التي تبدأ بصفر يُستبدل صفرها بمفتاح الدولة، والتي تبدأ بـ + أو 00 تبقى كما هي.</p>
     </div>
   </section>
   <section class="wa-card">
     <h2>٢. نص الرسالة</h2>
     <textarea class="input" data-r="tpl" placeholder="مثال: السلام عليكم {الاسم}، يسرّنا تذكيرك بموعد الدورة يوم {الموعد}."></textarea>
-    <div class="wa-mute">اضغط على اسم عمود لإدراجه؛ سيُستبدل ببيانات كل صف. ولتنويع الرسائل اكتب بدائل بين معقوفين مثل <code dir="rtl">[مرحبًا|أهلًا|السلام عليكم]</code> فتُختار إحداها لكل رقم.</div>
+    <div class="wa-mute">اضغط على اسم عمود لإدراجه؛ سيُستبدل ببيانات كل صف. ولتنويع الرسائل اكتب بدائل بين معقوفين مثل <bdi dir="rtl" style="font-weight:700;color:var(--wa)">[مرحبًا|أهلًا|السلام عليكم]</bdi> فتُختار إحداها لكل رقم.</div>
     <div class="wa-chips" data-r="chips"></div>
     <div class="wa-mute" data-r="miss" style="color:var(--wa-warn)"></div>
     <div class="wa-chat"><span class="wa-to" data-r="pto">معاينة الرسالة</span><div class="wa-bub" data-r="pbub"></div></div>
@@ -109,13 +112,14 @@ const HTML = `
   <div data-r="cur"></div>
   <div class="wa-tools">
     <input class="input" type="text" data-r="q" placeholder="ابحث باسم أو رقم">
-    <select class="input" data-r="flt"><option value="all">الكل</option><option value="pending">المتبقي</option><option value="sent">تم الإرسال</option><option value="skipped">متخطّى</option><option value="bad">رقم غير صالح</option></select>
+    <select class="input" data-r="flt"><option value="all">الكل</option><option value="pending">المتبقي</option><option value="sent">تم الإرسال</option><option value="skipped">متخطّى</option><option value="bad">رقم غير صالح</option><option value="nowa">ليس على واتساب</option><option value="fail">تعذّر الإرسال</option></select>
     <button type="button" class="btn light sm" data-r="copyRep">نسخ التقرير</button>
     <button type="button" class="btn light sm" data-r="xlsRep">تنزيل التقرير Excel</button>
     <button type="button" class="btn light sm" data-r="reset">إعادة تعيين الحالات</button>
   </div>
   <div class="wa-scroll"><table><thead><tr><th>#</th><th>الاسم</th><th>الرقم</th><th>الرسالة</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody data-r="tb"></tbody></table></div>
 </section>
+<section class="wa-card wa-q wa-auto" data-r="auto"></section>
 <section class="wa-card wa-q wa-tips">
   <h2>إرشادات مهمة</h2>
   <ul>
@@ -127,7 +131,7 @@ const HTML = `
   </ul>
 </section>`;
 
-const LABEL = { pending: 'متبقٍّ', sent: 'تم الإرسال', skipped: 'متخطّى', bad: 'غير صالح' };
+const LABEL = { pending: 'متبقٍّ', sent: 'تم الإرسال', skipped: 'متخطّى', bad: 'غير صالح', nowa: 'ليس على واتساب', fail: 'تعذّر الإرسال' };
 const digits = s => String(s ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
 const valid = d => /^\d{10,15}$/.test(d);
 
@@ -136,6 +140,7 @@ export function renderWhatsApp(root) {
   const box = document.createElement('div');
   box.className = 'wa'; box.innerHTML = HTML; root.append(box);
   const R = {}; box.querySelectorAll('[data-r]').forEach(e => { R[e.dataset.r] = e; });
+  const AUTO = window.itqDesktop?.wa || null;
 
   let XLSX = null, wb = null, fileKey = '', heads = [], data = [], raws = [], rows = [], idx = -1, used = false, waitTill = 0, waitTimer = 0;
   R.cc.value = ls.get('cc', '966');
@@ -169,7 +174,7 @@ export function renderWhatsApp(root) {
   // واتساب ويب يفتح في تبويب واحد يُعاد استخدامه، والرابط المباشر للتطبيق لا يفتح تبويبًا
   const target = () => R.mode.value === 'web' ? 'itq-wa-web' : R.mode.value === 'desk' ? '_self' : '_blank';
   const storeKey = () => 'st:' + fileKey + ':' + R.sheet.value;
-  const save = () => { const o = {}; rows.forEach(x => { if (x.st === 'sent' || (x.st === 'skipped' && !x.auto)) o[x.i] = x.st; }); ls.set(storeKey(), o); };
+  const save = () => { const o = {}; rows.forEach(x => { if (x.st === 'sent' || x.st === 'nowa' || x.st === 'fail' || (x.st === 'skipped' && !x.auto)) o[x.i] = x.st; }); ls.set(storeKey(), o); };
   const nextPending = from => { for (let k = from; k < rows.length; k++) if (rows[k].st === 'pending') return k; for (let k = 0; k < from; k++) if (rows[k].st === 'pending') return k; return -1; };
 
   function loadSheet(name) {
@@ -268,6 +273,100 @@ export function renderWhatsApp(root) {
     idx = nextPending(i + 1); render();
   }
 
+  /* ---------- الإرسال التلقائي (برنامج أدوات إتقان لسطح المكتب فقط) ---------- */
+  function autoUI() {
+    if (!AUTO) {
+      R.auto.innerHTML = '<h2>٤. الإرسال التلقائي</h2><p class="wa-mute" style="font-size:15px">في برنامج «أدوات إتقان» لسطح المكتب ترسل الأداة الرسائل بنفسها رقمًا بعد رقم: تفتح المحادثة، وتنتظر معاينة الروابط، وتضغط إرسال، ثم تنتقل إلى التالي مع فواصل عشوائية وحد يومي. المتصفح لا يسمح بذلك لأي موقع.</p><a class="btn light sm" href="#/tool/desktop-app">تنزيل برنامج سطح المكتب</a>';
+      return;
+    }
+    const A = ls.get('auto', {}), v = (k, d) => (A[k] ?? d);
+    R.auto.innerHTML = '<h2>٤. الإرسال التلقائي</h2>'
+      + '<p class="wa-mute">تفتح الأداة نافذة واتساب داخل البرنامج (امسح رمز QR مرة واحدة)، ثم ترسل كل رسالة بنفسها وتتأكد من خروجها قبل الانتقال إلى التالية.</p>'
+      + '<div class="wa-row"><button type="button" class="btn light sm" data-x="open">افتح واتساب داخل البرنامج</button><span data-x="login" class="wa-mute"><i class="wa-dot"></i>لم تُفتح نافذة واتساب بعد</span></div>'
+      + '<div class="wa-row">'
+      + '<label>انتظار قبل الإرسال (ثانية)<input class="input" type="number" min="0" max="60" data-x="prev" value="' + v('prev', 10) + '"></label>'
+      + '<label>فاصل عشوائي: من (ثانية)<input class="input" type="number" min="0" data-x="dmin" value="' + v('dmin', 20) + '"></label>'
+      + '<label>إلى (ثانية)<input class="input" type="number" min="0" data-x="dmax" value="' + v('dmax', 45) + '"></label>'
+      + '<label>الحد اليومي<input class="input" type="number" min="1" data-x="cap" value="' + v('cap', 150) + '"></label>'
+      + '<label>استراحة بعد كل<input class="input" type="number" min="0" data-x="bEvery" value="' + v('bEvery', 25) + '"></label>'
+      + '<label>مدة الاستراحة (دقيقة)<input class="input" type="number" min="0" data-x="bMin" value="' + v('bMin', 5) + '"></label>'
+      + '</div>'
+      + '<div class="wa-auto-btns"><button type="button" class="btn wa-go" data-x="start">ابدأ الإرسال التلقائي</button><button type="button" class="btn light" data-x="pause" hidden>إيقاف مؤقت</button><button type="button" class="btn light" data-x="resume" hidden>استئناف</button><button type="button" class="btn light" data-x="stop" hidden>إيقاف</button></div>'
+      + '<div class="wa-auto-st" data-x="st">جاهز. اليوم: ' + dayCount() + ' رسالة.</div>';
+    R.auto.addEventListener('input', e => { const k = e.target.dataset?.x; if (!k) return; const o = ls.get('auto', {}); o[k] = +e.target.value; ls.set('auto', o); });
+    R.auto.addEventListener('click', e => {
+      const k = e.target.closest('[data-x]')?.dataset.x;
+      if (k === 'open') AUTO.open().then(loginPoll);
+      if (k === 'start') autoRun();
+      if (k === 'pause') { run.paused = true; btns(); say('أُوقف الإرسال مؤقتًا بعد الرسالة الحالية.'); }
+      if (k === 'resume') { run.paused = false; btns(); say('استُؤنف الإرسال.'); }
+      if (k === 'stop') { run.on = false; run.paused = false; AUTO.stop(); btns(); say('أُوقف الإرسال.'); }
+    });
+    loginPoll();
+  }
+  const X = (k) => R.auto.querySelector('[data-x="' + k + '"]');
+  const num = (k, d) => { const n = +X(k)?.value; return Number.isFinite(n) ? n : d; };
+  const say = (t) => { const el = X('st'); if (el) el.textContent = t; };
+  const today = () => new Date().toISOString().slice(0, 10);
+  const dayCount = () => { const o = ls.get('day', {}); return o.d === today() ? o.n : 0; };
+  const dayAdd = () => { ls.set('day', { d: today(), n: dayCount() + 1 }); };
+  const run = { on: false, paused: false };
+  function btns() {
+    if (!X('start')) return;
+    X('start').hidden = run.on; X('pause').hidden = !run.on || run.paused; X('resume').hidden = !run.on || !run.paused; X('stop').hidden = !run.on;
+  }
+  let pollT = 0;
+  async function loginPoll() {
+    clearTimeout(pollT);
+    if (!R.auto.isConnected) return;
+    const s = await AUTO.state().catch(() => null), el = X('login');
+    if (el) el.innerHTML = !s?.open ? '<i class="wa-dot"></i>لم تُفتح نافذة واتساب بعد' : s.logged ? '<i class="wa-dot on"></i>واتساب متصل وجاهز' : s.qr ? '<i class="wa-dot off"></i>امسح رمز QR من هاتفك في نافذة واتساب' : '<i class="wa-dot"></i>جارٍ تحميل واتساب…';
+    pollT = setTimeout(loginPoll, 3000);
+  }
+  // انتظار بعدّ تنازلي يحترم الإيقاف المؤقت والإيقاف
+  async function waitSec(sec, label) {
+    const end = Date.now() + sec * 1000;
+    while (run.on && Date.now() < end) {
+      if (run.paused) { say('متوقف مؤقتًا — اضغط «استئناف» للمتابعة.'); await new Promise(r => setTimeout(r, 500)); continue; }
+      say(label + ' ' + Math.ceil((end - Date.now()) / 1000) + ' ثانية…'); await new Promise(r => setTimeout(r, 500));
+    }
+  }
+  async function autoRun() {
+    if (!rows.length) { toast('ارفع ملف الأرقام أولًا.', true); return; }
+    if (!R.tpl.value.trim()) { toast('اكتب نص الرسالة أولًا.', true); return; }
+    if (run.on) return;
+    run.on = true; run.paused = false; btns();
+    let n = 0;
+    try {
+      while (run.on) {
+        while (run.paused && run.on) { say('متوقف مؤقتًا — اضغط «استئناف» للمتابعة.'); await new Promise(r => setTimeout(r, 500)); }
+        if (!run.on) break;
+        const k = nextPending(idx >= 0 ? idx : 0);
+        if (k < 0) { say('اكتمل الطابور: أُرسلت جميع الرسائل.'); toast('اكتمل الإرسال.'); break; }
+        if (dayCount() >= num('cap', 150)) { say('بلغت الحد اليومي (' + num('cap', 150) + ' رسالة). أكمل غدًا أو ارفع الحد.'); break; }
+        idx = k; render();
+        const x = rows[k];
+        say('جارٍ الإرسال إلى ' + (x.name || 'بلا اسم') + ' (+' + x.d + ')…');
+        const r = await AUTO.send({ phone: x.d, text: x.msg, previewWait: num('prev', 10) });
+        if (r.status === 'stopped' || !run.on) break;
+        if (r.status === 'login') { run.paused = true; btns(); say('سجّل الدخول في نافذة واتساب (امسح رمز QR)، ثم اضغط «استئناف».'); AUTO.open(); continue; }
+        if (r.status === 'busy') { await new Promise(r2 => setTimeout(r2, 1000)); continue; }
+        x.auto = false;
+        if (r.status === 'sent') { x.st = 'sent'; dayAdd(); n++; }
+        else if (r.status === 'nowa' || r.status === 'invalid') { x.st = 'nowa'; x.note = r.note || ''; }
+        else { x.st = 'fail'; x.note = r.note || ''; }
+        save(); idx = nextPending(k + 1); render();
+        if (r.status !== 'sent' || nextPending(0) < 0) continue;
+        const be = num('bEvery', 25);
+        if (be > 0 && n % be === 0) await waitSec(num('bMin', 5) * 60, 'استراحة لحماية الرقم: الرسالة التالية بعد');
+        else { const a = Math.max(0, num('dmin', 20)), b = Math.max(a, num('dmax', 45)); await waitSec(a + Math.random() * (b - a), 'الرسالة التالية بعد'); }
+      }
+    } finally {
+      run.on = false; run.paused = false; btns();
+      const el = X('st'); if (el && /جارٍ|بعد/.test(el.textContent)) say('أُوقف الإرسال. أُرسل في هذه الجولة ' + n + ' رسالة، واليوم ' + dayCount() + '.');
+    }
+  }
+
   R.file.addEventListener('change', e => readFile(e.target.files[0]));
   ['dragenter', 'dragover'].forEach(t => R.drop.addEventListener(t, e => { e.preventDefault(); R.drop.classList.add('over'); }));
   ['dragleave', 'drop'].forEach(t => R.drop.addEventListener(t, e => { e.preventDefault(); R.drop.classList.remove('over'); }));
@@ -281,7 +380,8 @@ export function renderWhatsApp(root) {
   });
   R.sheet.addEventListener('change', () => loadSheet(R.sheet.value));
   R.cc.addEventListener('input', () => { ls.set('cc', R.cc.value); build(); });
-  R.mode.addEventListener('change', () => { ls.set('mode', R.mode.value); render(); });
+  const webNote = () => { R.webNote.hidden = !(R.mode.value === 'web' && !AUTO); };
+  R.mode.addEventListener('change', () => { ls.set('mode', R.mode.value); webNote(); render(); });
   R.gap.addEventListener('change', () => { ls.set('gap', +R.gap.value); if (!+R.gap.value) waitTill = 0; render(); });
   R.dupSkip.addEventListener('change', () => {
     ls.set('dup', R.dupSkip.checked);
@@ -333,5 +433,6 @@ export function renderWhatsApp(root) {
     const txt = ['الاسم\tالرقم\tالحالة', ...rows.map(x => x.name + '\t' + (x.d || x.raw) + '\t' + LABEL[x.st])].join('\n');
     try { await navigator.clipboard.writeText(txt); toast('نُسخ التقرير؛ الصقه في Excel.'); } catch { toast('تعذّر النسخ في هذا المتصفح.', true); }
   });
+  autoUI(); webNote();
   preview();
 }
