@@ -25,7 +25,7 @@ export const GROUPS = [
   { id: 'general', title: 'الأدوات العامة', icon: 'layers', color: '#e5322d', desc: 'تنظيم ملفات PDF وتحويلها وتحريرها، وإنشاء رموز QR والباركود.', cats: ['organize', 'convert', 'edit', 'codes'] },
   { id: 'edu', title: 'الأدوات التعليمية', icon: 'graduation-cap', color: '#2456a6', desc: 'أدوات المعلم: تصحيح الاختبارات ورصد الدرجات، ومهارات الحاسب مثل الكتابة باللمس.', cats: ['exams', 'skills'] },
   { id: 'eng', title: 'الأدوات الهندسية', icon: 'hard-hat', color: '#b45309', desc: 'حاسبات إنشائية وكميات، وأدوات المعماري واستوديو الريندر، والمساحة والمخططات، وأدوات Revit و Photoshop، مع اختيار الكود.', cats: ['civil', 'arch', 'render', 'revit', 'photoshop', 'survey'] },
-  { id: 'business', title: 'الأعمال والمشاريع', icon: 'briefcase', color: '#c2255c', desc: 'دراسات الجدوى والتخطيط المالي للمشروعات.', cats: ['business'] },
+  { id: 'business', title: 'الأعمال والمشاريع', icon: 'briefcase', color: '#c2255c', desc: 'دراسات الجدوى والتخطيط المالي للمشروعات، وإرسال الرسائل الجماعية عبر واتساب.', cats: ['business'] },
   { id: 'more', title: 'خدمات إضافية', icon: 'sparkles', color: '#495057', desc: 'خدمات وروابط مختارة.', cats: ['custom'] },
 ];
 // المجموعات والأقسام بعد تطبيق تعديلات المالك من لوحة التحكم
@@ -118,6 +118,7 @@ export const BUILTIN_TOOLS = [
   { id: 'pdf-measure', category: 'survey', icon: 'ruler', color: '#047857', title: 'القياس على المخطط', desc: 'افتح مخطط PDF، واضبط مقياس الرسم، ثم قِس الأطوال والمساحات مباشرة على الصفحة.' },
 
   { id: 'feasibility', category: 'business', icon: 'sparkles', color: '#c2255c', title: 'دراسة الجدوى بالذكاء الاصطناعي', desc: 'أجب عن أسئلة مشروعك، واحصل على دراسة جدوى متكاملة بصيغتي Word و Excel، بالذكاء الاصطناعي وأحدث بيانات السوق أو بإدخال أرقامك يدويًا.' },
+  { id: 'whatsapp', category: 'business', icon: 'message-circle', color: '#0b6b4f', badge: 'جديد', title: 'مُرسِل رسائل واتساب', desc: 'ارفع ملف Excel بالأرقام، واكتب رسالتك مرة واحدة، ثم أرسلها لكل رقم وقد امتلأت باسمه وبياناته تلقائيًا، مع معاينة وطابور إرسال يحفظ تقدّمك.' },
 ];
 
 export const DEFAULT_FEASIBILITY_SECTIONS = [

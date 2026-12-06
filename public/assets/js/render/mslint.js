@@ -34,6 +34,13 @@ export function strip(src) {
   return { code: out, errors };
 }
 
+// يقسم عند الفواصل العليا فقط (لا يقسم داخل #(…) أو […])
+function splitTop(str) {
+  const parts = []; let d = 0, cur = '';
+  for (const ch of str) { if ('([{'.includes(ch)) d++; else if (')]}'.includes(ch)) d--; if (ch === ',' && d === 0) { parts.push(cur); cur = ''; } else cur += ch; }
+  parts.push(cur); return parts;
+}
+
 export function lintMaxScript(src) {
   const { code, errors } = strip(src);
   const warnings = [];
@@ -58,7 +65,7 @@ export function lintMaxScript(src) {
   const fnNames = new Set([...lc.matchAll(/\bfn\s+([a-z_]\w*)/g)].map(m => m[1]));
   lines.forEach((t, k) => {
     for (const m of t.matchAll(/\blocal\s+([^\n]+)/gi)) {
-      for (const part of m[1].split(',')) {
+      for (const part of splitTop(m[1])) {
         const v = (part.match(/^\s*([a-z_]\w*)\s*(?:=|$)/i) || [])[1];
         if (!v) continue;
         const l = v.toLowerCase();
@@ -68,6 +75,33 @@ export function lintMaxScript(src) {
       }
     }
   });
+  // قواعد ثابتة من أخطاء ظهرت فعلًا عند التحميل في 3ds Max
+  const params = new Map([...code.matchAll(/^\s*(\w+)\s+type\s*:\s*#/gim)].map(m => [m[1].toLowerCase(), m[1]]));
+  const badName = (v, k, what) => {
+    const l = v.toLowerCase();
+    if (KEYWORDS.includes(l) || l === 'e' || l === 'pi') errors.push({ line: k + 1, msg: `«${v}» كلمة محجوزة ولا تصلح ${what}.` });
+    else if (params.has(l)) errors.push({ line: k + 1, msg: `«${v}» يطابق معامل البلجن «${params.get(l)}» (MAXScript لا يفرّق بين الأحرف)؛ غيّر الاسم.` });
+  };
+  lines.forEach((t, k) => {
+    for (const m of t.matchAll(/\blocal\s+([^\n]+)/gi)) for (const part of splitTop(m[1])) { const v = (part.match(/^\s*([a-z_]\w*)\s*(?:=|$)/i) || [])[1]; if (v && params.has(v.toLowerCase())) badName(v, k, 'اسمًا لمتغير'); }
+    const fm = t.match(/^\s*(?:mapped\s+)?(?:fn|function)\s+\w+\s*([^=]*)=/i);
+    if (fm) for (const a of fm[1].matchAll(/(\w+)(?::\S+)?/g)) badName(a[1], k, 'اسمًا لمُدخل دالة');
+    for (const m of t.matchAll(/\bfor\s+(\w+)\s*(?:=|in\b)/gi)) badName(m[1], k, 'عدّادًا لحلقة');
+    if (/\bcase\b.*\bof\s*\(.*\d\s*:.*;/i.test(t)) errors.push({ line: k + 1, msg: 'case ... of (1: a; 2: b) في سطر واحد يسبب Syntax error؛ اكتب كل حالة في سطر مستقل.' });
+    if (/\bfor\b.*\bwhile\b.*\bwhere\b/i.test(t)) errors.push({ line: k + 1, msg: 'ترتيب الحلقة: for … where … while (where قبل while).' });
+    if (/;\s*else\b/i.test(t)) errors.push({ line: k + 1, msg: '«; else» يكسر جملة if؛ ضع if … then (…) else (…) دون فاصلة منقوطة قبل else.' });
+    if (/\bcollect\s*\(\s*local\b/i.test(t)) errors.push({ line: k + 1, msg: 'لا تعرّف local داخل collect: يسبب «Bad free thunk» في البلجن. استعمل دالة مساعدة بحلقة عادية.' });
+    if (/[\w\)\]]\s+-[\d.(a-z_]/i.test(t) && !/(?:then|else|do|return|of|to|by|collect|and|or|not|=|,|\(|\[|:|[+\-*\/<>])\s+-[\d.(a-z_]/i.test(t)) warnings.push({ line: k + 1, msg: 'قيمة سالبة تُمرَّر مُدخلًا بلا أقواس قد تُقرأ طرحًا؛ اكتبها (-1).' });
+  });
+  // دالة داخلية تُستدعى قبل تعريفها
+  const defs = new Map();
+  lines.forEach((t, k) => { const m = t.match(/^\s+(?:mapped\s+)?fn\s+(\w+)/i); if (m && !defs.has(m[1].toLowerCase())) defs.set(m[1].toLowerCase(), k + 1); });
+  const globs = new Set([...code.matchAll(/^\s*global\s+(\w+)/gim)].map(m => m[1].toLowerCase()));
+  for (const [n, d] of defs) {
+    if (globs.has(n)) continue;
+    const re = new RegExp('\\b' + n + '\\b', 'i');
+    for (let k = 0; k < d - 1; k++) { const t = lines[k].replace(/\bfn\s+\w+/i, ''); if (re.test(t) && !/^\s*(?:button|checkbox|spinner|dropdownlist|pickbutton|label)\b/i.test(lines[k])) { errors.push({ line: k + 1, msg: `الدالة «${n}» تُستدعى قبل تعريفها (السطر ${d})؛ انقل تعريفها إلى أعلى.` }); break; } }
+  }
   // البلجن: الترويسة والمعرّف وربط عناصر الواجهة
   const plug = code.match(/\bplugin\s+(\w+)\s+(\w+)/i);
   if (plug) {

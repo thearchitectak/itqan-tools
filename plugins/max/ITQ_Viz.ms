@@ -1,5 +1,6 @@
 -- ITQAN Tools | Send to Viz: saves the active viewport or the last render to Documents\ITQAN\Viz_Inbox
 -- and opens it in ITQAN Viz (ITQAN Tools desktop app 1.2+). Supported: 3ds Max 2016 - 2027 (Corona, V-Ray, Arnold, Scanline)
+global ITQ_Open
 global ITQ_VizInbox
 global ITQ_SendToViz
 global ITQ_VizPanel
@@ -87,4 +88,4 @@ macroScript ITQ_SendViewToViz_MS category:"ITQAN Tools" buttonText:"Viewport > V
 macroScript ITQ_SendRenderToViz_MS category:"ITQAN Tools" buttonText:"Render > Viz" tooltip:"Send the last render to ITQAN Viz"
 ( ITQ_SendToViz src:#render )
 macroScript ITQ_VizPanel_MS category:"ITQAN Tools" buttonText:"Viz" tooltip:"ITQAN Viz panel"
-( try (destroyDialog ITQ_VizPanel) catch (); createDialog ITQ_VizPanel width:220 )
+( if ITQ_Open != undefined then ITQ_Open ITQ_VizPanel w:220 else (try (destroyDialog ITQ_VizPanel) catch (); createDialog ITQ_VizPanel width:220) )

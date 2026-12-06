@@ -1,0 +1,1175 @@
+-- ITQAN Tools | ITQ Building extras: tools that work on a picked ITQ Building, so the building's own panel stays short
+-- ITQ Site (site & landscape), ITQ Building Interior (rooms), ITQ Extras (sign, inscription, domes, minarets, bells).
+-- They change the same settings of the building (stored in it) with the same rules; the building updates at once.
+-- Supported: 3ds Max 2016 - 2027
+global ITQ_BX_Node
+global ITQ_BX_Fl
+if ITQ_BX_Fl == undefined then ITQ_BX_Fl = #(undefined, undefined, undefined)
+global ITQ_BX_IsBld, ITQ_BX_B, ITQ_BX_Get, ITQ_BX_Set
+global ITQ_SiteOpen, ITQ_BuildingInteriorOpen, ITQ_ExtrasOpen, ITQ_BX_OpenFor
+global ITQ_BX_Rel, ITQ_BX_Sign, ITQ_BX_Site, ITQ_BX_Int, ITQ_BX_HeadSite, ITQ_BX_HeadInt, ITQ_BX_HeadExt
+global ITQ_InteriorOpen, ITQ_Interior, ITQ_ScatterPlace, ITQ_ScatterClear
+fn ITQ_BX_IsBld o = o != undefined and (isValidNode o) and (try (classOf o.baseObject == ITQ_Building) catch (false))
+fn ITQ_BX_B = if ITQ_BX_IsBld ITQ_BX_Node then ITQ_BX_Node.baseObject else undefined
+fn ITQ_BX_Get nm def =
+(
+	local b = ITQ_BX_B(), v = def
+	if b != undefined then (try (v = getProperty b nm) catch (v = def))
+	if v == undefined then def else v
+)
+fn ITQ_BX_Set nm v =
+(
+	local b = ITQ_BX_B()
+	if b == undefined then (messageBox "Pick an ITQ Building first." title:"ITQ Building Extras"; return false)
+	try (setProperty b nm v; true) catch (format "ITQ Building Extras: % could not be set: %\n" nm (getCurrentException()); false)
+)
+rollout ITQ_BX_Rel "Domes, minarets & bells"
+(
+		group "Domes"
+		(
+			checkbox chkDome "Domes on the roof"
+			spinner spDomeN "Main domes:" type:#integer range:[1,5,1] fieldwidth:46
+			spinner spDomeD "Diameter (0 = auto):" type:#float range:[0,80,0] fieldwidth:46
+			dropdownlist ddDomeShape "Shape:" items:#("Hemisphere", "Onion", "Pointed", "Ottoman (shallow)", "Glass with a rib net", "Perforated screen", "Gold (calligraphy relief)", "Faceted (deconstructivist)")
+			checkbox chkDomeCrown "Crown of folded gables" tooltip:"A ring of folded triangles round the dome: clerestory light, a modern muqarnas"
+			spinner spDrumH "Drum height:" type:#float range:[0,10,1.5] fieldwidth:46
+			spinner spDrumWin "Drum windows:" type:#integer range:[0,48,12] fieldwidth:46
+			dropdownlist ddDomeBase "Round base under the dome:" items:#("Auto (when the dome is bigger than the roof)", "Always", "Never") tooltip:"A round base standing out of the roof carries a dome that does not fit inside the parapet"
+			checkbox chkDomeOpen "Roof open under the dome" checked:true tooltip:"A round opening in the roof under the main dome: the dome is seen from the hall and the drum windows light it"
+			spinner spDome2N "Small domes:" type:#integer range:[0,8,0] fieldwidth:46
+			spinner spDome2Pct "Small dome size %:" type:#float range:[10,80,35] fieldwidth:46
+			dropdownlist ddDome2Pos "Small domes at:" items:#("Roof corners", "A row along the front", "Around the main dome")
+			dropdownlist ddDomeAlong "Row along:" items:#("The long side", "X", "Y")
+			spinner spDomeDX "Shift X (m):" type:#float range:[-200,200,0] fieldwidth:40
+			spinner spDomeDY "Shift Y (m):" type:#float range:[-200,200,0] fieldwidth:40
+			label lDomeOcc "Domes keep clear of the stair core." align:#left
+		)
+		group "Minarets"
+		(
+			spinner spMinN "Minarets:" type:#integer range:[0,6,0] fieldwidth:46
+			spinner spMinH "Height (0 = auto):" type:#float range:[0,200,0] fieldwidth:46
+			dropdownlist ddMinStyle "Style:" items:#("Ottoman (pencil)", "Mamluk (tiers)", "Maghrebi (square)", "Modern (slender)", "Square with screen slots", "Faceted (cut gem)", "Twisted blade", "Triangular blade", "Slender cylinder, rings", "Wide slab, calligraphy")
+			spinner spMinBal "Balconies:" type:#integer range:[0,4,2] fieldwidth:46
+			dropdownlist ddMinPos "Place:" items:#("Building corners", "Front corners", "Beside the entrance", "Back corners")
+			spinner spMinOff "Distance from walls:" type:#float range:[0,30,1] fieldwidth:46
+			dropdownlist ddMinPlace "Stand:" items:#("On the ground (around)", "On the roof (corners)", "Free (X, Y from the middle)")
+			spinner spMinX "X (m):" type:#float range:[-300,300,0] fieldwidth:40
+			spinner spMinY "Y (m):" type:#float range:[-300,300,-10] fieldwidth:40
+			dropdownlist ddMinTop "Top:" items:#("The style's own", "Cone", "Small dome", "Open lantern", "Crescent on a ball")
+			checkbox chkMinOrn "Carved bands on the shaft"
+		)
+		group "Bell towers"
+		(
+			spinner spBellN "Bell towers:" type:#integer range:[0,2,0] fieldwidth:46
+			spinner spBellH "Height (0 = auto):" type:#float range:[0,200,0] fieldwidth:46
+			dropdownlist ddBellSpire "Top:" items:#("Pointed spire", "Dome cap", "Flat with corner pinnacles")
+			dropdownlist ddBellPos "Place:" items:#("Front corners", "Front centre", "Back centre")
+			dropdownlist ddBellPlace "Stand:" items:#("On the ground", "On the roof (corners)", "Free (X, Y from the middle)")
+			spinner spBellX "X (m):" type:#float range:[-300,300,0] fieldwidth:40
+			spinner spBellY "Y (m):" type:#float range:[-300,300,-10] fieldwidth:40
+		)
+		group "Mosque"
+		(
+			dropdownlist ddQibla "Qibla wall:" items:#("Back", "Front", "Left", "Right") tooltip:"Stays straight and closed (no windows, no moves), the main entrance faces it"
+			checkbox chkMihrab "Mihrab out of the qibla wall"
+		)
+		dropdownlist ddFinial "Top ornament:" items:#("Auto (by building type)", "Crescent", "Cross", "Ball and spike")
+	fn sync =
+	(
+		local dm = ITQ_BX_Get #bDomeOn false, mn = (ITQ_BX_Get #bMinN 0) > 0, bn = (ITQ_BX_Get #bBellN 0) > 0
+		spDomeN.enabled = dm; spDomeD.enabled = dm; ddDomeShape.enabled = dm; chkDomeCrown.enabled = dm; chkDomeOpen.enabled = dm; ddDomeBase.enabled = dm; spDrumH.enabled = dm; spDrumWin.enabled = dm and (ITQ_BX_Get #bDrumH 0.0) > 0.3; spDome2N.enabled = dm
+		spDome2Pct.enabled = dm and (ITQ_BX_Get #bDome2N 0) > 0; ddDome2Pos.enabled = spDome2Pct.enabled
+		spMinH.enabled = mn; ddMinStyle.enabled = mn; spMinBal.enabled = mn; ddMinPos.enabled = mn; spMinOff.enabled = mn
+		spBellH.enabled = bn; ddBellSpire.enabled = bn; ddBellPos.enabled = bn
+	)
+	fn load =
+	(
+		try (chkDome.checked = ITQ_BX_Get #bDomeOn false) catch ()
+		try (spDomeN.value = ITQ_BX_Get #bDomeN spDomeN.value) catch ()
+		try (spDomeD.value = ITQ_BX_Get #bDomeD spDomeD.value) catch ()
+		try (ddDomeShape.selection = ITQ_BX_Get #bDomeShape 1) catch ()
+		try (chkDomeCrown.checked = ITQ_BX_Get #bDomeCrown false) catch ()
+		try (chkDomeOpen.checked = ITQ_BX_Get #bDomeOpen true) catch ()
+		try (ddDomeBase.selection = ITQ_BX_Get #bDomeBase 1) catch ()
+		try (ddQibla.selection = ITQ_BX_Get #bQibla 1) catch ()
+		try (chkMihrab.checked = ITQ_BX_Get #bMihrab true) catch ()
+		try (spDrumH.value = ITQ_BX_Get #bDrumH spDrumH.value) catch ()
+		try (spDrumWin.value = ITQ_BX_Get #bDrumWin spDrumWin.value) catch ()
+		try (spDome2N.value = ITQ_BX_Get #bDome2N spDome2N.value) catch ()
+		try (spDome2Pct.value = ITQ_BX_Get #bDome2Pct spDome2Pct.value) catch ()
+		try (ddDome2Pos.selection = ITQ_BX_Get #bDome2Pos 1) catch ()
+		try (spMinN.value = ITQ_BX_Get #bMinN spMinN.value) catch ()
+		try (spMinH.value = ITQ_BX_Get #bMinH spMinH.value) catch ()
+		try (ddMinStyle.selection = ITQ_BX_Get #bMinStyle 1) catch ()
+		try (spMinBal.value = ITQ_BX_Get #bMinBal spMinBal.value) catch ()
+		try (ddMinPos.selection = ITQ_BX_Get #bMinPos 1) catch ()
+		try (spMinOff.value = ITQ_BX_Get #bMinOff spMinOff.value) catch ()
+		try (spBellN.value = ITQ_BX_Get #bBellN spBellN.value) catch ()
+		try (spBellH.value = ITQ_BX_Get #bBellH spBellH.value) catch ()
+		try (ddBellSpire.selection = ITQ_BX_Get #bBellSpire 1) catch ()
+		try (ddBellPos.selection = ITQ_BX_Get #bBellPos 1) catch ()
+		try (ddFinial.selection = ITQ_BX_Get #bFinial 1) catch ()
+		try (ddMinPlace.selection = ITQ_BX_Get #bMinPlace 1) catch ()
+		try (spMinX.value = ITQ_BX_Get #bMinX spMinX.value) catch ()
+		try (spMinY.value = ITQ_BX_Get #bMinY spMinY.value) catch ()
+		try (ddMinTop.selection = ITQ_BX_Get #bMinTop 1) catch ()
+		try (chkMinOrn.checked = ITQ_BX_Get #bMinOrn false) catch ()
+		try (ddBellPlace.selection = ITQ_BX_Get #bBellPlace 1) catch ()
+		try (spBellX.value = ITQ_BX_Get #bBellX spBellX.value) catch ()
+		try (spBellY.value = ITQ_BX_Get #bBellY spBellY.value) catch ()
+		try (spDomeDX.value = ITQ_BX_Get #bDomeDX spDomeDX.value) catch ()
+		try (spDomeDY.value = ITQ_BX_Get #bDomeDY spDomeDY.value) catch ()
+		try (ddDomeAlong.selection = ITQ_BX_Get #bDomeAlong 1) catch ()
+		sync()
+	)
+	on chkDomeOpen changed v do ITQ_BX_Set #bDomeOpen v
+	on ddDomeBase selected v do ITQ_BX_Set #bDomeBase v
+	on chkDome changed v do (ITQ_BX_Set #bDomeOn v; sync())
+	on spDomeN changed v do (ITQ_BX_Set #bDomeN v; sync())
+	on spDomeD changed v do (ITQ_BX_Set #bDomeD v; sync())
+	on ddDomeShape selected v do (ITQ_BX_Set #bDomeShape v; sync())
+	on chkDomeCrown changed v do (ITQ_BX_Set #bDomeCrown v; sync())
+	on ddQibla selected v do (ITQ_BX_Set #bQibla v; sync())
+	on chkMihrab changed v do (ITQ_BX_Set #bMihrab v; sync())
+	on spDrumH changed v do (ITQ_BX_Set #bDrumH v; sync())
+	on spDrumWin changed v do (ITQ_BX_Set #bDrumWin v; sync())
+	on spDome2N changed v do (ITQ_BX_Set #bDome2N v; sync())
+	on spDome2Pct changed v do (ITQ_BX_Set #bDome2Pct v; sync())
+	on ddDome2Pos selected v do (ITQ_BX_Set #bDome2Pos v; sync())
+	on spMinN changed v do (ITQ_BX_Set #bMinN v; sync())
+	on spMinH changed v do (ITQ_BX_Set #bMinH v; sync())
+	on ddMinStyle selected v do (ITQ_BX_Set #bMinStyle v; sync())
+	on spMinBal changed v do (ITQ_BX_Set #bMinBal v; sync())
+	on ddMinPos selected v do (ITQ_BX_Set #bMinPos v; sync())
+	on spMinOff changed v do (ITQ_BX_Set #bMinOff v; sync())
+	on spBellN changed v do (ITQ_BX_Set #bBellN v; sync())
+	on spBellH changed v do (ITQ_BX_Set #bBellH v; sync())
+	on ddBellSpire selected v do (ITQ_BX_Set #bBellSpire v; sync())
+	on ddBellPos selected v do (ITQ_BX_Set #bBellPos v; sync())
+	on ddFinial selected v do (ITQ_BX_Set #bFinial v; sync())
+	on ddMinPlace selected v do (ITQ_BX_Set #bMinPlace v; sync())
+	on spMinX changed v do (ITQ_BX_Set #bMinX v; sync())
+	on spMinY changed v do (ITQ_BX_Set #bMinY v; sync())
+	on ddMinTop selected v do (ITQ_BX_Set #bMinTop v; sync())
+	on chkMinOrn changed v do (ITQ_BX_Set #bMinOrn v; sync())
+	on ddBellPlace selected v do (ITQ_BX_Set #bBellPlace v; sync())
+	on spBellX changed v do (ITQ_BX_Set #bBellX v; sync())
+	on spBellY changed v do (ITQ_BX_Set #bBellY v; sync())
+	on spDomeDX changed v do (ITQ_BX_Set #bDomeDX v; sync())
+	on spDomeDY changed v do (ITQ_BX_Set #bDomeDY v; sync())
+	on ddDomeAlong selected v do (ITQ_BX_Set #bDomeAlong v; sync())
+	on ITQ_BX_Rel open do load()
+)
+rollout ITQ_BX_Sign "Sign & inscription"
+(
+		checkbox chkSign "Sign on the building"
+		edittext edSign "Text:" text:"ITQAN" labelOnTop:true
+		edittext edSignFont "Font name:" text:"Arial" labelOnTop:true
+		dropdownlist ddSignPos "Position:" items:#("Over the entrance", "Shop fascia (along the front)", "On the roof edge (big letters)")
+		dropdownlist ddSignStyle "Type:" items:#("Panel with a frame", "Light box (glows at night)", "Letters only (on a slim rail)")
+		label lbx_spSignW "Width % of the place:" align:#left
+		spinner spSignW "" type:#float range:[10,100,80] fieldwidth:46 align:#right
+		spinner spSignH "Height (m):" type:#float range:[0.2,4,0.8] fieldwidth:46
+		spinner spSignDepth "Letter depth (m):" type:#float range:[0.005,0.5,0.05] fieldwidth:46
+		button btnSign "Create / update the text" width:170 tooltip:"The text is a separate Text object linked to the building, sized to fit the sign"
+		label lSg1 "The letters fit the sign by" align:#left
+		label lSg2 "themselves; edit them like any text." align:#left
+		group "Inscription band (top of the front)"
+		(
+			checkbox chkInscr "Inscription band"
+			edittext edInscr "Text (Arabic or any):" labelOnTop:true
+			edittext edInscrFont "Font name:" text:"Arial" labelOnTop:true
+			spinner spInscrH "Letter height (m):" type:#float range:[0.2,3,0.7] fieldwidth:46
+			spinner spInscrW "Width % of front:" type:#float range:[10,100,70] fieldwidth:46
+			button btnInscr "Create / update the inscription" width:170
+		)
+	-- the letters are Text objects linked to the building; the building places and sizes them
+	fn doText which =
+	(
+		local b = ITQ_BX_B()
+		if b == undefined then messageBox "Pick an ITQ Building first." title:"ITQ Building Extras"
+		else try (if which == 1 then b.signText() else b.inscrText()) catch (messageBox ("The text could not be made:\n" + (getCurrentException())) title:"ITQ Building Extras")
+	)
+	fn load =
+	(
+		try (chkSign.checked = ITQ_BX_Get #bSign false) catch ()
+		try (ddSignPos.selection = ITQ_BX_Get #bSignPos 1) catch ()
+		try (ddSignStyle.selection = ITQ_BX_Get #bSignStyle 1) catch ()
+		try (spSignW.value = ITQ_BX_Get #bSignW spSignW.value) catch ()
+		try (spSignH.value = ITQ_BX_Get #bSignH spSignH.value) catch ()
+		try (spSignDepth.value = ITQ_BX_Get #bSignDepth spSignDepth.value) catch ()
+		try (chkInscr.checked = ITQ_BX_Get #bInscr false) catch ()
+		try (spInscrH.value = ITQ_BX_Get #bInscrH spInscrH.value) catch ()
+		try (spInscrW.value = ITQ_BX_Get #bInscrW spInscrW.value) catch ()
+		try (edSign.text = ITQ_BX_Get #bSignText "ITQAN"; edSignFont.text = ITQ_BX_Get #bSignFont "Arial"; edInscr.text = ITQ_BX_Get #bInscrText ""; edInscrFont.text = ITQ_BX_Get #bInscrFont "Arial") catch ()
+	)
+	on chkSign changed v do (ITQ_BX_Set #bSign v)
+	on ddSignPos selected v do (ITQ_BX_Set #bSignPos v)
+	on ddSignStyle selected v do (ITQ_BX_Set #bSignStyle v)
+	on spSignW changed v do (ITQ_BX_Set #bSignW v)
+	on spSignH changed v do (ITQ_BX_Set #bSignH v)
+	on spSignDepth changed v do (ITQ_BX_Set #bSignDepth v)
+	on chkInscr changed v do (ITQ_BX_Set #bInscr v)
+	on spInscrH changed v do (ITQ_BX_Set #bInscrH v)
+	on spInscrW changed v do (ITQ_BX_Set #bInscrW v)
+	on edSign entered txt do (ITQ_BX_Set #bSignText txt; doText 1)
+	on edSignFont entered txt do (ITQ_BX_Set #bSignFont txt; doText 1)
+	on btnSign pressed do (ITQ_BX_Set #bSignText edSign.text; ITQ_BX_Set #bSignFont edSignFont.text; doText 1)
+	on edInscr entered txt do (ITQ_BX_Set #bInscrText txt; doText 2)
+	on edInscrFont entered txt do (ITQ_BX_Set #bInscrFont txt; doText 2)
+	on btnInscr pressed do (ITQ_BX_Set #bInscrText edInscr.text; ITQ_BX_Set #bInscrFont edInscrFont.text; doText 2)
+	on ITQ_BX_Sign open do load()
+)
+rollout ITQ_BX_Site "Site & landscape"
+(
+		checkbox chkSite "Build the plot around the"
+		label lbx_chkSite "building" align:#left offset:[18,-4]
+		spinner spSiteM "Garden around (m):" type:#float range:[1,60,5] fieldwidth:46
+		spinner spSiteFront "Front garden (m):" type:#float range:[1,80,8] fieldwidth:46
+		group "Pool"
+		(
+			checkbox chkPool "Swimming pool"
+			spinner spPoolL "Length (m):" type:#float range:[2,50,10] fieldwidth:46
+			spinner spPoolW "Width (m):" type:#float range:[1.5,25,4] fieldwidth:46
+			dropdownlist ddPoolPos "Place:" items:#("Behind the building", "Right side", "Left side", "In front")
+			dropdownlist ddPoolShape "Shape:" items:#("Rectangle", "Rounded", "Oval", "L-shape", "Kidney")
+			spinner spPoolX "Shift X (m):" type:#float range:[-200,200,0] fieldwidth:40
+			spinner spPoolY "Shift Y (m):" type:#float range:[-200,200,0] fieldwidth:40
+			spinner spPoolRot "Turn (deg):" type:#float range:[-180,180,0] fieldwidth:40
+		)
+		group "Plot outline"
+		(
+			pickbutton pbPlot "Pick plot spline (closed)" width:170 autoDisplay:true
+			button btnPlotClr "Back to the rectangle" width:170
+		)
+		group "Fence & gate"
+		(
+			dropdownlist ddFence "Fence:" items:#("None", "Solid wall", "Low wall + metal bars", "Hedge")
+			spinner spFenceH "Height (m):" type:#float range:[0.4,4,1.8] fieldwidth:46
+			label lbx_spGateW "Gate / path width (m):" align:#left
+			spinner spGateW "" type:#float range:[1,12,3] fieldwidth:46 align:#right
+			dropdownlist ddGate2 "More gates:" items:#("None", "Car gate on the front", "Back gate", "Side gates")
+			dropdownlist ddFenceTF "Front:" items:#("As above", "None", "Solid wall", "Low wall + bars", "Hedge") width:110
+			spinner spFenceHF "H:" type:#float range:[0,4,0] fieldwidth:34
+			dropdownlist ddFenceTB "Back:" items:#("As above", "None", "Solid wall", "Low wall + bars", "Hedge") width:110
+			spinner spFenceHB "H:" type:#float range:[0,4,0] fieldwidth:34
+			dropdownlist ddFenceTL "Left:" items:#("As above", "None", "Solid wall", "Low wall + bars", "Hedge") width:110
+			spinner spFenceHL "H:" type:#float range:[0,4,0] fieldwidth:34
+			dropdownlist ddFenceTR "Right:" items:#("As above", "None", "Solid wall", "Low wall + bars", "Hedge") width:110
+			spinner spFenceHR "H:" type:#float range:[0,4,0] fieldwidth:34
+		)
+		group "Garden"
+		(
+			checkbox chkSeats "Benches (path and pool)"
+			checkbox chkSiteLights "Lights (bollards + corner"
+			label lbx_chkSiteLights "poles)" align:#left offset:[18,-4]
+			spinner spPark "Parking spaces:" type:#integer range:[0,30,0] fieldwidth:40
+		)
+		group "Trees"
+		(
+			spinner spTrees "Trees:" type:#integer range:[0,60,8] fieldwidth:46
+			spinner spTreeH "Tree height (m):" type:#float range:[2,20,6] fieldwidth:46
+		)
+		group "Sloping ground"
+		(
+			spinner spSlope "Slope (%):" type:#float range:[0,60,0] fieldwidth:46 tooltip:"0 = flat. The building base meets the ground on its high side"
+			dropdownlist ddSlopeDir "Ground rises to:" items:#("The back", "The front", "The right", "The left")
+			dropdownlist ddSlopeMode "Under the building:" items:#("Flat pad + retaining walls", "Stilts (columns)")
+			dropdownlist ddSlopeLvl "Building stands:" items:#("On the high side", "In the middle (cut + fill)", "On the low side (dug in)")
+			spinner spPad "Flat pad around (m):" type:#float range:[0,30,2] fieldwidth:40
+			checkbox chkTerr "Terraces next to the pad"
+			spinner spTerrH "Terrace step (m):" type:#float range:[0.3,4,1.2] fieldwidth:40
+			spinner spTerrN "Terraces:" type:#integer range:[1,10,2] fieldwidth:40
+			spinner spTerrW "Width:" type:#float range:[1,20,3] fieldwidth:34
+		)
+		group "Models (scatter instances)"
+		(
+			listbox lbScat "" height:3
+			pickbutton pbScat "Add model" width:80
+			button btnScatDel "Remove" width:80
+			dropdownlist ddScatWhere "Put them:" items:#("At the tree spots", "Along the path", "Random on the lawn", "Around the pool")
+			spinner spScatN "How many (random):" type:#integer range:[1,300,20] fieldwidth:40
+			spinner spScatRot "Random turn (deg):" type:#float range:[0,180,180] fieldwidth:40
+			spinner spScatSc "Random size (%):" type:#float range:[0,80,15] fieldwidth:40
+			checkbox chkTreeModel "No drawn trees (models"
+			label lbx_chkTreeModel "take their place)" align:#left offset:[18,-4]
+			button btnScat "Scatter" width:80
+			button btnScatClr "Clear" width:80
+		)
+		label lSite1 "Lawn, path to the entrance, pool," align:#left
+		label lSite2 "fence and trees follow the plan." align:#left
+	fn scatList =
+	(
+		local L = #(), o, a = ITQ_BX_Get #bScatNodes #()
+		for o in a where o != undefined and isValidNode o do append L o.name
+		lbScat.items = L
+	)
+	fn load =
+	(
+		try (chkSite.checked = ITQ_BX_Get #bSite false) catch ()
+		try (spSiteM.value = ITQ_BX_Get #bSiteM spSiteM.value) catch ()
+		try (spSiteFront.value = ITQ_BX_Get #bSiteFront spSiteFront.value) catch ()
+		try (chkPool.checked = ITQ_BX_Get #bPool false) catch ()
+		try (spPoolL.value = ITQ_BX_Get #bPoolL spPoolL.value) catch ()
+		try (spPoolW.value = ITQ_BX_Get #bPoolW spPoolW.value) catch ()
+		try (ddPoolPos.selection = ITQ_BX_Get #bPoolPos 1) catch ()
+		try (ddFence.selection = ITQ_BX_Get #bFence 1) catch ()
+		try (spFenceH.value = ITQ_BX_Get #bFenceH spFenceH.value) catch ()
+		try (spGateW.value = ITQ_BX_Get #bGateW spGateW.value) catch ()
+		try (spTrees.value = ITQ_BX_Get #bTrees spTrees.value) catch ()
+		try (spTreeH.value = ITQ_BX_Get #bTreeH spTreeH.value) catch ()
+		try (spSlope.value = ITQ_BX_Get #bSlope spSlope.value) catch ()
+		try (ddSlopeDir.selection = ITQ_BX_Get #bSlopeDir 1) catch ()
+		try (ddSlopeMode.selection = ITQ_BX_Get #bSlopeMode 1) catch ()
+		try (spPad.value = ITQ_BX_Get #bPad spPad.value) catch ()
+		try (ddSlopeLvl.selection = ITQ_BX_Get #bSlopeLvl 1) catch ()
+		try (chkTerr.checked = ITQ_BX_Get #bTerr false) catch ()
+		try (spTerrH.value = ITQ_BX_Get #bTerrH spTerrH.value) catch ()
+		try (spTerrN.value = ITQ_BX_Get #bTerrN spTerrN.value) catch ()
+		try (spTerrW.value = ITQ_BX_Get #bTerrW spTerrW.value) catch ()
+		try (ddFenceTF.selection = ITQ_BX_Get #bFenceTF 1) catch ()
+		try (ddFenceTB.selection = ITQ_BX_Get #bFenceTB 1) catch ()
+		try (ddFenceTL.selection = ITQ_BX_Get #bFenceTL 1) catch ()
+		try (ddFenceTR.selection = ITQ_BX_Get #bFenceTR 1) catch ()
+		try (spFenceHF.value = ITQ_BX_Get #bFenceHF spFenceHF.value) catch ()
+		try (spFenceHB.value = ITQ_BX_Get #bFenceHB spFenceHB.value) catch ()
+		try (spFenceHL.value = ITQ_BX_Get #bFenceHL spFenceHL.value) catch ()
+		try (spFenceHR.value = ITQ_BX_Get #bFenceHR spFenceHR.value) catch ()
+		try (ddGate2.selection = ITQ_BX_Get #bGate2 1) catch ()
+		try (ddPoolShape.selection = ITQ_BX_Get #bPoolShape 1) catch ()
+		try (spPoolX.value = ITQ_BX_Get #bPoolX spPoolX.value) catch ()
+		try (spPoolY.value = ITQ_BX_Get #bPoolY spPoolY.value) catch ()
+		try (spPoolRot.value = ITQ_BX_Get #bPoolRot spPoolRot.value) catch ()
+		try (chkSeats.checked = ITQ_BX_Get #bSeats false) catch ()
+		try (chkSiteLights.checked = ITQ_BX_Get #bSiteLights false) catch ()
+		try (spPark.value = ITQ_BX_Get #bPark spPark.value) catch ()
+		try (chkTreeModel.checked = ITQ_BX_Get #bTreeModel false) catch ()
+		try (ddScatWhere.selection = ITQ_BX_Get #bScatWhere 1) catch ()
+		try (spScatN.value = ITQ_BX_Get #bScatN spScatN.value) catch ()
+		try (spScatRot.value = ITQ_BX_Get #bScatRot spScatRot.value) catch ()
+		try (spScatSc.value = ITQ_BX_Get #bScatSc spScatSc.value) catch ()
+		local pn = ITQ_BX_Get #bPlotNode undefined
+		pbPlot.caption = if pn != undefined and isValidNode pn then pn.name else "Pick plot spline (closed)"
+		scatList()
+	)
+	on chkSite changed v do (ITQ_BX_Set #bSite v)
+	on spSiteM changed v do (ITQ_BX_Set #bSiteM v)
+	on spSiteFront changed v do (ITQ_BX_Set #bSiteFront v)
+	on chkPool changed v do (ITQ_BX_Set #bPool v)
+	on spPoolL changed v do (ITQ_BX_Set #bPoolL v)
+	on spPoolW changed v do (ITQ_BX_Set #bPoolW v)
+	on ddPoolPos selected v do (ITQ_BX_Set #bPoolPos v)
+	on ddFence selected v do (ITQ_BX_Set #bFence v)
+	on spFenceH changed v do (ITQ_BX_Set #bFenceH v)
+	on spGateW changed v do (ITQ_BX_Set #bGateW v)
+	on spTrees changed v do (ITQ_BX_Set #bTrees v)
+	on spTreeH changed v do (ITQ_BX_Set #bTreeH v)
+	on spSlope changed v do (ITQ_BX_Set #bSlope v)
+	on ddSlopeDir selected v do (ITQ_BX_Set #bSlopeDir v)
+	on ddSlopeMode selected v do (ITQ_BX_Set #bSlopeMode v)
+	on spPad changed v do (ITQ_BX_Set #bPad v)
+	on ddSlopeLvl selected v do (ITQ_BX_Set #bSlopeLvl v)
+	on chkTerr changed v do (ITQ_BX_Set #bTerr v)
+	on spTerrH changed v do (ITQ_BX_Set #bTerrH v)
+	on spTerrN changed v do (ITQ_BX_Set #bTerrN v)
+	on spTerrW changed v do (ITQ_BX_Set #bTerrW v)
+	on ddFenceTF selected v do (ITQ_BX_Set #bFenceTF v)
+	on ddFenceTB selected v do (ITQ_BX_Set #bFenceTB v)
+	on ddFenceTL selected v do (ITQ_BX_Set #bFenceTL v)
+	on ddFenceTR selected v do (ITQ_BX_Set #bFenceTR v)
+	on spFenceHF changed v do (ITQ_BX_Set #bFenceHF v)
+	on spFenceHB changed v do (ITQ_BX_Set #bFenceHB v)
+	on spFenceHL changed v do (ITQ_BX_Set #bFenceHL v)
+	on spFenceHR changed v do (ITQ_BX_Set #bFenceHR v)
+	on ddGate2 selected v do (ITQ_BX_Set #bGate2 v)
+	on ddPoolShape selected v do (ITQ_BX_Set #bPoolShape v)
+	on spPoolX changed v do (ITQ_BX_Set #bPoolX v)
+	on spPoolY changed v do (ITQ_BX_Set #bPoolY v)
+	on spPoolRot changed v do (ITQ_BX_Set #bPoolRot v)
+	on chkSeats changed v do (ITQ_BX_Set #bSeats v)
+	on chkSiteLights changed v do (ITQ_BX_Set #bSiteLights v)
+	on spPark changed v do (ITQ_BX_Set #bPark v)
+	on chkTreeModel changed v do (ITQ_BX_Set #bTreeModel v)
+	on ddScatWhere selected v do (ITQ_BX_Set #bScatWhere v)
+	on spScatN changed v do (ITQ_BX_Set #bScatN v)
+	on spScatRot changed v do (ITQ_BX_Set #bScatRot v)
+	on spScatSc changed v do (ITQ_BX_Set #bScatSc v)
+	on pbPlot picked o do ITQ_BX_Set #bPlotNode o
+	on btnPlotClr pressed do (ITQ_BX_Set #bPlotNode undefined; pbPlot.caption = "Pick plot spline (closed)"; redrawViews())
+	on pbScat picked o do
+	(
+		local a = for x in (ITQ_BX_Get #bScatNodes #()) collect x
+		if o != undefined then (append a o; ITQ_BX_Set #bScatNodes a; scatList())
+	)
+	on btnScatDel pressed do
+	(
+		local k = lbScat.selection, a = for x in (ITQ_BX_Get #bScatNodes #()) collect x
+		if k > 0 and k <= a.count then (deleteItem a k; ITQ_BX_Set #bScatNodes a; scatList())
+	)
+	on btnScatClr pressed do (if ITQ_BX_Node != undefined and isValidNode ITQ_BX_Node then undo "ITQ clear models" on ITQ_ScatterClear ITQ_BX_Node.name)
+	on btnScat pressed do
+	(
+		local nd = ITQ_BX_Node, b = ITQ_BX_B(), src = #(), pts = #(), w = #(), p, k, srcs = #(), o, wh, gm = units.decodeValue "1m"
+		if b != undefined then
+		(
+			for o in (ITQ_BX_Get #bScatNodes #()) where o != undefined and isValidNode o do append srcs o
+			wh = ITQ_BX_Get #bScatWhere 1
+			-- the spots the building found for its site (trees, path, lawn, pool)
+			src = try (if wh == 2 then b.gScPath else if wh == 3 then b.gScLawn else if wh == 4 then b.gScPool else b.gScTree) catch (#())
+			if src == undefined then src = #()
+			if srcs.count == 0 then messageBox "Add one or more models first (Add model)." title:"ITQ Building Extras"
+			else if src.count == 0 then messageBox "No spots there yet: build the plot (Site) with trees / path / pool first." title:"ITQ Building Extras"
+			else
+			(
+				if wh == 3 then (for k = 1 to (amin #((ITQ_BX_Get #bScatN 20), src.count)) do append w src[k]) else w = src
+				for p in w do append pts ((([p.x, p.y, (try (b.zGround p.x p.y) catch (0.0))]) * gm) * nd.transform)
+				undo "ITQ scatter models" on
+				(
+					ITQ_ScatterClear nd.name
+					k = ITQ_ScatterPlace srcs pts nd.name (ITQ_BX_Get #bScatRot 180.0) (ITQ_BX_Get #bScatSc 15.0)
+				)
+				redrawViews()
+			)
+		)
+		else messageBox "Pick an ITQ Building first." title:"ITQ Building Extras"
+	)
+	on ITQ_BX_Site open do load()
+)
+rollout ITQ_BX_Int "Interior (rooms)"
+(
+		dropdownlist ddIntProg "Division:" items:#("Apartments", "Hotel rooms", "Offices", "Villa", "Custom room list")
+		spinner spIntF0 "From floor:" type:#integer range:[1,200,1] fieldwidth:40
+		spinner spIntF1 "To (0 = top):" type:#integer range:[0,200,0] fieldwidth:40
+		checkbox chkIntLobby "Ground floor = lobby"
+		button btnIntGo "Build / update interior" width:200 height:26
+		button btnIntUpd "Update after changing the building" width:200
+		button btnIntDel "Remove interior" width:200
+		button btnIntOpen "More settings (Interior tool)..." width:200
+		label lInt1 "Inner walls meet the facades between" align:#left
+		label lInt2 "the windows; rooms keep out of the stair" align:#left
+		label lInt3 "core; the style follows the building." align:#left
+	fn intReady =
+	(
+		local nd = ITQ_BX_Node
+		if nd == undefined or not (isValidNode nd) then (messageBox "Pick an ITQ Building first." title:"ITQ Building Extras"; return false)
+		if ITQ_InteriorOpen == undefined then try (fileIn ((getDir #userScripts) + "\\ITQAN\\ITQ_Interior.ms")) catch ()
+		if ITQ_InteriorOpen == undefined then (messageBox "ITQ_Interior.ms was not found in the ITQAN folder." title:"ITQ Building Extras"; return false)
+		if ITQ_Interior == undefined or not ITQ_Interior.open then ITQ_InteriorOpen()
+		ITQ_Interior.useBuilding nd
+		ITQ_Interior.ddProg.selection = ITQ_BX_Get #bIntProg 1
+		ITQ_Interior.chkLobby.checked = ITQ_BX_Get #bIntLobby true
+		true
+	)
+	fn load =
+	(
+		try (ddIntProg.selection = ITQ_BX_Get #bIntProg 1) catch ()
+		try (spIntF0.value = ITQ_BX_Get #bIntF0 spIntF0.value) catch ()
+		try (spIntF1.value = ITQ_BX_Get #bIntF1 spIntF1.value) catch ()
+		try (chkIntLobby.checked = ITQ_BX_Get #bIntLobby false) catch ()
+	)
+	on ddIntProg selected v do (ITQ_BX_Set #bIntProg v)
+	on spIntF0 changed v do (ITQ_BX_Set #bIntF0 v)
+	on spIntF1 changed v do (ITQ_BX_Set #bIntF1 v)
+	on chkIntLobby changed v do (ITQ_BX_Set #bIntLobby v)
+	on btnIntGo pressed do if intReady() then (local f1 = ITQ_BX_Get #bIntF1 0; ITQ_Interior.buildRange (ITQ_BX_Get #bIntF0 1) (if f1 < 1 then (ITQ_BX_Get #bFloors 1) else f1))
+	on btnIntUpd pressed do
+	(
+		-- the floors that already carry an interior, built again on the changed building
+		local L = #(), t, f
+		for t in (filterString (ITQ_BX_Get #bIntFl "") ",") do append L (t as integer)
+		if L.count == 0 then messageBox "No floor carries an interior yet." title:"ITQ Building Extras"
+		else if intReady() then for f in L where f != undefined do ITQ_Interior.buildRange f f
+	)
+	on btnIntDel pressed do if intReady() then ITQ_Interior.clearRange 1 (ITQ_BX_Get #bFloors 1)
+	on btnIntOpen pressed do intReady()
+	on ITQ_BX_Int open do load()
+)
+rollout ITQ_BX_HeadSite "ITQ Site"
+(
+	label lNode "Building: (none picked)" align:#left
+	pickbutton pbNode "Pick building" width:170 filter:ITQ_BX_IsBld
+	button btnSel "Use the selected building" width:170
+	checkbox chkStrOff "Old street mode on" tooltip:"Only to turn the old street mode (inside a building) off; streets are made with ITQ Street"
+	fn reload =
+	(
+		local r
+		lNode.text = "Building: " + (if ITQ_BX_B() != undefined then ITQ_BX_Node.name else "(none picked)")
+		chkStrOff.checked = ITQ_BX_Get #bStrOn false
+		chkStrOff.enabled = chkStrOff.checked
+		for r in #(ITQ_BX_Site) do try (r.load()) catch ()
+	)
+	fn useNode nd = (if ITQ_BX_IsBld nd then (ITQ_BX_Node = nd; reload()) else messageBox "That is not an ITQ Building." title:"ITQ Building Extras")
+	on pbNode picked o do useNode o
+	on btnSel pressed do (if selection.count == 1 then useNode selection[1] else messageBox "Select one ITQ Building." title:"ITQ Building Extras")
+	on chkStrOff changed v do (ITQ_BX_Set #bStrOn v; reload())
+	on ITQ_BX_HeadSite open do reload()
+)
+rollout ITQ_BX_HeadInt "Rooms inside this building"
+(
+	label lNode "Building: (none picked)" align:#left
+	pickbutton pbNode "Pick building" width:170 filter:ITQ_BX_IsBld
+	button btnSel "Use the selected building" width:170
+	checkbox chkStrOff "Old street mode on" tooltip:"Only to turn the old street mode (inside a building) off; streets are made with ITQ Street"
+	fn reload =
+	(
+		local r
+		lNode.text = "Building: " + (if ITQ_BX_B() != undefined then ITQ_BX_Node.name else "(none picked)")
+		chkStrOff.checked = ITQ_BX_Get #bStrOn false
+		chkStrOff.enabled = chkStrOff.checked
+		for r in #(ITQ_BX_Int) do try (r.load()) catch ()
+	)
+	fn useNode nd = (if ITQ_BX_IsBld nd then (ITQ_BX_Node = nd; reload()) else messageBox "That is not an ITQ Building." title:"ITQ Building Extras")
+	on pbNode picked o do useNode o
+	on btnSel pressed do (if selection.count == 1 then useNode selection[1] else messageBox "Select one ITQ Building." title:"ITQ Building Extras")
+	on chkStrOff changed v do (ITQ_BX_Set #bStrOn v; reload())
+	on ITQ_BX_HeadInt open do reload()
+)
+rollout ITQ_BX_HeadExt "ITQ Extras"
+(
+	label lNode "Building: (none picked)" align:#left
+	pickbutton pbNode "Pick building" width:170 filter:ITQ_BX_IsBld
+	button btnSel "Use the selected building" width:170
+	checkbox chkStrOff "Old street mode on" tooltip:"Only to turn the old street mode (inside a building) off; streets are made with ITQ Street"
+	fn reload =
+	(
+		local r
+		lNode.text = "Building: " + (if ITQ_BX_B() != undefined then ITQ_BX_Node.name else "(none picked)")
+		chkStrOff.checked = ITQ_BX_Get #bStrOn false
+		chkStrOff.enabled = chkStrOff.checked
+		for r in #(ITQ_BX_Sign, ITQ_BX_Rel) do try (r.load()) catch ()
+	)
+	fn useNode nd = (if ITQ_BX_IsBld nd then (ITQ_BX_Node = nd; reload()) else messageBox "That is not an ITQ Building." title:"ITQ Building Extras")
+	on pbNode picked o do useNode o
+	on btnSel pressed do (if selection.count == 1 then useNode selection[1] else messageBox "Select one ITQ Building." title:"ITQ Building Extras")
+	on chkStrOff changed v do (ITQ_BX_Set #bStrOn v; reload())
+	on ITQ_BX_HeadExt open do reload()
+)
+
+-- open one of the tools in a floater, for the node nd (or the selected building)
+fn ITQ_BX_OpenFor which nd =
+(
+	local f, h, rs, mx = try (((getMAXWindowSize()).y - 120) as integer) catch (800), r
+	if nd == undefined and selection.count == 1 and (ITQ_BX_IsBld selection[1]) then nd = selection[1]
+	if ITQ_BX_IsBld nd then ITQ_BX_Node = nd
+	rs = case which of
+	(
+		1: #(ITQ_BX_HeadSite, ITQ_BX_Site)
+		2: #(ITQ_BX_HeadInt, ITQ_BX_Int)
+		default: #(ITQ_BX_HeadExt, ITQ_BX_Sign, ITQ_BX_Rel)
+	)
+	-- one window per tool: the old one closes first
+	if ITQ_BX_Fl[which] != undefined then (try (closeRolloutFloater ITQ_BX_Fl[which]) catch ())
+	ITQ_BX_Fl[which] = undefined
+	f = newRolloutFloater (if which == 1 then "ITQ Site" else if which == 2 then "ITQ Rooms inside this building" else "ITQ Extras") 236 mx
+	for r in rs do addRollout r f
+	h = 60
+	for r in rs do h += r.height + 28
+	try (f.size = [236, amax #(200, amin #(mx, h))]) catch ()
+	ITQ_BX_Fl[which] = f
+	f
+)
+fn ITQ_SiteOpen nd:undefined = ITQ_BX_OpenFor 1 nd
+fn ITQ_BuildingInteriorOpen nd:undefined = ITQ_BX_OpenFor 2 nd
+fn ITQ_ExtrasOpen nd:undefined = ITQ_BX_OpenFor 3 nd
+
+-- ITQ Ready buildings: a ready ITQ Building of a chosen kind and style; it stays an ordinary ITQ Building,
+-- every setting of it can be changed afterwards
+global ITQ_RB_Fl, ITQ_RB_Roll, ITQ_ReadyOpen
+-- one entry per building type: #(name, #(variant, ...)); a variant: #(name, type, ready mass (0 = the type's own),
+-- its own values #(#(param, value) ...) set after the style)
+global ITQ_RB_List = #(
+	#("Villa", #(#("Villa", 2, 1, #()), #("House with gable roof", 2, 10, #()), #("Twin villa", 30, 0, #()), #("Townhouses", 31, 0, #()))),
+	#("Cabin / pod", #(#("Cabin / pod", 9, 0, #()))),
+	#("Residential block", #(#("Residential block", 3, 2, #()), #("Terraced (stepped) block", 3, 8, #()))),
+	#("Hotel", #(#("Hotel", 6, 0, #()))),
+	#("Office tower", #(#("Office tower", 4, 3, #()), #("Podium + tower", 4, 4, #()), #("Twisted tower", 4, 7, #()))),
+	#("General building", #(#("Courtyard building", 1, 6, #()), #("Heritage building (slits)", 1, 9, #()))),
+	#("Commercial building", #(#("Commercial building", 5, 0, #()))),
+	#("Mall", #(#("Mall", 18, 0, #()))),
+	#("Supermarket", #(#("Supermarket", 28, 0, #()))),
+	#("Car showroom", #(#("Car showroom", 22, 0, #()))),
+	#("Gas station", #(#("Gas station", 21, 0, #()))),
+	#("Pharmacy", #(#("Pharmacy", 23, 0, #()))),
+	#("Clinic", #(#("Clinic", 24, 0, #()))),
+	#("Restaurant / cafe", #(#("Restaurant / cafe", 25, 0, #()))),
+	#("Kiosk", #(#("Kiosk", 26, 0, #()))),
+	#("Bank", #(#("Bank", 27, 0, #()))),
+	#("Warehouse", #(#("Warehouse", 29, 0, #()))),
+	#("Mosque", #(
+		#("1 Traditional", 7, 0, #()),
+		#("2 White, screen-slot minarets", 7, 0, #(#(#bMinStyle, 5), #(#bFacade, 7), #(#bDomeShape, 1))),
+		#("3 Glass dome with a crown", 7, 0, #(#(#bDomeShape, 5), #(#bDomeCrown, true), #(#bMinStyle, 9))),
+		#("4 Gold dome, faceted minarets", 7, 0, #(#(#bDomeShape, 7), #(#bMinStyle, 6), #(#bFacade, 7))),
+		#("5 Twisted minarets, perforated dome", 7, 0, #(#(#bMinStyle, 7), #(#bDomeShape, 6))),
+		#("6 Triangular blades", 7, 0, #(#(#bMinStyle, 8), #(#bDomeShape, 5), #(#bDomeCrown, true))),
+		#("7 Wide calligraphy slabs", 7, 0, #(#(#bMinStyle, 10), #(#bDomeShape, 7))))),
+	#("Church", #(#("Church", 8, 0, #()))),
+	#("Temple", #(#("Temple", 10, 0, #()))),
+	#("School", #(#("School", 13, 0, #()), #("L-shaped school", 13, 5, #()))),
+	#("University", #(#("University", 11, 0, #()))),
+	#("Hospital", #(#("Hospital", 12, 0, #()))),
+	#("Museum", #(#("Museum", 14, 0, #()))),
+	#("Library", #(#("Library", 15, 0, #()))),
+	#("Theatre / cultural centre", #(#("Theatre / cultural centre", 16, 0, #()))),
+	#("Government building", #(#("Government building", 17, 0, #()))),
+	#("Station", #(#("Station", 19, 0, #()))),
+	#("Sports centre", #(#("Sports centre", 20, 0, #())))
+)
+-- the sub-styles of each style (the same names as in the building's own panel)
+fn ITQ_RB_Subs st = case st of
+(
+	2: #("Classic", "Neo-classic", "Art Deco")
+	3: #("Traditional (pointed arches)", "Najdi", "Andalusian", "Hejazi (rawshan)")
+	4: #("Spanish", "Greek", "Tuscan")
+	5: #("Imperial (arches)", "Villa (domus)", "Temple front")
+	6: #("Temple (colonnade)", "Pylon (massive)", "Egyptian revival")
+	7: #("Beton brut (punched)", "Waffle grid", "Stacked blocks (cantilevers)")
+	8: #("X-braced frame", "Mast + cables", "Columns out of the glass")
+	9: #("Flowing skin", "Diagrid shell", "Ribbon slabs")
+	10: #("Traditional (minka)", "Modern Japanese (slats)", "Temple (tiered)")
+	11: #("Thai (steep)", "Chinese (curved eaves)", "Korean hanok")
+	12: #("Bali (big roof)", "Modern tropical (screens)", "Stilt house")
+	13: #("Black cabin (gable)", "White modern", "Long house")
+	default: #("Minimal", "Organic", "Deconstructivist", "Parametric")
+)
+rollout ITQ_RB_Roll "Ready buildings"
+(
+	local stN = #("Modern", "Classic", "Islamic / Arabic", "Mediterranean", "Roman", "Pharaonic (Ancient Egyptian)", "Brutalist", "High-tech", "Neo-futurist", "Japanese", "East Asian (Thai / Chinese)", "Tropical", "Scandinavian")
+	label l1 "A ready building to start from;" align:#left
+	label l2 "change anything after that." align:#left
+	dropdownlist ddKind "Building:" items:(for q in ITQ_RB_List collect q[1]) height:30
+	dropdownlist ddVar "Variant:" items:#()
+	dropdownlist ddSt "Style:" items:stN height:16
+	dropdownlist ddSub "Sub-style:" items:#()
+	dropdownlist ddDec "Deconstructivist type:" items:#("Modern (blocks turn / slide)", "Radical (the form first)")
+	button btnNew "Create a new building" width:190 height:28
+	button btnSet "Make the selected one this" width:190
+	label l3 "" align:#left
+	fn fill =
+	(
+		local q = ITQ_RB_List[ddKind.selection], v
+		ddVar.items = for v in q[2] collect v[1]
+		if ddVar.selection < 1 or ddVar.selection > ddVar.items.count then ddVar.selection = 1
+		ddSub.items = ITQ_RB_Subs ddSt.selection
+		if ddSub.selection < 1 or ddSub.selection > ddSub.items.count then ddSub.selection = 1
+		-- the deconstructivist type only for Modern > Deconstructivist
+		ddDec.visible = ddSt.selection == 1 and ddSub.selection == 3
+	)
+	fn applyTo nd isNew:false =
+	(
+		local q = (ITQ_RB_List[ddKind.selection])[2][ddVar.selection], b = nd.baseObject, v
+		try
+		(
+			b.applyReady ddSt.selection ddSub.selection q[2] q[3]
+			if ddSt.selection == 1 and ddSub.selection == 3 then
+			(
+				setProperty b #bDecType ddDec.selection
+				-- radical: a glass ground floor under the bodies and a plain door (the overhang is the canopy)
+				if ddDec.selection == 2 and q[2] != 7 then (setProperty b #bGround 1; setProperty b #bEnt 1)
+			)
+			for v in q[4] do try (setProperty b v[1] v[2]) catch ()
+			-- every new ITQ Building gets the ITQ materials of its style (as from the Building Generator); a picked one
+			-- keeps the user's own material and gets ITQ materials only when it has none
+			if isNew or nd.material == undefined then try (nd.material = ITQ_BuildingMaterial lightCol:b.bLightCol lightMult:b.bLightMult screenPat:b.bScreenPat style:b.bStyle sub:b.bSub screenScale:b.bScreenScale) catch (format "ITQ Ready buildings (material): %\n" (getCurrentException()))
+			l3.text = q[1] + " ready."
+		)
+		catch (l3.text = "Could not apply (see the Listener)."; format "ITQ Ready buildings: %\n" (getCurrentException()))
+	)
+	on ITQ_RB_Roll open do fill()
+	on ddKind selected i do (ddVar.selection = 1; fill())
+	on ddSt selected i do (ddSub.selection = 1; fill())
+	on ddSub selected i do fill()
+	on btnNew pressed do
+	(
+		local p = [0, 0, 0], nd
+		if ITQ_Building == undefined then messageBox "ITQ_Building.ms is not loaded." title:"ITQ Ready buildings"
+		else
+		(
+			-- next to the selected object, so it never lands on top of another building
+			if selection.count > 0 then p = [selection.max.x + 20.0, selection.min.y, 0]
+			undo "ITQ Ready building" on
+			(
+				nd = ITQ_Building pos:p
+				nd.name = uniqueName "ITQ_Building_"
+				applyTo nd isNew:true
+				select nd
+			)
+			try (max modify mode) catch ()
+		)
+	)
+	on btnSet pressed do
+	(
+		if selection.count != 1 or not (ITQ_BX_IsBld selection[1]) then messageBox "Select one ITQ Building." title:"ITQ Ready buildings"
+		else if queryBox "Every setting of the selected building is replaced by the ready building. Go on?" title:"ITQ Ready buildings" then
+		(
+			undo "ITQ Ready building" on applyTo selection[1]
+		)
+	)
+)
+fn ITQ_ReadyOpen =
+(
+	if ITQ_RB_Fl != undefined then (try (closeRolloutFloater ITQ_RB_Fl) catch ())
+	ITQ_RB_Fl = newRolloutFloater "ITQ Ready buildings" 236 400
+	addRollout ITQ_RB_Roll ITQ_RB_Fl
+	ITQ_RB_Fl
+)
+
+-- ============================================================================================
+-- building description files (.itqb): a plain text file that describes a building, read here into an ITQ Building
+-- (the base of the "building from pictures" tool); and the other way: any ITQ Building written to such a file.
+-- one value per line: key = value; # starts a note. All sizes in metres, relative to the building's own pivot.
+--   style = Modern            sub = Deconstructivist      dec = radical        type = Villa     variant = Twin villa
+--   floors = 3   width = 18   depth = 12   floor_height = 3.3   ground_height = 4   seed = 5   any bXxx = value
+--   position = x,y           rotation = degrees
+--   plan = z | x,y x,y ...  [| a hole x,y ...]           (a plan from the floor at height z up)
+--   elevation_front = x,z x,z ...                         elevation_side = y,z y,z ...
+--   opening_front = x0,z0 x1,z1                           opening_side = y0,z0 y1,z1
+--   mass = z0,z1 | x,y x,y ... [| top corners x,y,z ...]   (radical deconstructivist bodies with floors inside;
+--   mass glass = ... a glass one; mass body = a solid body without floors; mass blade = a blade wall; mass void = carved away)
+-- ============================================================================================
+global ITQ_DX_Warn = #(), ITQ_DX_Roll, ITQ_DX_Fl, ITQ_BuildFromDesc, ITQ_WriteDesc, ITQ_DescOpen
+global ITQ_DX_Styles = #("Modern", "Classic", "Islamic / Arabic", "Mediterranean", "Roman", "Pharaonic (Ancient Egyptian)", "Brutalist", "High-tech", "Neo-futurist", "Japanese", "East Asian (Thai / Chinese)", "Tropical", "Scandinavian")
+global ITQ_DX_Types = #("General", "Villa", "Residential block", "Office tower", "Commercial", "Hotel", "Mosque", "Church", "Cabin / pod", "Temple", "University", "Hospital", "School", "Museum", "Library", "Theatre / cultural centre", "Government building", "Mall", "Station", "Sports centre", "Gas station", "Car showroom", "Pharmacy", "Clinic", "Restaurant / cafe", "Kiosk", "Bank", "Supermarket", "Warehouse", "Twin villa", "Townhouses")
+-- short names for the main values
+global ITQ_DX_Alias = #(#("floors", #bFloors), #("width", #bW), #("depth", #bD), #("floor_height", #bFloorH), #("ground_height", #bGroundH), #("seed", #bSeed), #("slab", #bSlabT), #("plinth", #bPlinth))
+-- values the file never carries (internal state, drawings)
+global ITQ_DX_Skip = #(#bGenDone, #bApplySnap, #bRev, #bStartReady, #bStyle, #bSub, #bType, #bDecType, #bRManual)
+
+fn ITQ_DX_Trim s = trimLeft (trimRight s)
+fn ITQ_DX_N f =
+(
+	local s = formattedPrint (f as float) format:".3f"
+	while s.count > 1 and s[s.count] == "0" do s = substring s 1 (s.count - 1)
+	if s.count > 1 and s[s.count] == "." then s = substring s 1 (s.count - 1)
+	if s == "-0" then s = "0"
+	s
+)
+-- "x,y x,y,z ..." -> points (a missing z is 0)
+fn ITQ_DX_Pts s =
+(
+	local out = #(), g, n, v, i, f, okP
+	for g in (filterString s " \t;") do
+	(
+		n = filterString g ","; v = #(); okP = true
+		for i = 1 to n.count do (f = n[i] as float; if f == undefined then okP = false else append v f)
+		if okP and v.count >= 2 then append out (if v.count >= 3 then [v[1], v[2], v[3]] else [v[1], v[2], 0.0])
+		else append ITQ_DX_Warn ("Not a point: " + g)
+	)
+	out
+)
+-- a name (or its number) in a list: exact, then the start of a name, then anywhere in it; 0 = not found
+fn ITQ_DX_Pick s names =
+(
+	local t = toLower (ITQ_DX_Trim s), v = s as float, i, r = 0
+	if v != undefined then (i = v as integer; if i >= 1 and i <= names.count then r = i)
+	else
+	(
+		for i = names.count to 1 by -1 do if (findString (toLower names[i]) t) != undefined then r = i
+		for i = names.count to 1 by -1 do if (findString (toLower names[i]) t) == 1 then r = i
+		for i = names.count to 1 by -1 do if (toLower names[i]) == t then r = i
+	)
+	r
+)
+-- a text value in the kind of the setting it goes to
+fn ITQ_DX_Val cur s =
+(
+	local c = classOf cur, t = toLower s, f, n, r = undefined
+	if c == Integer then (f = s as float; if f != undefined then r = (floor (f + 0.5)) as integer)
+	else if c == Float then r = s as float
+	else if c == BooleanClass then (if t == "true" or t == "1" or t == "yes" or t == "on" then r = true else if t == "false" or t == "0" or t == "no" or t == "off" then r = false)
+	else if c == String then r = s
+	else if c == Color then (n = filterString s ", "; if n.count >= 3 and (n[1] as float) != undefined and (n[2] as float) != undefined and (n[3] as float) != undefined then r = color (n[1] as float) (n[2] as float) (n[3] as float))
+	r
+)
+fn ITQ_DX_Area2 r =
+(
+	local a = 0.0, i, j
+	for i = 1 to r.count do (j = if i == r.count then 1 else i + 1; a += r[i].x * r[j].y - r[j].x * r[i].y)
+	a
+)
+-- a shape of closed splines from rings of points already in world space
+fn ITQ_DX_Shape rings nm =
+(
+	local sp = SplineShape(), r, p, k = 0
+	for r in rings do if r.count >= 3 then
+	(
+		addNewSpline sp; k += 1
+		for p in r do addKnot sp k #corner #line p
+		close sp k
+	)
+	updateShape sp
+	sp.name = uniqueName nm
+	sp.wirecolor = color 255 160 40
+	sp
+)
+-- a body: its base at z0, its top at z1 (or its own top corners, which may lean and slope)
+fn ITQ_DX_Body base top z0 z1 gm tm nm =
+(
+	local n = base.count, vs = #(), fs = #(), i, j, p, b2 = #(), t2 = #(), nd
+	if (ITQ_DX_Area2 base) < 0 then
+	(
+		for i = n to 1 by -1 do append b2 base[i]
+		if top.count == n then for i = n to 1 by -1 do append t2 top[i]
+	)
+	else (for p in base do append b2 p; for p in top do append t2 p)
+	for p in b2 do append vs (([p.x, p.y, z0] * gm) * tm)
+	for i = 1 to n do
+	(
+		if t2.count == n then (p = t2[i]; append vs (([p.x, p.y, (if p.z > z0 + 0.01 then p.z else z1)] * gm) * tm))
+		else (p = b2[i]; append vs (([p.x, p.y, z1] * gm) * tm))
+	)
+	for i = 2 to n - 1 do (append fs [1, i + 1, i]; append fs [n + 1, n + i, n + i + 1])
+	for i = 1 to n do (j = if i == n then 1 else i + 1; append fs [i, j, n + j]; append fs [i, n + j, n + i])
+	nd = mesh vertices:vs faces:fs
+	nd.name = uniqueName nm
+	nd.wirecolor = color 255 160 40
+	nd
+)
+-- points of a drawing into world space: 1 a plan at height c, 2 a front elevation at y = c, 3 a side elevation at x = c
+fn ITQ_DX_World pts mode c gm tm =
+(
+	local out = #(), v, q
+	for v in pts do
+	(
+		q = if mode == 1 then [v.x, v.y, c] else if mode == 2 then [v.x, c, v.y] else [c, v.x, v.y]
+		append out ((q * gm) * tm)
+	)
+	out
+)
+-- an opening (two corners) as the four corners of its rectangle
+fn ITQ_DX_Rect en = #([en[1].x, en[1].y, 0], [en[2].x, en[1].y, 0], [en[2].x, en[2].y, 0], [en[1].x, en[2].y, 0])
+fn ITQ_BuildFromDesc path pos:undefined =
+(
+	local fs = undefined, ln, k, kv = #(), en, key, val, st = 1, sbS = "", sb = 1, ty = 1, pr = -1, dec = 0, vr = undefined
+	local nm = "ITQ_Building", p0 = [0, 0, 0], rot = 0.0, nd = undefined, b, gm = units.decodeValue "1m", tm, i, q, v, cur, pn, a
+	local plans = #(), elF = undefined, elS = undefined, opF = #(), opS = #(), bodies = #(), parts, z, zz, pts, rings, nds = #(), yF, xS, first = true, al
+	ITQ_DX_Warn = #()
+	if ITQ_Building == undefined then (messageBox "ITQ_Building.ms is not loaded." title:"ITQ Building description"; return undefined)
+	fs = try (openFile path mode:"r") catch undefined
+	if fs == undefined then (messageBox ("The file cannot be read:\n" + (path as string)) title:"ITQ Building description"; return undefined)
+	while not (eof fs) do
+	(
+		ln = readLine fs
+		-- a UTF-8 mark at the start of the file
+		if first then (first = false; while ln.count > 0 and (bit.charAsInt ln[1]) > 127 do ln = substring ln 2 (-1))
+		k = findString ln "#"; if k != undefined then ln = substring ln 1 (k - 1)
+		ln = ITQ_DX_Trim ln
+		if ln.count > 0 then
+		(
+			k = findString ln "="
+			if k == undefined then append ITQ_DX_Warn ("A line without '=': " + ln)
+			else append kv #(toLower (ITQ_DX_Trim (substring ln 1 (k - 1))), ITQ_DX_Trim (substring ln (k + 1) (-1)))
+		)
+	)
+	close fs
+	-- the identity first: style, sub-style, type, variant
+	for en in kv do
+	(
+		key = en[1]; val = en[2]
+		case key of
+		(
+			"style": (k = ITQ_DX_Pick val ITQ_DX_Styles; if k > 0 then st = k else append ITQ_DX_Warn ("Unknown style: " + val))
+			"sub": sbS = val
+			"type": (k = ITQ_DX_Pick val ITQ_DX_Types; if k > 0 then ty = k else append ITQ_DX_Warn ("Unknown type: " + val))
+			"variant": (for q in ITQ_RB_List do for v in q[2] do if vr == undefined and (toLower v[1]) == (toLower val) then vr = v; if vr == undefined then append ITQ_DX_Warn ("Unknown variant: " + val))
+			"dec": (if (toLower val) == "radical" or val == "2" then dec = 2 else if (toLower val) == "modern" or val == "1" then dec = 1 else append ITQ_DX_Warn ("dec is modern or radical: " + val))
+			"ready_mass": (v = val as integer; if v != undefined then pr = v)
+			"name": nm = val
+			"position": (pts = ITQ_DX_Pts val; if pts.count > 0 then p0 = [pts[1].x, pts[1].y, 0.0])
+			"rotation": (v = val as float; if v != undefined then rot = v)
+			default: ()
+		)
+	)
+	if vr != undefined then (ty = vr[2]; if pr < 0 then pr = vr[3])
+	if sbS != "" then (k = ITQ_DX_Pick sbS (ITQ_RB_Subs st); if k > 0 then sb = k else append ITQ_DX_Warn ("Unknown sub-style: " + sbS))
+	if pos != undefined then p0 = pos
+	try
+	(
+		undo "ITQ Building from description" on
+		(
+			nd = ITQ_Building()
+			nd.transform = (rotateZMatrix rot) * (transMatrix (p0 * gm))
+			nd.name = uniqueName (nm + "_")
+			b = nd.baseObject
+			if pr < 0 then pr = b.readyPreset ty
+			b.applyReady st sb ty pr
+			-- a light preview while the values are set; the building is made once at the end
+			b.bGenDone = false
+			if st == 1 and sb == 3 and dec > 0 then
+			(
+				b.bDecType = dec
+				if dec == 2 and ty != 7 then (b.bGround = 1; b.bEnt = 1)
+			)
+			if vr != undefined then for v in vr[4] do try (setProperty b v[1] v[2]) catch ()
+			-- the values
+			for en in kv do
+			(
+				key = en[1]; val = en[2]; pn = undefined
+				for al in ITQ_DX_Alias do if al[1] == key then pn = al[2]
+				if pn == undefined and key.count > 1 and key[1] == "b" and (findItem #("style", "sub", "type", "variant", "dec", "ready_mass", "name", "position", "rotation") key) == 0 then pn = key as name
+				if pn != undefined then
+				(
+					if (findItem ITQ_DX_Skip pn) > 0 then append ITQ_DX_Warn ("Not set from a file: " + key)
+					else if not (isProperty b pn) then append ITQ_DX_Warn ("Unknown setting: " + key)
+					else
+					(
+						cur = getProperty b pn
+						v = ITQ_DX_Val cur val
+						if v == undefined then append ITQ_DX_Warn ("Wrong value for " + key + ": " + val)
+						else try (setProperty b pn v) catch (append ITQ_DX_Warn ("Could not set " + key))
+					)
+				)
+				else
+				(
+					-- the drawings
+					if key == "plan" then
+					(
+						parts = filterString val "|"; z = 0.0; rings = #()
+						for i = 1 to parts.count do
+						(
+							zz = if (findString parts[i] ",") == undefined then (ITQ_DX_Trim parts[i]) as float else undefined
+							if i == 1 and zz != undefined then z = zz
+							else (pts = ITQ_DX_Pts parts[i]; if pts.count >= 3 then append rings pts else append ITQ_DX_Warn "A plan needs 3 points or more")
+						)
+						if rings.count > 0 then append plans #(z, rings)
+					)
+					else if key == "elevation_front" then (pts = ITQ_DX_Pts val; if pts.count >= 3 then elF = pts else append ITQ_DX_Warn "The front elevation needs 3 points or more")
+					else if key == "elevation_side" then (pts = ITQ_DX_Pts val; if pts.count >= 3 then elS = pts else append ITQ_DX_Warn "The side elevation needs 3 points or more")
+					else if key == "opening_front" or key == "opening_side" then
+					(
+						pts = ITQ_DX_Pts val
+						if pts.count == 2 then (if key == "opening_front" then append opF pts else append opS pts) else append ITQ_DX_Warn ("An opening is two corners: " + val)
+					)
+					else if key == "mass" or (findString key "mass ") == 1 then
+					(
+						parts = filterString val "|"
+						if parts.count < 2 then append ITQ_DX_Warn ("A mass is z0,z1 | its base: " + val)
+						else
+						(
+							zz = ITQ_DX_Pts parts[1]; pts = ITQ_DX_Pts parts[2]
+							q = if parts.count >= 3 then ITQ_DX_Pts parts[3] else #()
+							if zz.count == 1 and pts.count >= 3 and zz[1].y > zz[1].x + 0.5 then append bodies #(ITQ_DX_Trim (substring key 5 (-1)), zz[1].x, zz[1].y, pts, q)
+							else append ITQ_DX_Warn ("A mass needs z0,z1 (z1 above z0) and 3 base points: " + val)
+						)
+					)
+					else if (findItem #("style", "sub", "type", "variant", "dec", "ready_mass", "name", "position", "rotation", "itqb") key) == 0 then append ITQ_DX_Warn ("Unknown key: " + key)
+				)
+			)
+			-- the drawings as splines and bodies beside the building (in its own space)
+			tm = nd.transform
+			if plans.count > 0 then
+			(
+				q = #()
+				for en in plans do
+				(
+					rings = #(); for pts in en[2] do append rings (ITQ_DX_World pts 1 en[1] gm tm)
+					a = ITQ_DX_Shape rings (nd.name + "_plan_"); append q a; append nds a
+				)
+				b.bPlanNodes = q
+			)
+			yF = -(b.bD / 2.0 + 3.0); xS = b.bW / 2.0 + 3.0
+			for en in plans do for pts in en[2] do for v in pts do (yF = amin #(yF, v.y - 3.0); xS = amax #(xS, v.x + 3.0))
+			if elF != undefined then (a = ITQ_DX_Shape #(ITQ_DX_World elF 2 yF gm tm) (nd.name + "_elevFront_"); b.bElevF = a; append nds a)
+			if elS != undefined then (a = ITQ_DX_Shape #(ITQ_DX_World elS 3 xS gm tm) (nd.name + "_elevSide_"); b.bElevS = a; append nds a)
+			if opF.count > 0 then
+			(
+				rings = #(); for en in opF do append rings (ITQ_DX_World (ITQ_DX_Rect en) 2 (yF - 0.5) gm tm)
+				a = ITQ_DX_Shape rings (nd.name + "_openFront_"); b.bOpenF = a; append nds a
+			)
+			if opS.count > 0 then
+			(
+				rings = #(); for en in opS do append rings (ITQ_DX_World (ITQ_DX_Rect en) 3 (xS + 0.5) gm tm)
+				a = ITQ_DX_Shape rings (nd.name + "_openSide_"); b.bOpenS = a; append nds a
+			)
+			if bodies.count > 0 then
+			(
+				q = #()
+				for en in bodies do
+				(
+					a = ITQ_DX_Body en[4] en[5] en[2] en[3] gm tm ("ITQmass_" + (substituteString en[1] " " "_") + "_")
+					append q a; append nds a
+				)
+				b.bRNodes = q; b.bRManual = true
+				if not (st == 1 and sb == 3 and b.bDecType == 2) then append ITQ_DX_Warn "The masses shape the building only in Modern > Deconstructivist > Radical (dec = radical)"
+			)
+			-- the drawings stay in the scene (edit them to change the building), hidden
+			for a in nds do a.isHidden = true
+			try (nd.material = ITQ_BuildingMaterial lightCol:b.bLightCol lightMult:b.bLightMult screenPat:b.bScreenPat style:b.bStyle sub:b.bSub screenScale:b.bScreenScale) catch ()
+			b.bGenDone = true
+		)
+	)
+	catch
+	(
+		append ITQ_DX_Warn ("Failed: " + (getCurrentException()))
+		if nd != undefined and (isValidNode nd) then try (nd.baseObject.bGenDone = true) catch ()
+	)
+	if nd != undefined and not (isValidNode nd) then nd = undefined
+	if ITQ_DX_Warn.count > 0 then (format "ITQ Building description (%):\n" (filenameFromPath path); for en in ITQ_DX_Warn do format "  %\n" en)
+	nd
+)
+-- the rings of a shape in the space of a building (metres)
+fn ITQ_DX_Rings spl inv gm =
+(
+	local out = #(), s, seg, nSeg, nk, k1, k2, pts, i
+	for s = 1 to (numSplines spl) do if isClosed spl s then
+	(
+		pts = #(); nSeg = numSegments spl s; nk = numKnots spl s
+		for seg = 1 to nSeg do
+		(
+			k1 = seg; k2 = if seg == nk then 1 else seg + 1
+			if ((getKnotType spl s k1) == #corner) and ((getKnotType spl s k2) == #corner) then append pts (getKnotPoint spl s k1)
+			else for i = 0 to 5 do append pts (interpBezier3D spl s seg (i / 6.0))
+		)
+		for i = 1 to pts.count do pts[i] = (pts[i] * inv) / gm
+		append out pts
+	)
+	out
+)
+-- a 2D convex hull (keeps z)
+fn ITQ_DX_Hull ps =
+(
+	local s = #(), h = #(), p, i, n, lo, t
+	fn cmpX a b = if a.x < b.x then -1 else if a.x > b.x then 1 else if a.y < b.y then -1 else if a.y > b.y then 1 else 0
+	fn crs o a b = (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+	for p in ps do append s p
+	qsort s cmpX
+	n = s.count
+	if n < 3 then return s
+	for i = 1 to n do (while h.count >= 2 and (crs h[h.count - 1] h[h.count] s[i]) <= 0 do deleteItem h h.count; append h s[i])
+	lo = h.count + 1
+	for i = n - 1 to 1 by -1 do (while h.count >= lo and (crs h[h.count - 1] h[h.count] s[i]) <= 0 do deleteItem h h.count; append h s[i])
+	deleteItem h h.count
+	h
+)
+fn ITQ_DX_PtsTxt ps dim =
+(
+	local s = "", p
+	for p in ps do s += (if s == "" then "" else " ") + (ITQ_DX_N p.x) + "," + (ITQ_DX_N p.y) + (if dim == 3 then "," + (ITQ_DX_N p.z) else "")
+	s
+)
+-- an elevation ring as (across, height)
+fn ITQ_DX_Flat ps side = (local out = #(), v; for v in ps do append out (if side then [v.y, v.z, 0] else [v.x, v.z, 0]); out)
+fn ITQ_WriteDesc nd path =
+(
+	local b, ref = undefined, fo, pn, v, r, gm = units.decodeValue "1m", inv, rr, r0, ps, msh, i, z0, z1, zm, bt, tp, hb, ht, a, subs, n = 0
+	if not (ITQ_BX_IsBld nd) then (messageBox "Select one ITQ Building." title:"ITQ Building description"; return false)
+	b = nd.baseObject
+	inv = inverse nd.transform
+	-- a building of the same style and type as it comes: only what differs from it is written
+	try (ref = createInstance ITQ_Building; ref.applyReady b.bStyle b.bSub b.bType (b.readyPreset b.bType)) catch (ref = undefined)
+	if ref != undefined and b.bStyle == 1 and b.bSub == 3 and b.bDecType == 2 and b.bType != 7 then try (ref.bDecType = 2; ref.bGround = 1; ref.bEnt = 1) catch ()
+	fo = try (createFile path) catch undefined
+	if fo == undefined then (messageBox ("The file cannot be written:\n" + (path as string)) title:"ITQ Building description"; return false)
+	format "# ITQAN building description\nitqb = 1\nname = %\n" nd.name to:fo
+	format "style = %\n" ITQ_DX_Styles[b.bStyle] to:fo
+	subs = ITQ_RB_Subs b.bStyle
+	if b.bSub >= 1 and b.bSub <= subs.count then format "sub = %\n" subs[b.bSub] to:fo
+	if b.bStyle == 1 and b.bSub == 3 then format "dec = %\n" (if b.bDecType == 2 then "radical" else "modern") to:fo
+	format "type = %\n" ITQ_DX_Types[b.bType] to:fo
+	format "position = %,%\nrotation = %\n" (ITQ_DX_N (nd.transform.translation.x / gm)) (ITQ_DX_N (nd.transform.translation.y / gm)) (ITQ_DX_N (atan2 nd.transform.row1.y nd.transform.row1.x)) to:fo
+	format "\n# settings\n" to:fo
+	for pn in (getPropNames b) do if (findItem ITQ_DX_Skip pn) == 0 then
+	(
+		v = try (getProperty b pn) catch undefined
+		if v != undefined and (findItem #(Integer, Float, BooleanClass, String, Color) (classOf v)) > 0 then
+		(
+			r = if ref != undefined then (try (getProperty ref pn) catch undefined) else undefined
+			if r == undefined or (classOf v == Float and (abs (v - r)) > 1e-4) or (classOf v != Float and v != r) then
+			(
+				format "% = %\n" (pn as string) (if classOf v == Float then ITQ_DX_N v else if classOf v == Color then (ITQ_DX_N v.r) + "," + (ITQ_DX_N v.g) + "," + (ITQ_DX_N v.b) else v as string) to:fo
+				n += 1
+			)
+		)
+	)
+	-- the drawings
+	r0 = false
+	for a in b.bPlanNodes do if a != undefined and (isValidNode a) and superClassOf a == Shape then
+	(
+		rr = ITQ_DX_Rings a inv gm
+		if rr.count > 0 then
+		(
+			if not r0 then (format "\n# drawings\n" to:fo; r0 = true)
+			zm = 0.0; for v in rr[1] do zm += v.z; zm /= rr[1].count
+			format "plan = %" (ITQ_DX_N zm) to:fo
+			for ps in rr do format " | %" (ITQ_DX_PtsTxt ps 2) to:fo
+			format "\n" to:fo
+		)
+	)
+	if b.bElevF != undefined and (isValidNode b.bElevF) then (rr = ITQ_DX_Rings b.bElevF inv gm; if rr.count > 0 then format "elevation_front = %\n" (ITQ_DX_PtsTxt (ITQ_DX_Flat rr[1] false) 2) to:fo)
+	if b.bElevS != undefined and (isValidNode b.bElevS) then (rr = ITQ_DX_Rings b.bElevS inv gm; if rr.count > 0 then format "elevation_side = %\n" (ITQ_DX_PtsTxt (ITQ_DX_Flat rr[1] true) 2) to:fo)
+	if b.bOpenF != undefined and (isValidNode b.bOpenF) then for ps in (ITQ_DX_Rings b.bOpenF inv gm) do
+	(
+		z0 = 1e9; z1 = -1e9; zm = 1e9; a = -1e9
+		for v in ps do (zm = amin #(zm, v.x); a = amax #(a, v.x); z0 = amin #(z0, v.z); z1 = amax #(z1, v.z))
+		format "opening_front = %,% %,%\n" (ITQ_DX_N zm) (ITQ_DX_N z0) (ITQ_DX_N a) (ITQ_DX_N z1) to:fo
+	)
+	if b.bOpenS != undefined and (isValidNode b.bOpenS) then for ps in (ITQ_DX_Rings b.bOpenS inv gm) do
+	(
+		z0 = 1e9; z1 = -1e9; zm = 1e9; a = -1e9
+		for v in ps do (zm = amin #(zm, v.y); a = amax #(a, v.y); z0 = amin #(z0, v.z); z1 = amax #(z1, v.z))
+		format "opening_side = %,% %,%\n" (ITQ_DX_N zm) (ITQ_DX_N z0) (ITQ_DX_N a) (ITQ_DX_N z1) to:fo
+	)
+	for a in b.bRNodes do if a != undefined and (isValidNode a) and superClassOf a == GeometryClass then
+	(
+		msh = snapshotAsMesh a; ps = #(); z0 = 1e9; z1 = -1e9
+		for i = 1 to msh.numverts do (v = ((getVert msh i) * inv) / gm; append ps v; z0 = amin #(z0, v.z); z1 = amax #(z1, v.z))
+		delete msh
+		zm = (z0 + z1) / 2.0; bt = #(); tp = #()
+		for v in ps do (if v.z < z0 + 0.05 then append bt v; if v.z > zm then append tp v)
+		hb = ITQ_DX_Hull bt; ht = ITQ_DX_Hull tp
+		if hb.count >= 3 then
+		(
+			r = toLower a.name
+			-- the same reading as the building's: glass skin; void / blade / body (a body without floors); none = floors inside
+			pn = if (findString r "glass") != undefined then " glass" else ""
+			if (findString r "void") != undefined or (findString r "cut") != undefined then pn += " void" else if (findString r "blade") != undefined then pn += " blade" else if (findString r "body") != undefined then pn += " body"
+			format "mass% = %,% | %" pn (ITQ_DX_N z0) (ITQ_DX_N z1) (ITQ_DX_PtsTxt hb 2) to:fo
+			if ht.count == hb.count then format " | %" (ITQ_DX_PtsTxt ht 3) to:fo
+			format "\n" to:fo
+		)
+	)
+	close fo
+	true
+)
+rollout ITQ_DX_Roll "Building description (.itqb)"
+(
+	label l1 "A building from a description file," align:#left
+	label l2 "or a building written to one." align:#left
+	button btnRead "Build from a file..." width:190 height:28
+	button btnWrite "Save the selected building..." width:190
+	button btnHelp "The file format (help)" width:190
+	label l3 "" align:#left
+	on btnRead pressed do
+	(
+		local f = getOpenFileName caption:"ITQAN building description" types:"ITQAN building (*.itqb)|*.itqb|Text (*.txt)|*.txt|All|*.*|", p = [0, 0, 0], nd
+		if f != undefined then
+		(
+			if selection.count > 0 then p = [selection.max.x + 20.0, selection.min.y, 0] / (units.decodeValue "1m")
+			nd = ITQ_BuildFromDesc f pos:p
+			if nd != undefined and (isValidNode nd) then
+			(
+				select nd; try (max modify mode) catch ()
+				l3.text = if ITQ_DX_Warn.count > 0 then (ITQ_DX_Warn.count as string + " notes (see the Listener)") else "Built."
+			)
+			else l3.text = "Not built (see the Listener)."
+		)
+	)
+	on btnWrite pressed do
+	(
+		local f
+		if selection.count != 1 or not (ITQ_BX_IsBld selection[1]) then messageBox "Select one ITQ Building." title:"ITQ Building description"
+		else
+		(
+			f = getSaveFileName caption:"Save the building description" filename:(selection[1].name + ".itqb") types:"ITQAN building (*.itqb)|*.itqb|"
+			if f != undefined then (if ITQ_WriteDesc selection[1] f then l3.text = "Saved." else l3.text = "Not saved.")
+		)
+	)
+	on btnHelp pressed do messageBox "One value per line:  key = value   (# starts a note). Sizes in metres from the building's pivot.\n\nstyle = Modern     sub = Deconstructivist     dec = radical\ntype = Villa     variant = Twin villa\nfloors = 3   width = 18   depth = 12   floor_height = 3.3   ground_height = 4   seed = 5\nany setting by its name:  bRoof = 2   bWinW = 1.8 ...\nposition = x,y     rotation = degrees\n\nplan = z | x,y x,y x,y ...   [| a hole]\nelevation_front = x,z x,z ...     elevation_side = y,z ...\nopening_front = x0,z0 x1,z1     opening_side = y0,z0 y1,z1\nmass = z0,z1 | x,y ... [| top corners x,y,z ...]   (floors inside)\nmass glass = ...  (glass, floors inside)    mass body / blade / void = ..." title:"ITQ Building description"
+)
+fn ITQ_DescOpen =
+(
+	if ITQ_DX_Fl != undefined then (try (closeRolloutFloater ITQ_DX_Fl) catch ())
+	ITQ_DX_Fl = newRolloutFloater "ITQ Building description" 236 200
+	addRollout ITQ_DX_Roll ITQ_DX_Fl
+	ITQ_DX_Fl
+)

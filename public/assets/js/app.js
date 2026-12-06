@@ -232,6 +232,7 @@ async function renderTool(id) {
     else if (id === 'massing') { const m = await import('./massing/massing.js'); body.innerHTML = ''; await m.renderMassing(body); }
     else if (id === 'typing') { const m = await import('./typing/typing.js'); body.innerHTML = ''; m.renderTyping(body); }
     else if (id === 'omr') { const m = await import('./omr/omr.js'); body.innerHTML = ''; m.renderOmr(body, t); }
+    else if (id === 'whatsapp') { const m = await import('./whatsapp/whatsapp.js'); body.innerHTML = ''; m.renderWhatsApp(body); }
     else if (id === 'feasibility') { const m = await import('./feasibility.js'); body.innerHTML = ''; m.renderFeasibility(body, t, CONFIG); }
     else { const m = await import('./pdf-tools.js'); body.innerHTML = ''; m.renderPdfTool(id, body, t); }
   } catch (e) { console.error(e); body.innerHTML = ''; body.append(h('div', { class: 'note err' }, 'تعذّر تحميل الأداة: ' + e.message)); }

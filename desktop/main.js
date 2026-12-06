@@ -142,10 +142,10 @@ function createWindow() {
     if (url.startsWith(ORIGIN) || url.startsWith('blob:') || url === 'about:blank') return { action: 'allow', overrideBrowserWindowOptions: { icon: iconPath(), autoHideMenuBar: true } };
     // نافذة تسجيل الدخول بحساب OpenRouter داخل البرنامج (تعود إلى صفحة الموقع التي ترسل الرمز إلى الاستوديو)
     if (url.startsWith('https://openrouter.ai/auth')) return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 720, icon: iconPath(), autoHideMenuBar: true, webPreferences: { contextIsolation: true, sandbox: true } } };
-    if (/^https?:|^mailto:/.test(url)) shell.openExternal(url);
+    if (/^https?:|^mailto:|^whatsapp:/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
-  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(ORIGIN)) { e.preventDefault(); if (/^https?:|^mailto:/.test(url)) shell.openExternal(url); } });
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(ORIGIN)) { e.preventDefault(); if (/^https?:|^mailto:|^whatsapp:/.test(url)) shell.openExternal(url); } });
 }
 
 function buildMenu() {

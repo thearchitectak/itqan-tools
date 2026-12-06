@@ -58,7 +58,9 @@ export async function onRequestPost({ request, env }) {
       'drop "$userScripts\\ITQAN\\install.ms"',
       'clear temp on MAX exit',
     ].join('\r\n') + '\r\n';
-    entries = [['mzp.run', run], ['ITQ_Info.ms', info], ...Object.entries(MAX_PLUGIN_FILES)];
+    // الصور (خرائط أنماط الواجهات) محفوظة base64 في الحزمة
+    const bin = (v) => v.startsWith('base64:') ? Uint8Array.from(atob(v.slice(7)), c => c.charCodeAt(0)) : v;
+    entries = [['mzp.run', run], ['ITQ_Info.ms', info], ...Object.entries(MAX_PLUGIN_FILES).map(([k, v]) => [k, bin(v)])];
     fname = `ITQAN_Tools_Max_v${MAX_PLUGINS_VERSION}.mzp`;
   }
   const zip = makeZip(entries);

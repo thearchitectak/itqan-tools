@@ -5,6 +5,10 @@
 // التشغيل: node scripts/build-max-plugins.mjs
 import { readdirSync, readFileSync, writeFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { lintMaxScript } from './lint-maxscript.mjs';
+// أي خطأ MAXScript معروف يوقف البناء قبل أن يصل إلى المستخدم
+const lint = lintMaxScript(['plugins/max', 'plugins/max-pm']);
+if (lint.length) { console.error(lint.join('\n')); console.error(`\nتوقف البناء: ${lint.length} مشكلة في MAXScript`); process.exit(1); }
 const BIN = ['.png', '.ico'];
 function collect(dir, exts) {
   const out = {};
@@ -16,7 +20,7 @@ function collect(dir, exts) {
   walk(dir); return out;
 }
 const ver = (d) => JSON.parse(readFileSync(`${d}/version.json`, 'utf8')).version;
-const max = collect('plugins/max', ['.ms']), pm = collect('plugins/max-pm', ['.ms', '.py']), rvt = collect('plugins/revit', ['.py', '.yaml', '.png', '.bat', '.txt']);
+const max = collect('plugins/max', ['.ms', '.png']), pm = collect('plugins/max-pm', ['.ms', '.py']), rvt = collect('plugins/revit', ['.py', '.yaml', '.png', '.bat', '.txt']);
 writeFileSync('functions/_lib/maxplugins.js', `// ملف مولَّد تلقائيًا من plugins/ — لا تعدّله يدويًا (scripts/build-max-plugins.mjs)
 export const MAX_PLUGINS_VERSION = ${JSON.stringify(ver('plugins/max'))};
 export const MAX_PLUGIN_FILES = ${JSON.stringify(max)};
