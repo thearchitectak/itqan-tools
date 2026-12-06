@@ -247,7 +247,9 @@ export function renderWhatsApp(root) {
       + '<div class="wa-who">' + esc(c.name || 'بلا اسم') + '</div><div class="wa-num">+' + esc(c.d) + '</div></div>'
       + '<div class="wa-acts"><a class="btn wa-go" data-a="go" target="' + target() + '" rel="noopener" href="' + esc(link(c.d, c.msg)) + '"' + (Date.now() < waitTill ? ' aria-disabled="true"' : '') + '>افتح واتساب وأرسل</a>'
       + '<button type="button" class="btn light" data-a="next">تم، التالي</button><button type="button" class="btn light" data-a="skip">تخطَّ</button></div>'
-      + '<div class="wa-wait" data-r="waitTxt" style="grid-column:1/-1"></div></div>';
+      + '<div class="wa-wait" data-r="waitTxt" style="grid-column:1/-1"></div>'
+      + (R.mode.value === 'desk' && /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(c.msg) ? '<div class="wa-mute" style="grid-column:1/-1;color:var(--wa-warn)">تطبيق واتساب للحاسوب قد يُظهر بعض الرموز التعبيرية علامة «�» عند فتح الرسالة من رابط. لتصل كما هي استخدم «واتساب ويب» أو الإرسال التلقائي في البرنامج.</div>' : '')
+      + '</div>';
     tick();
     table();
   }

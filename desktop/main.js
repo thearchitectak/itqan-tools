@@ -178,16 +178,68 @@ function buildMenu() {
   ]));
 }
 
-/* ---------------- تحديث البرنامج نفسه ---------------- */
+/* ---------------- تحديث البرنامج نفسه ----------------
+   يعرف البرنامج أحدث إصدار من مصدرين: آخر إصدار منشور في GitHub Releases (الوسم desktop-vX.Y.Z)، والإصدار المكتوب
+   في لوحة التحكم. إن وجد أحدث من إصداره سأل: «تحديث الآن» ينزّل ملف التثبيت داخل البرنامج (مع شريط التقدم)،
+   ويثبّته بصمت فوق الإصدار الحالي، ثم يعيد فتح البرنامج. */
+const REPO = CFG.repo || 'thearchitectak/itqan-tools';
 const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) > (y[i] || 0)) return true; if ((x[i] || 0) < (y[i] || 0)) return false; } return false; };
-async function checkAppUpdate(manual) {
+async function latestFromGitHub() {
+  const r = await withTimeout(net.fetch(`https://api.github.com/repos/${REPO}/releases?per_page=30`, { headers: { 'user-agent': 'ITQAN-Tools-Desktop', accept: 'application/vnd.github+json' } }), 12000);
+  if (!r.ok) return null;
+  let best = null;
+  for (const rel of await r.json()) {
+    const m = /^desktop-v(\d+\.\d+\.\d+)$/.exec(rel.tag_name || ''); if (!m || rel.draft || rel.prerelease) continue;
+    const exe = (rel.assets || []).find(x => /\.exe$/i.test(x.name || ''));
+    if (exe && (!best || newer(m[1], best.version))) best = { version: m[1], downloadUrl: exe.browser_download_url, size: exe.size || 0 };
+  }
+  return best;
+}
+async function latestFromSite() {
+  const c = await withTimeout(net.fetch(SITE + '/api/config').then(r => r.json()), 12000), d = c.desktopApp || {};
+  return d.version && /^https:\/\//.test(d.downloadUrl || '') ? { version: String(d.version).trim(), downloadUrl: d.downloadUrl, size: 0 } : null;
+}
+let updating = false;
+async function installUpdate(u) {
+  updating = true;
+  const f = path.join(app.getPath('temp'), `ITQAN_Tools_Setup_${u.version}.exe`);
   try {
-    const c = await (await net.fetch(SITE + '/api/config')).json(), d = c.desktopApp || {};
-    if (d.version && d.downloadUrl && newer(d.version, app.getVersion())) {
-      const r = await dialog.showMessageBox(win, { type: 'info', title: 'تحديث متاح', message: `يتوفر الإصدار ${d.version} من البرنامج (لديك ${app.getVersion()}).`, detail: 'الأدوات نفسها تتحدث تلقائيًا، أما هذا التحديث فيخص البرنامج.', buttons: ['تنزيل التحديث', 'لاحقًا'], defaultId: 0, cancelId: 1 });
-      if (r.response === 0) shell.openExternal(d.downloadUrl);
-    } else if (manual) dialog.showMessageBox(win, { type: 'info', title: 'أدوات إتقان', message: 'لديك أحدث إصدار من البرنامج.', buttons: ['حسنًا'] });
-  } catch { if (manual) dialog.showMessageBox(win, { type: 'warning', title: 'أدوات إتقان', message: 'تعذّر الاتصال بالموقع للتحقق من التحديثات.', buttons: ['حسنًا'] }); }
+    win?.setProgressBar(0.01);
+    const r = await net.fetch(u.downloadUrl); if (!r.ok) throw new Error('تعذّر تنزيل التحديث (' + r.status + ')');
+    const total = +r.headers.get('content-length') || u.size || 0; let got = 0;
+    const out = fs.createWriteStream(f), rd = r.body.getReader();
+    for (;;) {
+      const { done, value } = await rd.read(); if (done) break;
+      out.write(Buffer.from(value)); got += value.length;
+      if (total) win?.setProgressBar(Math.min(0.99, got / total));
+      win?.setTitle(`أدوات إتقان — تنزيل التحديث ${u.version}… ${total ? Math.round(100 * got / total) + '%' : Math.round(got / 1048576) + ' م.ب'}`);
+    }
+    await new Promise((res, rej) => out.end(err => err ? rej(err) : res()));
+    if ((await fsp.stat(f)).size < 1048576) throw new Error('ملف التحديث غير مكتمل');
+    win?.setProgressBar(-1); win?.setTitle('أدوات إتقان');
+    const ok = await dialog.showMessageBox(win, { type: 'info', title: 'التحديث جاهز', message: `نُزّل الإصدار ${u.version}.`, detail: 'سيُغلق البرنامج الآن ويُثبَّت التحديث، ثم يُفتح من جديد تلقائيًا خلال لحظات.', buttons: ['تثبيت الآن', 'لاحقًا'], defaultId: 0, cancelId: 1 });
+    if (ok.response !== 0) { updating = false; return; }
+    // تثبيت صامت فوق الإصدار الحالي (المجلد نفسه)، ثم يُفتح البرنامج بعد انتهائه
+    const { spawn } = require('child_process');
+    spawn(f, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+    setTimeout(() => app.quit(), 300);
+  } catch (e) {
+    updating = false; win?.setProgressBar(-1); win?.setTitle('أدوات إتقان');
+    const r2 = await dialog.showMessageBox(win, { type: 'warning', title: 'أدوات إتقان', message: 'تعذّر تنزيل التحديث داخل البرنامج.', detail: String(e?.message || e) + '\nيمكنك تنزيله من المتصفح وتثبيته يدويًا.', buttons: ['فتح رابط التنزيل', 'إغلاق'], defaultId: 0, cancelId: 1 });
+    if (r2.response === 0) shell.openExternal(u.downloadUrl);
+  }
+}
+async function checkAppUpdate(manual) {
+  if (updating) return;
+  let a = null, b = null;
+  try { a = await latestFromGitHub(); } catch { }
+  try { b = await latestFromSite(); } catch { }
+  const u = a && b ? (newer(b.version, a.version) ? b : a) : (a || b);
+  if (!u) { if (manual) dialog.showMessageBox(win, { type: 'warning', title: 'أدوات إتقان', message: 'تعذّر الاتصال للتحقق من التحديثات.', buttons: ['حسنًا'] }); return; }
+  if (newer(u.version, app.getVersion())) {
+    const r = await dialog.showMessageBox(win, { type: 'info', title: 'تحديث متاح', message: `يتوفر الإصدار ${u.version} من البرنامج (لديك ${app.getVersion()}).`, detail: 'يُنزَّل التحديث ويُثبَّت داخل البرنامج، ثم يُعاد فتحه تلقائيًا. (الأدوات نفسها تتحدث وحدها دون تثبيت.)', buttons: ['تحديث الآن', 'لاحقًا'], defaultId: 0, cancelId: 1 });
+    if (r.response === 0) installUpdate(u);
+  } else if (manual) dialog.showMessageBox(win, { type: 'info', title: 'أدوات إتقان', message: `لديك أحدث إصدار من البرنامج (${app.getVersion()}).`, buttons: ['حسنًا'] });
 }
 
 /* ---------------- واجهة البرنامج للصفحات (عبر preload) ---------------- */
@@ -252,6 +304,8 @@ else {
     waAuto.register(() => win);
     startInbox();
     setTimeout(() => checkAppUpdate(false), 8000);
+    // ومرة كل ست ساعات ما دام البرنامج مفتوحًا
+    setInterval(() => checkAppUpdate(false), 6 * 3600 * 1000);
   });
   app.on('window-all-closed', () => app.quit());
 }
