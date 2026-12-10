@@ -220,7 +220,7 @@ plugin simpleObject ITQ_Building
 	local gNF = 1, gMass = undefined, gMassI = 1
 	-- footprint box of all masses (site) and the entrance point of the first mass
 	local gBB = undefined, gEntPt = undefined, gGround = #(), gFront1 = undefined, gE0 = 0.0, gE1 = 0.0
-		local gSideD = false, gInK = 1, gRadKeep = #(), gRadDry = false, gDecColK = 0, gDecFac = #(), gLite = false, gFastOv = false, gMW = undefined, gMD = undefined, gMPts = undefined, gMSty = undefined, gMFac = undefined, gPad = undefined, gDeck = undefined, gDeckZ = 0.0, gStairZ = undefined, gPathZ = undefined, gParkZ = undefined, gParkL = 0.0, gZOff = 0.0, gScTree = #(), gScPath = #(), gScLawn = #(), gScPool = #(), gPS = #(), gPN = #(), gPM = 0, gPV = 0, gPBM = undefined, gTile = #(), gProf = #(), gPatEdges = undefined, gRoofOcc = #(), gXE = #(), gCore = undefined, gCoreR = undefined, gCoreAll = #(), gOrgCut = 0.0, gOrgW = 0.0, gCurF = 0, gWarn = #(), gSigns = #(), gErr = "", gErrStack = "", gNoSkin = false, gEnt = 1, gGridM = 0.0, gSG = #(), gCurSG = 0, gDoorSegs = #(), gTerrDoor = #(), gTerrCh = #(), gDecSl = false, gDecSlA = #(), gDomeTop = 0.0, gRC = #(), gClipP = #(), gMs = #(), gMsF = #(), gScStr = #(), gMsC = 0, gFormG = false, gFormOn = false, gFormTilt = false, gCrtM = undefined, gSlabFR = #(), gStOv = 0, gRose = undefined, gCross = undefined, gOpF = #(), gOpS = #(), gSecP = #(), gElF = #(), gElS = #(), gPlanSp = #(), gFreeP = #(), gSpineK = 0, gDegen = 0, gVoidV = #(), gRoofFR = #(), gDomeIn = false, gCrtMn = 0.0, gAudRed = #(), gReg = #(), gCrtZ = 0.0, gRadNoCan = false, gSkinBase, gKeepV = #(), gPartyV = #(), gPartyF = #(), gRoof = 1
+		local gSideD = false, gInK = 1, gRadKeep = #(), gRadDry = false, gDecColK = 0, gDecFac = #(), gLite = false, gFastOv = false, gMW = undefined, gMD = undefined, gMPts = undefined, gMSty = undefined, gMFac = undefined, gPad = undefined, gDeck = undefined, gDeckZ = 0.0, gStairZ = undefined, gPathZ = undefined, gParkZ = undefined, gParkL = 0.0, gZOff = 0.0, gScTree = #(), gScPath = #(), gScLawn = #(), gScPool = #(), gPS = #(), gPN = #(), gPM = 0, gPV = 0, gPBM = undefined, gTile = #(), gProf = #(), gPatEdges = undefined, gRoofOcc = #(), gXE = #(), gCore = undefined, gCoreR = undefined, gCoreAll = #(), gOrgCut = 0.0, gOrgW = 0.0, gCurF = 0, gWarn = #(), gSigns = #(), gErr = "", gErrStack = "", gNoSkin = false, gEnt = 1, gGridM = 0.0, gSG = #(), gCurSG = 0, gDoorSegs = #(), gTerrDoor = #(), gTerrCh = #(), gDecSl = false, gDecSlA = #(), gDomeTop = 0.0, gRC = #(), gClipP = #(), gMs = #(), gMsF = #(), gScStr = #(), gMsC = 0, gFormG = false, gFormOn = false, gFormTilt = false, gCrtM = undefined, gSlabFR = #(), gStOv = 0, gRose = undefined, gCross = undefined, gOpF = #(), gOpS = #(), gSecP = #(), gElF = #(), gElS = #(), gPlanSp = #(), gFreeP = #(), gSpineK = 0, gDegen = 0, gVoidV = #(), gRoofFR = #(), gDomeIn = false, gCrtMn = 0.0, gAudRed = #(), gReg = #(), gCrtZ = 0.0, gRadNoCan = false, gSkinBase, gKeepV = #(), gPartyV = #(), gPartyF = #(), gRoof = 1, gSlotPair = #(), gJoints = #(), gBonds = #(), gFaceCap = 1500000, gHeavy = false, gElSlV = #(), gElCaps = #(), gMZ0 = 0.0, gMGH = undefined, gMFH = undefined, gMRoof = undefined, gMPitch = undefined, gMBay = undefined, gMWinW = undefined, gMWinH = undefined
 
 	parameters pStyle rollout:rStyle
 	(
@@ -354,6 +354,8 @@ plugin simpleObject ITQ_Building
 		bSegs type:#integer ui:spSegs default:32
 		bFreeSeed type:#integer ui:spFreeSeed default:1
 		bPlanNodes type:#nodeTab tabSizeVariable:true
+		-- the exact parts of a building study (one part a line: kind | key=value | ...), see studyParts
+		bStudy type:#string ui:etStudy default:""
 		bElevF type:#node
 		bSecNode type:#node
 		bOpenF type:#node
@@ -509,6 +511,7 @@ plugin simpleObject ITQ_Building
 		bGarageH type:#float ui:spGarageH default:2.6
 		bEntSide type:#integer ui:ddEntSide default:1
 		bPedType type:#integer ui:ddPed default:1
+		bPorH type:#integer ui:ddPorH default:1
 		bCarport type:#boolean ui:chkCarport default:false
 		bCarportW type:#float ui:spCarW default:6.0
 		bCarportD type:#float ui:spCarD default:6.0
@@ -831,6 +834,8 @@ plugin simpleObject ITQ_Building
 	fn clsFull = (vStyle == 2 and vSub == 1) or vStyle == 5
 	fn isCls = vStyle == 2 or vStyle == 5
 	fn isEgy = vStyle == 6
+	-- the roof pitch (a part of a building study may have its own)
+	fn pitchV = if gMPitch != undefined then gMPitch else bPitch
 	fn isDeco = vStyle == 2 and vSub == 3
 	-- ground floor kinds: shop fronts (glass) and walls (same as upper / solid / French windows)
 	fn shopG = bGround == 1 or bGround == 7
@@ -879,6 +884,8 @@ plugin simpleObject ITQ_Building
 		append gUV uv1; append gUV uv2; append gUV uv3; append gUV uv4
 		append gF [base + 1, base + 2, base + 3]; append gI mid; append gSG gCurSG
 		append gF [base + 1, base + 3, base + 4]; append gI mid; append gSG gCurSG
+		-- the size guard: a building past the limit stops here and is made again light (see buildMesh)
+		if gF.count > gFaceCap then (gHeavy = true; throw "ITQ_TOO_HEAVY")
 	)
 	fn addTri0 p1 p2 p3 uv1 uv2 uv3 mid want =
 	(
@@ -888,6 +895,7 @@ plugin simpleObject ITQ_Building
 		append gV (p1 * gM); append gV (p2 * gM); append gV (p3 * gM)
 		append gUV uv1; append gUV uv2; append gUV uv3
 		append gF [base + 1, base + 2, base + 3]; append gI mid; append gSG gCurSG
+		if gF.count > gFaceCap then (gHeavy = true; throw "ITQ_TOO_HEAVY")
 	)
 	-- ===== bodies that meet without running into each other (a boolean made while building) =====
 	-- While gClipP holds the volumes of other bodies (convex: a list of planes #(normal, distance)), every face
@@ -2327,12 +2335,13 @@ plugin simpleObject ITQ_Building
 	-- heights and levels of every floor (the floor's own height when it has one)
 	fn calcLevels =
 	(
-		local f, z = bPlinth
+		-- a part of a building study starts at its own height and may have its own floor heights
+		local f, z = (if gMZ0 > 0.001 then gMZ0 else bPlinth)
 		gHt = #(); gLv = #()
 		for f = 1 to gNF + 1 do
 		(
 			append gLv z
-			append gHt (ovVal (ovList f) "h" (if f == 1 then bGroundH else bFloorH))
+			append gHt (ovVal (ovList f) "h" (if f == 1 then (if gMGH != undefined then gMGH else bGroundH) else (if gMFH != undefined then gMFH else bFloorH)))
 			z += gHt[f]
 		)
 	)
@@ -2396,6 +2405,10 @@ plugin simpleObject ITQ_Building
 		vBay = ovVal ov "bBay" bBay
 		vWinW = ovVal ov "bWinW" bWinW
 		vWinH = ovVal ov "bWinH" bWinH
+		-- a part of a building study: its own bay (from the openings counted on its facade) and window sizes
+		if gMBay != undefined then vBay = gMBay
+		if gMWinW != undefined then vWinW = gMWinW
+		if gMWinH != undefined then vWinH = gMWinH
 		vSill = ovVal ov "bSill" bSill
 		vSlitW = ovVal ov "bSlitW" bSlitW
 		vReveal = ovVal ov "bReveal" bReveal
@@ -2892,6 +2905,8 @@ plugin simpleObject ITQ_Building
 	fn wallPiece eg t0 t1 z0 z1 isG =
 	(
 		local zz, segs, sg
+		-- nothing to build (an opening that fills its own bay)
+		if t1 - t0 < 0.005 or z1 - z0 < 0.005 then return false
 		ebox 1 eg t0 t1 z0 z1 (-bWallT) 0
 		if isG and (clsFull()) and not (bFast or gFastOv or gSafe > 0) and (t1 - t0) > 0.2 then
 		(
@@ -3871,6 +3886,21 @@ plugin simpleObject ITQ_Building
 			)
 		)
 	)
+	-- a battered (sloping) block against a facade: t a..b, out 0..d at its foot; the two ends and the front lean in by k
+	-- at the top (the Egyptian pylon, a battered buttress); closed on all six sides
+	fn batterBox mid eg a b z0 z1 d k =
+	(
+		k = amax #(0.0, amin #(k, (b - a) * 0.45, d * 0.6))
+		local p1 = ept eg a z0 0, p2 = ept eg b z0 0, p3 = ept eg b z0 d, p4 = ept eg a z0 d
+		local q1 = ept eg (a + k) z1 0, q2 = ept eg (b - k) z1 0, q3 = ept eg (b - k) z1 (d - k), q4 = ept eg (a + k) z1 (d - k)
+		local u0 = [0, 0, 0], u1 = [1, 0, 0], u2 = [1, 1, 0], u3 = [0, 1, 0]
+		addQuad p4 p3 q3 q4 u0 u1 u2 u3 mid eg[3]
+		addQuad p1 p4 q4 q1 u0 u1 u2 u3 mid (-eg[2])
+		addQuad p3 p2 q2 q3 u0 u1 u2 u3 mid eg[2]
+		addQuad q4 q3 q2 q1 u0 u1 u2 u3 mid [0, 0, 1]
+		addQuad p2 p1 q1 q2 u0 u1 u2 u3 mid (-eg[3])
+		addQuad p1 p2 p3 p4 u0 u1 u2 u3 mid [0, 0, -1]
+	)
 	fn entranceExtras z0 =
 	(
 		local eg = gFront, t0, t1, cd, ch, t, p, k, r, i, ceilG, room, ph, glassG, mnt, ext, nc, fr, rz, top, oc, sq, cls2, cmat, dTop, lo, hi, cst, pos, hw
@@ -3901,25 +3931,46 @@ plugin simpleObject ITQ_Building
 					ebox 1 eg (t0 - 0.02) (t1 + 0.02) dTop ceilG (-0.32) 0.12
 					ext = 0.0
 				)
+				-- a portico always has depth (it stands in front of the wall), whatever canopy depth is set
+				if gEnt == 4 then cd = amax #(cd, 1.5)
 				if gEnt == 4 and cd > 0 then
 				(
+					-- the giant order: the portico (columns, pylon, arched frame) rises the whole front up to the roof, stands
+					-- clear of the balconies, and its columns grow with it
+					local gnt = bPorH == 2 and gNF >= 2, cR = 0.26
+					if gnt then
+					(
+						ch = (levelOf gNF) + (heightOf gNF) - 0.05
+						ceilG = ch + 1.5; room = 3.5
+						cd = amax #(cd, (amax #(vBalDepth, balMin())) + 1.2, ch * 0.12)
+						cR = amax #(0.26, ch / 24.0)
+						-- the giant portico is as wide as its height asks (about a third of the front), centred on the door
+						local wNeed = amin #(eg[4] - 2.4, amax #(t1 - t0, ch * 0.75, eg[4] * 0.28)), mC = (t0 + t1) / 2.0
+						if wNeed > t1 - t0 then
+						(
+							mC = amax #(1.2 + wNeed / 2.0, amin #(eg[4] - 1.2 - wNeed / 2.0, mC))
+							t0 = mC - wNeed / 2.0; t1 = mC + wNeed / 2.0
+						)
+					)
 					if isCls() then
 					(
 						-- classical portico: columns, pilasters on the wall, entablature and (if it fits) a pediment
 						sq = vStyle == 2 and vSub >= 2
 						nc = amax #(2, bPorCols)
+						-- a wide giant portico gets columns about every 3 m (an even number, so the door is in a bay)
+						if gnt then (nc = amax #(nc, (((t1 - t0 + 1.2) / 3.0) as integer) + 1); if (mod nc 2) == 1 then nc += 1)
 						oc = cd - 0.4
 						for i = 0 to nc - 1 do
 						(
 							t = (t0 - 0.6) + (t1 - t0 + 1.2) * i / (nc - 1.0)
-							classicCol eg (ept eg t 0 oc) 0.26 0.0 (ch - 0.05) sq
+							classicCol eg (ept eg t 0 oc) cR 0.0 (ch - 0.05) sq
 						)
 						ebox 13 eg (t0 - 0.85) (t0 - 0.4) 0 ch 0 0.1
 						ebox 13 eg (t1 + 0.4) (t1 + 0.85) 0 ch 0 0.1
 						ebox 13 eg (t0 - 1.0) (t1 + 1.0) (ch - 0.05) (ch + 0.2) 0 (cd - 0.02)
 						ebox 13 eg (t0 - 1.0) (t1 + 1.0) (ch + 0.2) (ch + 0.38) 0 (cd - 0.06)
 						ebox 13 eg (t0 - 1.15) (t1 + 1.15) (ch + 0.38) (ch + 0.5) 0 (cd + 0.12)
-						ph = amin #(1.2, (t1 - t0 + 2.3) * 0.18, room - 0.2)
+						ph = if gnt then amin #(3.5, (t1 - t0 + 2.3) * 0.2) else amin #(1.2, (t1 - t0 + 2.3) * 0.18, room - 0.2)
 						if (not sq or bPedType > 1) and ph >= 0.3 then pediment 13 eg (t0 - 1.15) (t1 + 1.15) (ch + 0.5) ph 0 (cd + 0.1) bPedType
 					)
 					else if vStyle == 3 then
@@ -3927,8 +3978,9 @@ plugin simpleObject ITQ_Building
 						-- pishtaq: a raised frame with an arch around the door
 						top = amin #(ch + 0.9, ceilG - 0.08)
 						rz = amin #((t1 - t0) / 2.0 * 1.2, top - 0.25 - dTop)
-						ebox 13 eg (t0 - 0.75) (t0 - 0.05) 0 top 0 0.45
-						ebox 13 eg (t1 + 0.05) (t1 + 0.75) 0 top 0 0.45
+						local fw = if gnt then amax #(0.7, ch * 0.07) else 0.7
+						ebox 13 eg (t0 - 0.05 - fw) (t0 - 0.05) 0 top 0 0.45
+						ebox 13 eg (t1 + 0.05) (t1 + 0.05 + fw) 0 top 0 0.45
 						ebox 13 eg (t0 - 0.05) (t1 + 0.05) (top - 0.25) top 0 0.45
 						if rz > 0.2 then archSpandrel 13 eg (t0 - 0.05) (t1 + 0.05) (top - 0.25 - rz) rz (top - 0.25) 0 0.45 ((archKind()) == 3)
 						ebox 13 eg (t0 - 0.85) (t1 + 0.85) top (top + 0.08) 0 0.55
@@ -3936,15 +3988,23 @@ plugin simpleObject ITQ_Building
 					else if isEgy() then
 					(
 						-- pylon gate: two massive towers with a gorge cornice, and a lintel over the door
+						-- the towers are massive and battered (they lean in about 1 in 14), stand out of the balconies and carry a
+						-- gorge cornice; a giant pylon grows with the front (wider, deeper towers)
 						top = amin #(ch + 1.0, ch + 0.3 + (amax #(0.0, room)))
-						for k in #(#(t0 - 1.4, t0 - 0.1), #(t1 + 0.1, t1 + 1.4)) do
+						local pw = if gnt then amax #(1.3, ch * 0.24) else 1.3, pd = if gnt then amax #(0.7, ch * 0.12, (amax #(vBalDepth, balMin())) + 0.4) else 0.7
+						pw = amin #(pw, amax #(0.6, t0 - 0.1), amax #(0.6, eg[4] - t1 - 0.1))
+						local kb = (top - 0.45) / 14.0, kc
+						for k in #(#(t0 - 0.1 - pw, t0 - 0.1), #(t1 + 0.1, t1 + 0.1 + pw)) do
 						(
-							ebox 13 eg k[1] k[2] 0 (top - 0.45) 0 0.7
-							ebox 13 eg (k[1] - 0.08) (k[2] + 0.08) (top - 0.45) (top - 0.3) 0 0.8
-							ebox 13 eg (k[1] - 0.16) (k[2] + 0.16) (top - 0.3) (top - 0.15) 0 0.9
-							ebox 13 eg (k[1] - 0.26) (k[2] + 0.26) (top - 0.15) top 0 1.02
+							batterBox 13 eg k[1] k[2] 0 (top - 0.45) pd kb
+							-- the gorge cornice sits on the narrowed top and flares out
+							kc = amin #(kb, pw * 0.45)
+							ebox 13 eg (k[1] + kc - 0.08) (k[2] - kc + 0.08) (top - 0.45) (top - 0.3) 0 (pd - kc + 0.1)
+							ebox 13 eg (k[1] + kc - 0.16) (k[2] - kc + 0.16) (top - 0.3) (top - 0.15) 0 (pd - kc + 0.2)
+							ebox 13 eg (k[1] + kc - 0.26) (k[2] - kc + 0.26) (top - 0.15) top 0 (pd - kc + 0.32)
 						)
-						ebox 13 eg (t0 - 0.1) (t1 + 0.1) (ch - 0.1) (ch + 0.35) 0 0.6
+						-- the lintel over the gate (at the top of a giant pylon it bridges the two towers)
+						ebox 13 eg (t0 - 0.1) (t1 + 0.1) (ch - 0.1) (ch + 0.35) 0 (if gnt then amax #(0.6, pd * 0.6) else 0.6)
 					)
 					else if vStyle == 4 then
 					(
@@ -4844,7 +4904,7 @@ plugin simpleObject ITQ_Building
 		local xs = colX ring, ys = colY ring
 		local x0 = (amin xs) - bEave, x1 = (amax xs) + bEave, y0 = (amin ys) - bEave, y1 = (amax ys) + bEave
 		local along = (x1 - x0) >= (y1 - y0), span = if along then y1 - y0 else x1 - x0
-		local rh = span / 2.0 * (tan bPitch), lo = yr, hi, ym, xm, ins
+		local rh = span / 2.0 * (tan (pitchV())), lo = yr, hi, ym, xm, ins
 		if gRoof == 6 then
 		(
 			hi = yr + rh * 2.0
@@ -4918,7 +4978,7 @@ plugin simpleObject ITQ_Building
 		ms = if bStyle >= 10 and bStyle <= 12 then 12 else 7
 		cm = xc0 + (xc1 - xc0) * (amax #(15.0, amin #(85.0, bRoofAsym))) / 100.0
 		run = cm - xc0
-		hi = lo + run * (tan bPitch)
+		hi = lo + run * (tan (pitchV()))
 		insF = amax #(0.0, amin #((xc1 - xc0) / 2.0, (xa1 - xa0) / 2.0 - 0.1))
 		vg = if gRoof == 4 then (0.0) else if gRoof == 7 then (0.5) else (1.0)
 		jg = ((vg * nv) as integer) + 1
@@ -5001,7 +5061,7 @@ plugin simpleObject ITQ_Building
 		)
 		-- chimneys on the back slope of the lowest tier, standing 0.8 m over the ridge
 		n = if chim then amax #(0, amin #(4, bChimney)) else 0
-		zt = yr + hc * (tan bPitch) + 0.8
+		zt = yr + hc * (tan (pitchV())) + 0.8
 		for i = 1 to n do
 		(
 			a = ax0 + (ax1 - ax0) * i / (n + 1.0); cb = cc + hc * 0.45
@@ -5126,13 +5186,28 @@ plugin simpleObject ITQ_Building
 		)
 		res
 	)
+	-- the parapet really built: a one-floor building (a kiosk, a shop, a pavilion: its roof is not walked on) gets a
+	-- parapet scaled to it, and its whole crown (the parapet and the ornament on it) stays an eighth of its height at
+	-- most (0.4 m at least), so a crown never reads as a second storey; the Pharaonic gorge cornice keeps its depth.
+	-- Everything that stands on or measures from the parapet uses this height.
+	fn parH =
+	(
+		local ph = bParapet, hb, cs
+		if gNF == 1 and ph > 0 then
+		(
+			hb = (levelOf 1) + (heightOf 1); cs = amax #(0.45, amin #(1.0, hb / 10.0)); ph = ph * cs
+			if not (isEgy()) then ph = amin #(ph, amax #(0.3, (amax #(0.4, hb * 0.125)) - (if vStyle == 3 then 0.55 * cs else if (isCls()) then 0.05 else 0.0)))
+		)
+		ph
+	)
 	fn roofParts rings pcs yr =
 	(
 		local eg, xs, ys, cx, cy, cw, cd, pc, t, k, ph = bParapet, isl = vStyle == 3, cls = isCls(), egy = isEgy(), rr, cc, cs = 1.0
 		if gCoreR != undefined then occAdd gCoreR
 		-- the scale of the parapet and its ornament follows the building: a one-floor building (a kiosk, a shop, a
 		-- pavilion: its roof is not walked on) gets a low parapet and small crenellations, never a cage on top
-		if gNF == 1 then (cs = amax #(0.45, amin #(1.0, ((levelOf 1) + (heightOf 1)) / 10.0)); ph = ph * cs)
+		if gNF == 1 then cs = amax #(0.45, amin #(1.0, ((levelOf 1) + (heightOf 1)) / 10.0))
+		ph = parH()
 		if gRoof == 6 then pitchedRoof rings[1] yr
 		else if gRoof >= 4 then roofGen rings[1] pcs yr
 		else
@@ -5189,8 +5264,8 @@ plugin simpleObject ITQ_Building
 				)
 				if isl then
 				(
-					ebox 13 eg 0 eg[4] (yr - 0.75) (yr - 0.35) 0 0.05
-					if not (bFast or gFastOv or gSafe > 0) then (t = 0.3; while t < eg[4] - 0.2 do (ebox 13 eg (t - 0.08) (t + 0.08) (yr - 0.63) (yr - 0.47) 0.05 0.1; t += 0.6))
+					ebox 13 eg 0 eg[4] (yr - 0.75 * cs) (yr - 0.35 * cs) 0 0.05
+					if not (bFast or gFastOv or gSafe > 0) then (t = 0.3 * cs; while t < eg[4] - 0.2 * cs do (ebox 13 eg (t - 0.08 * cs) (t + 0.08 * cs) (yr - 0.63 * cs) (yr - 0.47 * cs) 0.05 0.1; t += 0.6 * cs))
 				)
 			)
 			if egy and not (bFast or gFastOv or gSafe > 0) and (wallG()) and bPodium == 0 and bTwist == 0.0 and bTaper == 100.0 and bStepEvery == 0 and bShape != 7 and bShape != 9 then
@@ -5302,7 +5377,7 @@ plugin simpleObject ITQ_Building
 					local et = frontOf gNF
 					if gRoof < 4 and et != undefined then
 					(
-						yr = (levelOf gNF) + (heightOf gNF) + bSlabT + (amax #(0.0, bParapet))
+						yr = (levelOf gNF) + (heightOf gNF) + bSlabT + (amax #(0.0, parH()))
 						local so = dot (et[1] - eg[1]) eg[2], dOf = dot (et[1] - eg[1]) eg[3]
 						w = et[4] * bSignW / 100.0; lo = so + (et[4] - w) / 2.0
 						append out #(lo, lo + w, yr, yr + bSignH, dOf - 0.12)
@@ -6615,7 +6690,7 @@ plugin simpleObject ITQ_Building
 					-- stands out of the roof (Auto), always, or never
 					if not cover and (bDomeBase == 2 or (bDomeBase == 1 and not (circIn topR dcn (R + 0.8)))) then
 					(
-						hpB = if gRoof <= 3 and bParapet > 0.01 then bParapet + 0.15 else 0.45
+						hpB = if gRoof <= 3 and bParapet > 0.01 then (parH()) + 0.15 else 0.45
 						domeBase dcn (R + 0.6) (yr - bSlabT) (yr + hpB) (if gDomeIn then R - 0.3 else 0.0)
 						zDm = yr + hpB
 						if k == 1 then gDomeTop += hpB
@@ -6640,11 +6715,11 @@ plugin simpleObject ITQ_Building
 				(
 					-- the whole small dome (its drum, its ring) stands on the roof inside the parapet: moved in toward
 					-- the middle of the roof until it fits
-					local r3, Rm = R2 * 1.3 + 0.45, cc0 = [((amax xs) + (amin xs)) / 2.0, ((amax ys) + (amin ys)) / 2.0, 0], pc, fit = false, fk
+					local r3, rMx = R2 * 1.3 + 0.45, cc0 = [((amax xs) + (amin xs)) / 2.0, ((amax ys) + (amin ys)) / 2.0, 0], pc, fit = false, fk
 					for fk in #(1.0, 0.88, 0.76, 0.64, 0.52) do if not fit then
 					(
 						pc = cc0 + (cs[k] - cc0) * fk
-						r3 = #(pc.x - Rm, pc.y - Rm, pc.x + Rm, pc.y + Rm)
+						r3 = #(pc.x - rMx, pc.y - rMx, pc.x + rMx, pc.y + rMx)
 						if not (occHit r3 m:0.2) and (boxIn topR r3[1] r3[2] r3[3] r3[4]) then fit = true
 					)
 					if not fit then warn "A small dome left out (no place for it inside the parapet)"
@@ -8488,6 +8563,30 @@ plugin simpleObject ITQ_Building
 	fn scLean m v = (local i; for i = 1 to m[6].count do m[6][i] = m[6][i] + [v.x, v.y, 0])
 	fn scTilt m d k = (m[7] = [d.x, d.y, 0]; m[8] = k)
 	-- the move of a mass is made smaller (0.7 each try) until every floor inside it stays usable; never crossing
+	-- the glass slot between two leaning parts: each of its corners moves with the nearest corner of the part beside it
+	-- (the same slide at every height), so no wedge of air opens between the slot and the parts; where the lower part
+	-- ends, the slot folds there and goes on straight on that side
+	fn scSlotFollow =
+	(
+		local m1, m2, g, k, j, best, bdist, zS = 1e9, mm, p, cj = #(), tops
+		if gSlotPair.count != 3 or gSlotPair[3] > gMs.count then return false
+		m1 = gMs[gSlotPair[1]]; m2 = gMs[gSlotPair[2]]; g = gMs[gSlotPair[3]]
+		if g[10] != 2 or g[1].count != 4 then return false
+		-- each slot corner: the part on its side and that part's nearest corner
+		for k = 1 to 4 do
+		(
+			best = undefined; bdist = 1e9
+			for mm in #(m1, m2) do for j = 1 to mm[1].count do if (distance mm[1][j] g[1][k]) < bdist then (bdist = distance mm[1][j] g[1][k]; best = #(mm, j))
+			append cj best
+		)
+		-- the slot rises to where the lower of the two parts really ends beside it (its tilted roof, its leaning face),
+		-- so no valley of air opens between the parts above the slot; the taller part goes on above it with its own face
+		for k = 1 to 4 do (tops = scTop cj[k][1]; zS = amin #(zS, tops[cj[k][2]].z))
+		g[3] = amax #(g[2] + 3.0, zS); g[4] = -1.0
+		-- every corner slides with the neighbour's corner (its own line, carried up to the slot's top)
+		for k = 1 to 4 do (p = scPt cj[k][1] cj[k][2] g[3]; g[6][k] = [p.x - cj[k][1][1][cj[k][2]].x, p.y - cj[k][1][1][cj[k][2]].y, 0])
+		true
+	)
 	fn scFix m =
 	(
 		local tries = 0, isOk = false, z, zs, i, r0 = m[1], bx0 = 1e9, bx1 = -1e9, by0 = 1e9, by1 = -1e9, p, cap, ln
@@ -8516,7 +8615,7 @@ plugin simpleObject ITQ_Building
 	-- lifted onto a run of floors, leaning, with a prow or a tilted roof by chance; sometimes a glass podium, a blade
 	fn scFree plan C W D H ang tA sA sB =
 	(
-		local pod, z0b, ax0, aL, aD, np, i, k, fl0, fl1, kind, a, ctr, base, m, sk, h, r, ldir, b2, nP, pts, j, rx, ry, ra, spine = undefined, hid, p, zb, spA = 0.0, nv, sc0, tw, mc, fd, zc, q, fE, okB, epB, nC, nT, cr
+		local pod, z0b, ax0, aL, aD, np, i, k, fl0, fl1, kind, a, ctr, base, m, sk, hB, r, ldir, b2, nPt, pts, j, rx, ry, ra, spine = undefined, hid, p, zb, spA = 0.0, nv, sc0, tw, mc, fd, zc, q, fE, okB, epB, nC, nT, cr
 		pod = gNF >= 3 and (radRnd 601) < 0.55
 		z0b = if pod then 2 else 1
 		-- no glass podium: the form starts from the ground and the entrance is cut into it
@@ -8544,7 +8643,7 @@ plugin simpleObject ITQ_Building
 			case kind of
 			(
 				1: base = scBar ctr (aL * (0.6 + 0.45 * r)) (aD * (0.32 + 0.3 * (radRnd (k + 8)))) a (0.75 + 0.25 * (radRnd (k + 10)))
-				2: (h = aD * (0.45 + 0.35 * r); base = scBar ctr h (h * (0.7 + 0.3 * (radRnd (k + 8)))) a 1.0)
+				2: (hB = aD * (0.45 + 0.35 * r); base = scBar ctr hB (hB * (0.7 + 0.3 * (radRnd (k + 8)))) a 1.0)
 				3: base = scBar ctr (aL * (0.75 + 0.4 * r)) (aD * (0.5 + 0.3 * (radRnd (k + 8)))) a 1.0
 				5:
 				(
@@ -8557,12 +8656,12 @@ plugin simpleObject ITQ_Building
 				default:
 				(
 					-- a free prism: points round an ellipse, jittered, their outline
-					nP = 5 + (((radRnd (k + 8)) * 2.99) as integer)
+					nPt = 5 + (((radRnd (k + 8)) * 2.99) as integer)
 					rx = aL * (0.28 + 0.15 * r); ry = aD * (0.3 + 0.15 * (radRnd (k + 10)))
 					pts = #()
-					for j = 0 to nP - 1 do
+					for j = 0 to nPt - 1 do
 					(
-						ra = j * 360.0 / nP + ((radRnd (k + 20 + j)) - 0.5) * (300.0 / nP)
+						ra = j * 360.0 / nPt + ((radRnd (k + 20 + j)) - 0.5) * (300.0 / nPt)
 						append pts (scRot (ctr + [rx * (cos ra), ry * (sin ra), 0]) ctr a)
 					)
 					base = hull2 pts
@@ -8573,8 +8672,8 @@ plugin simpleObject ITQ_Building
 				sk = if i == 1 then sA else (if (radRnd (k + 11)) < 0.5 then sA else sB)
 				zb = if fl0 <= 1 then 0.0 else levelOf fl0
 				m = scMass base zb ((levelOf fl1) + (heightOf fl1)) sk 1
-				h = m[3] - m[2]
-				if (radRnd (k + 12)) < 0.5 then (b2 = (radRnd (k + 13)) * 360.0; ldir = [cos b2, sin b2, 0]; scLean m (ldir * (tA * h * (if i == 1 then 0.15 else (0.2 + 0.4 * (radRnd (k + 14)))))))
+				hB = m[3] - m[2]
+				if (radRnd (k + 12)) < 0.5 then (b2 = (radRnd (k + 13)) * 360.0; ldir = [cos b2, sin b2, 0]; scLean m (ldir * (tA * hB * (if i == 1 then 0.15 else (0.2 + 0.4 * (radRnd (k + 14)))))))
 				if m[1].count == 4 and (radRnd (k + 15)) < 0.35 then scProw m (if (radRnd (k + 16)) < 0.5 then 1 else 2) (tA * 0.8)
 				if (radRnd (k + 17)) < 0.4 then (b2 = (radRnd (k + 18)) * 360.0; scTilt m [cos b2, sin b2, 0] (tan (ang * 0.6)))
 				-- a twist: the top turns against the base (8 - 18 deg)
@@ -8585,10 +8684,10 @@ plugin simpleObject ITQ_Building
 					for j = 1 to m[1].count do m[6][j] = m[6][j] + ((scRot m[1][j] mc tw) - m[1][j])
 				)
 				-- a fold: one side of the body breaks out at mid height (the face folds)
-				else if i > 1 and (radRnd (k + 33)) < 0.3 and h > 7.0 then
+				else if i > 1 and (radRnd (k + 33)) < 0.3 and hB > 7.0 then
 				(
 					b2 = (radRnd (k + 34)) * 360.0; fd = [cos b2, sin b2, 0]
-					zc = m[2] + h * (0.4 + 0.2 * (radRnd (k + 35)))
+					zc = m[2] + hB * (0.4 + 0.2 * (radRnd (k + 35)))
 					m[4] = zc
 					for j = 1 to m[1].count do if (dot (m[1][j] - mc) fd) > 0.0 then (m[5][j] = fd * (tA * (zc - m[2])); m[6][j] = m[6][j] + fd * (tA * (zc - m[2]) * 0.3))
 				)
@@ -8623,8 +8722,8 @@ plugin simpleObject ITQ_Building
 				if (radRnd (k + 3)) < 0.6 then
 				(
 					p = spine[1][1 + (((radRnd (k + 4)) * (spine[1].count - 0.01)) as integer)]
-					h = aD * (0.35 + 0.2 * (radRnd (k + 5)))
-					base = scBar p h h (spA + ((radRnd (k + 6)) - 0.5) * 30.0) 1.0
+					hB = aD * (0.35 + 0.2 * (radRnd (k + 5)))
+					base = scBar p hB hB (spA + ((radRnd (k + 6)) - 0.5) * 30.0) 1.0
 				)
 				else
 				(
@@ -8663,6 +8762,229 @@ plugin simpleObject ITQ_Building
 		[a.x, a.y, 0] + ab * t
 	)
 	-- closes the narrow gaps between bodies standing side by side (see scDesign)
+	-- the point of body m on its edge i -> j at u (0..1) and height z (the edge's own line: faces are ruled)
+	fn scEdgeP m i j u z = (local a = scPt m i z, b = scPt m j z; [a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, 0])
+	-- the top of body m above that edge point (its tilted roof)
+	fn scEdgeTop m i j u = (local t = scTop m; t[i].z + (t[j].z - t[i].z) * u)
+	-- the bond of touching bodies: wherever a corner of one body stands against a face of another (side by side, at an
+	-- angle, a wing on a core, a bar crossing a bar), that contact holds at every height: the corner moves with the
+	-- face (the smaller body gives way), or, when the corner is the larger body's, the smaller body's face moves to
+	-- keep passing through it. The gap at the foot (touching or a little overlapping) stays the same all the way up.
+	-- (a body whose floors stay usable after the move; used to accept or undo a bond)
+	fn scBodyOK m =
+	(
+		local zs = #(m[2], m[3]), i, z, isOk = true
+		if m[4] > m[2] then append zs m[4]
+		for i = 1 to gNF do if (levelOf i) > m[2] and (levelOf i) < m[3] then append zs (levelOf i)
+		for z in zs while isOk do if not (fRingOK m[1] (scRing m z)) then isOk = false
+		isOk
+	)
+	-- a copy of the moving parts of a body (crease, crease and top offsets) and its restore
+	fn scMoveSave m = (local a5 = #(), a6 = #(), k; for k = 1 to m[1].count do (append a5 m[5][k]; append a6 m[6][k]); #(m[4], a5, a6))
+	fn scMoveBack m sv = (local k; m[4] = sv[1]; for k = 1 to m[1].count do (m[5][k] = sv[2][k]; m[6][k] = sv[3][k]))
+	-- the follower takes the leader's crease when the leader folds inside the follower's height (each of its corners
+	-- is cut at the crease where it already passes, so its shape stays the same)
+	fn scTakeCrease F L =
+	(
+		local k, q
+		if F[4] <= F[2] and L[4] > L[2] and L[4] > F[2] + 0.5 and L[4] < F[3] - 0.5 then
+		(
+			for k = 1 to F[1].count do (q = scPt F k L[4]; F[5][k] = [q.x - F[1][k].x, q.y - F[1][k].y, 0])
+			F[4] = L[4]
+		)
+	)
+	-- how far a corner (body X, corner v) leaves the face (body Y, edge i -> i2, place u, outward normal nA) between
+	-- the foot zj and height z (0 = the contact holds)
+	fn scLeave X v Y i i2 u nA zj z = (dot ((scPt X v z) - (scEdgeP Y i i2 u z)) nA) - (dot ((scPt X v zj) - (scEdgeP Y i i2 u zj)) nA)
+	fn scBond =
+	(
+		local cts = #(), ord, x, y, mX, mY, zlo, zhi, zj, rx, ry, v, i, i2, a, b, ln, eD, nA, u, q, d, k, best, aTop, ct, zt, zm, lv, sv, okB, c4, c6, tied = #(), nB = 0, cy, cx, own
+		-- every contact at the foot: a corner of mX within 0.6 m of a face of mY
+		for x = 1 to gMs.count do for y = 1 to gMs.count do if x != y and gMs[x][10] <= 2 and gMs[y][10] <= 2 then
+		(
+			mX = gMs[x]; mY = gMs[y]
+			zlo = amax #(mX[2], mY[2]); zhi = amin #(mX[3], mY[3])
+			if zhi - zlo > 2.0 then
+			(
+				zj = zlo + 0.05; rx = scRing mX zj; ry = scRing mY zj
+				for v = 1 to rx.count do
+				(
+					best = undefined; aTop = 0.6
+					for i = 1 to ry.count do
+					(
+						i2 = if i == ry.count then 1 else i + 1
+						a = [ry[i].x, ry[i].y, 0]; b = [ry[i2].x, ry[i2].y, 0]; ln = length (b - a)
+						if ln > 0.5 then
+						(
+							eD = (b - a) / ln; u = (dot ([rx[v].x, rx[v].y, 0] - a) eD) / ln
+							if u >= -0.02 and u <= 1.02 then
+							(
+								d = abs (dot ([rx[v].x, rx[v].y, 0] - a) [-eD.y, eD.x, 0])
+								if d < aTop then (aTop = d; best = #(i, i2, u, [-eD.y, eD.x, 0]))
+							)
+						)
+					)
+					if best != undefined then append cts #(amax #(abs (polyArea2 mX[1]), abs (polyArea2 mY[1])), x, v, y, best[1], best[2], best[3], best[4], zj)
+				)
+			)
+		)
+		-- the largest bodies first (a middle body settles against the largest before smaller ones settle against it)
+		ord = #()
+		while cts.count > 0 do
+		(
+			k = 1; aTop = -1.0
+			for i = 1 to cts.count do if cts[i][1] > aTop then (aTop = cts[i][1]; k = i)
+			append ord cts[k]; deleteItem cts k
+		)
+		for ct in ord do
+		(
+			x = ct[2]; v = ct[3]; y = ct[4]; i = ct[5]; i2 = ct[6]; u = ct[7]; nA = ct[8]; zj = ct[9]
+			mX = gMs[x]; mY = gMs[y]
+			zt = (amin #(mX[3], mY[3])) - 0.1; zm = (zj + zt) / 2.0
+			lv = amax #(abs (scLeave mX v mY i i2 u nA zj zt), abs (scLeave mX v mY i i2 u nA zj zm))
+			if lv > 0.1 then
+			(
+				own = (abs (polyArea2 mX[1])) <= (abs (polyArea2 mY[1]))
+				if own then
+				(
+					-- the corner of the smaller body moves with the face
+					if (findItem tied (x * 1000 + v)) == 0 then
+					(
+						sv = scMoveSave mX
+						scTakeCrease mX mY
+						q = (scEdgeP mY i i2 u mX[3]) - (scEdgeP mY i i2 u mX[2]); mX[6][v] = [q.x, q.y, 0]
+						if mX[4] > mX[2] then (q = (scEdgeP mY i i2 u mX[4]) - (scEdgeP mY i i2 u mX[2]); mX[5][v] = [q.x, q.y, 0])
+						okB = scBodyOK mX
+						if okB then (append tied (x * 1000 + v); nB += 1; append gBonds #(y, x)) else scMoveBack mX sv
+					)
+				)
+				else
+				(
+					-- the corner is the larger body's: the smaller body's face moves (square to itself) to keep
+					-- passing through it
+					if (findItem tied (y * 1000 + i)) == 0 and (findItem tied (y * 1000 + i2)) == 0 then
+					(
+						sv = scMoveSave mY
+						scTakeCrease mY mX
+						c6 = scLeave mX v mY i i2 u nA zj mY[3]
+						if mY[4] > mY[2] then c4 = scLeave mX v mY i i2 u nA zj mY[4]
+						for k in #(i, i2) do
+						(
+							mY[6][k] = mY[6][k] + nA * c6
+							if mY[4] > mY[2] then mY[5][k] = mY[5][k] + nA * c4
+						)
+						okB = scBodyOK mY
+						if okB then (append tied (y * 1000 + i); append tied (y * 1000 + i2); nB += 1; append gBonds #(x, y)) else scMoveBack mY sv
+					)
+				)
+			)
+			-- a contact that holds already: its corner stays as it is (no later contact moves it away)
+			else if (abs (polyArea2 mX[1])) <= (abs (polyArea2 mY[1])) then append tied (x * 1000 + v)
+		)
+		nB
+	)
+	-- glass joints: two bodies whose facing faces touch low down and part higher up get a glass body between them,
+	-- its four corners on the two faces (each moving with its own face), up to the lower of the two roofs there
+	fn scJoints =
+	(
+		local ia, ib, A, B, zlo, zhi, ra, rb, i, j, i2, j2, da, db, eD, nA, ok3, k, m, best, bdist, cand, tB0, tB1, t0, t1, pA0, pA1, pB0, pB1, uB0, uB1, ln, zT, zj, g, base, top, q, mid, gapH, ar, dl
+		for ia = 1 to gMs.count do for ib = ia + 1 to gMs.count do if gMs[ia][10] <= 2 and gMs[ib][10] <= 2 and (findItem gJoints ia) == 0 and (findItem gJoints ib) == 0 and not (gSlotPair.count == 3 and ((findItem gSlotPair ia) > 0 and (findItem gSlotPair ib) > 0)) then
+		(
+			A = gMs[ia]; B = gMs[ib]
+			zlo = amax #(A[2], B[2]); zhi = amin #(A[3], B[3])
+			if zhi - zlo > 2.0 then
+			(
+				zj = zlo + 0.05
+				ra = scRing A zj; rb = scRing B zj
+				-- the facing edges: nearly parallel, close together, side by side over a metre at least
+				best = undefined; bdist = 0.6
+				for i = 1 to ra.count do for j = 1 to rb.count do
+				(
+					i2 = if i == ra.count then 1 else i + 1; j2 = if j == rb.count then 1 else j + 1
+					da = ra[i2] - ra[i]; db = rb[j2] - rb[j]; ln = length da
+					if ln > 0.5 and (length db) > 0.5 and (abs (dot (normalize da) (normalize db))) > 0.97 then
+					(
+						eD = normalize da; nA = [-eD.y, eD.x, 0]
+						dl = abs (dot ((rb[j] + rb[j2]) / 2.0 - ra[i]) nA)
+						-- B's edge on A's edge line: the stretch they share
+						tB0 = (dot (rb[j] - ra[i]) eD) / ln; tB1 = (dot (rb[j2] - ra[i]) eD) / ln
+						t0 = amax #(0.0, amin #(tB0, tB1)); t1 = amin #(1.0, amax #(tB0, tB1))
+						if dl < bdist and (t1 - t0) * ln > 1.0 then (bdist = dl; best = #(i, i2, j, j2, t0, t1, tB0, tB1))
+					)
+				)
+				if best != undefined then
+				(
+					i = best[1]; i2 = best[2]; j = best[3]; j2 = best[4]; t0 = best[5]; t1 = best[6]
+					-- the same stretch on B's edge (its own parameter)
+					uB0 = if (abs (best[8] - best[7])) > 1e-4 then (t0 - best[7]) / (best[8] - best[7]) else 0.0
+					uB1 = if (abs (best[8] - best[7])) > 1e-4 then (t1 - best[7]) / (best[8] - best[7]) else 1.0
+					uB0 = amax #(0.0, amin #(1.0, uB0)); uB1 = amax #(0.0, amin #(1.0, uB1))
+					-- the top of the joint: the lower of the two roofs along the stretch
+					zT = amin #(scEdgeTop A i i2 t0, scEdgeTop A i i2 t1, scEdgeTop B j j2 uB0, scEdgeTop B j j2 uB1)
+					-- do they part higher up (and nothing else fills the gap)?
+					pA0 = scEdgeP A i i2 ((t0 + t1) / 2.0) (zT - 0.3); pB0 = scEdgeP B j j2 ((uB0 + uB1) / 2.0) (zT - 0.3)
+					gapH = distance pA0 pB0
+					mid = (pA0 + pB0) / 2.0; ok3 = false
+					for k = 1 to gMs.count do (m = gMs[k]; if k != ia and k != ib and m[10] <= 2 and zT - 0.3 >= m[2] and zT - 0.3 <= m[3] then (if inFoot #(scRing m (zT - 0.3)) mid.x mid.y then ok3 = true))
+					if gapH > 0.3 and not ok3 and zT - zj > 2.0 then
+					(
+						-- the four corners at the bottom (A's two, then B's two), turned counter-clockwise
+						base = #(scEdgeP A i i2 t0 zj, scEdgeP A i i2 t1 zj, scEdgeP B j j2 uB1 zj, scEdgeP B j j2 uB0 zj)
+						top = #(scEdgeP A i i2 t0 zT, scEdgeP A i i2 t1 zT, scEdgeP B j j2 uB1 zT, scEdgeP B j j2 uB0 zT)
+						-- B's corners may be further than A's along the edge in the other order: keep the outline untwisted
+						if (distance base[2] base[3]) > (distance base[2] base[4]) then (q = base[3]; base[3] = base[4]; base[4] = q; q = top[3]; top[3] = top[4]; top[4] = q)
+						ar = polyArea2 base
+						if (abs ar) > 0.02 then
+						(
+							if ar < 0 then (base = #(base[4], base[3], base[2], base[1]); top = #(top[4], top[3], top[2], top[1]))
+							g = scMass base zj zT 2 2
+							for k = 1 to 4 do g[6][k] = [top[k].x - base[k].x, top[k].y - base[k].y, 0]
+							append gMs g; append gJoints gMs.count
+						)
+					)
+				)
+			)
+		)
+		true
+	)
+	-- the check after the bond and the joints: two bodies that touch low down and part higher up with nothing between
+	-- them (an open gap no rule closed); the count of such pairs
+	fn scRingGap ra rb =
+	(
+		local best = 1e9, mid = [0, 0, 0], i, j, v, q, d, n1 = ra.count, n2 = rb.count
+		for i = 1 to n2 do for j = 1 to n1 do
+		(
+			v = [rb[i].x, rb[i].y, 0]; q = clPt v [ra[j].x, ra[j].y, 0] [ra[if j == n1 then 1 else j + 1].x, ra[if j == n1 then 1 else j + 1].y, 0]; d = distance v q
+			if d < best then (best = d; mid = (v + q) / 2.0)
+			v = [ra[j].x, ra[j].y, 0]; q = clPt v [rb[i].x, rb[i].y, 0] [rb[if i == n2 then 1 else i + 1].x, rb[if i == n2 then 1 else i + 1].y, 0]; d = distance v q
+			if d < best then (best = d; mid = (v + q) / 2.0)
+		)
+		#(best, mid)
+	)
+	fn scOpenGaps =
+	(
+		local a, b, za, zb, z, dl, dh, k, m, ok3, n = 0, hit
+		for a = 1 to gMs.count do for b = a + 1 to gMs.count do if gMs[a][10] <= 2 and gMs[b][10] <= 2 then
+		(
+			za = amax #(gMs[a][2], gMs[b][2]); zb = amin #(gMs[a][3], gMs[b][3]); hit = false
+			if zb - za > 2.0 then
+			(
+				dl = scRingGap (scRing gMs[a] (za + 0.3)) (scRing gMs[b] (za + 0.3))
+				for z in #(za + (zb - za) * 0.5, zb - 0.3) while not hit do
+				(
+					dh = scRingGap (scRing gMs[a] z) (scRing gMs[b] z)
+					if dl[1] < 0.3 and dh[1] > 0.6 then
+					(
+						ok3 = false
+						for k = 1 to gMs.count do (m = gMs[k]; if k != a and k != b and m[10] <= 2 and z >= m[2] and z <= m[3] then (if inFoot #(scRing m z) dh[2].x dh[2].y then ok3 = true))
+						if not ok3 then hit = true
+					)
+				)
+			)
+			if hit then n += 1
+		)
+		n
+	)
 	fn scCloseGaps =
 	(
 		local ia, ib, A, B, zlo, zhi, zq, ra, rb, dmin, pa, pb, i, j, v, q, d, ovl, mv, k, r, m, mid, filled, aA, aB
@@ -8709,9 +9031,9 @@ plugin simpleObject ITQ_Building
 	)
 	fn scDesign =
 	(
-		local plan, holes, H, xs, ys, x0, y0, x1, y1, W, D, C, area, big, entX, ang, tA, cpt, cant = 3.0, cptL = #(0, 1, 2, 3, 4, 5, 7, 8, 9, 10), cpt4 = #(1, 2, 3, 1), sA, sB, k, g, m, bi, nb, cuts, f0, f1, a, L, dd, bc, side = 1.0, bx, bl, sx, gs, kk, a1, a2, h2, m1, m2, t, b, cc, dr, rest, sz, fa, fb, sc, pod, yc, xc, pw, lp, rp, nbU, ax, sgq, onF, nv, f, best, ba, oth, aa, rr, sup, n2, p, hit, q, gp, j, sp0, sp1, rs, ii, pn, pv, outv, tg, ft, hz, okP, mm, manOn = false, rcR, nwW, wAng, wDir, wLen, wDep, fTop, kMid, cOrg, fEg, tc, sh, fE, epD = undefined, nSupM, nHitA, pin, tq, pq, chAx, chPv, chLn, chSh, chAp, chR, chP, chT, chTw, chH, chB
+		local plan, holes, H, xs, ys, x0, y0, x1, y1, W, D, C, area, big, entX, ang, tA, cpt, cant = 3.0, cptL = #(0, 1, 2, 3, 4, 5, 7, 8, 9, 10), cpt4 = #(1, 2, 3, 1), sA, sB, k, g, m, bi, nb, cuts, f0, f1, a, L, dd, bc, side = 1.0, bx, bl, sx, gs, kk, a1, a2, h2, m1, m2, t, b, cc, dr, rest, sz, fa, fb, sc, pod, yc, xc, pw, lp, rp, nbU, ax, sgq, onF, nv, f, best, ba, oth, aa, rr, sup, n2, p, hit, q, gp, j, sp0, sp1, rs, ii, pn, pv, outv, tg, ft, hz, okP, mm, manOn = false, rcR, nwW, wAng, wDir, wLen, wDep, fTop, kMid, cOrg, fEg, tc, sh, fE, epD = undefined, nSupM, nHitA, pin, tq, pq, chAx, chPv, chLn, chSh, chAp, chR, chP, chT, chTw, chH, chB, chN, chS, chQ, chZ
 		gCross = undefined; gRose = undefined
-		gMs = #(); gMsF = #(); gScStr = #(); gAudRed = #(); gReg = #(); gFormOn = false; gFormG = false; gFormTilt = false; gSpineK = 0
+		gMs = #(); gMsF = #(); gScStr = #(); gSlotPair = #(); gJoints = #(); gBonds = #(); gAudRed = #(); gReg = #(); gFormOn = false; gFormG = false; gFormTilt = false; gSpineK = 0
 		plan = gPlans[1][1][1]; holes = #(); for k = 2 to gPlans[1][1].count do append holes gPlans[1][1][k]
 		if plan.count < 3 then return false
 		H = (levelOf gNF) + (heightOf gNF)
@@ -8803,7 +9125,10 @@ plugin simpleObject ITQ_Building
 				scLean m1 [-tA * H, 0, 0]; scLean m2 [tA * h2 * 0.8, 0, 0]
 				scTilt m1 [1, 0, 0] (tA * 0.9); scTilt m2 [-1, 0, 0] (tA * 0.6)
 				append gMs m1; append gMs m2
-				append gMs (scMass #([sx - gs / 2.0, y0 + 0.5, 0], [sx + gs / 2.0, y0 + 0.5, 0], [sx + gs / 2.0 + kk, y1 - 0.5, 0], [sx - gs / 2.0 + kk, y1 - 0.5, 0]) 0.0 (H + 0.5) 2 2)
+				-- the glass slot follows the lean of the two parts on either side (scSlotFollow, after their moves are fixed);
+				-- it runs the full depth, flush with their front and back faces (no notch of air between them)
+				append gMs (scMass #([sx - gs / 2.0, y0, 0], [sx + gs / 2.0, y0, 0], [sx + gs / 2.0 + kk, y1, 0], [sx - gs / 2.0 + kk, y1, 0]) 0.0 (H + 0.5) 2 2)
+				gSlotPair = #(gMs.count - 2, gMs.count - 1, gMs.count)
 			)
 			3:
 			(
@@ -8954,6 +9279,41 @@ plugin simpleObject ITQ_Building
 				scTilt m chAx (tan (ang * 1.2))
 				append gMs m
 				gCross = chB + [0, 0, chH]
+				-- the gestures that make it a church of its idea (two at least, chosen by the idea number): a lantern of
+				-- light across the nave at the altar, rising out of the roof; a low side aisle with a roof falling
+				-- outward; a glass narthex joining the tower to the nave; a thin canopy cantilevered over the entrance
+				chZ = H + (amin #(H * 0.35, 6.0)); chN = 0
+				chQ = #((radRnd 701) < 0.7, (radRnd 702) < 0.6, (radRnd 703) < 0.6, bRBlade and (radRnd 704) < 0.6)
+				for k = 1 to 4 do if chQ[k] then chN += 1
+				if chN < 2 then (chQ[1] = true; chQ[3] = true)
+				if chQ[1] then
+				(
+					m = scMass (scBar (C + chAx * (chLn / 2.0 - 2.4)) chSh 1.8 (if D >= W then 0.0 else 90.0) 1.0) 0.0 (chZ + (amax #(3.0, H * 0.15))) 2 2
+					append gMs m
+				)
+				if chQ[2] then
+				(
+					chS = if (radRnd 705) < 0.5 then 1.0 else -1.0
+					for k in (if chSh > 16.0 and (radRnd 706) < 0.35 then #(1.0, -1.0) else #(chS)) do
+					(
+						chT = amax #(3.0, chSh * 0.22)
+						m = scMass (scBar (C + chAx * (chLn * 0.1) + chPv * (k * (chSh / 2.0 + chT / 2.0 - 0.2))) (chLn * 0.72) chT (if D >= W then 90.0 else 0.0) 1.0) 0.0 (amax #(4.5, H * 0.5)) 1 2
+						scTilt m (-chPv * k) (amin #(0.35, (amax #(4.5, H * 0.5)) * 0.25 / chT))
+						append gMs m
+					)
+				)
+				if chQ[3] then
+				(
+					m = scMass (scBar (C - chAx * (chLn / 2.0 - chTw / 2.0) + chPv * (chSh / 2.0 + 1.5)) 3.4 (chTw * 0.8) (if D >= W then 0.0 else 90.0) 1.0) 0.0 (amax #(4.0, H * 0.3)) 2 2
+					append gMs m
+				)
+				if chQ[4] then
+				(
+					chT = amin #(4.0, chLn * 0.15)
+					m = scMass (scBar (C - chAx * (chLn / 2.0 + chT / 2.0 - 0.3)) (chSh * 0.55) chT (if D >= W then 0.0 else 90.0) 1.0) 3.6 3.9 1 3
+					scTilt m chAx 0.06
+					append gMs m
+				)
 			)
 			default:
 			(
@@ -9009,6 +9369,7 @@ plugin simpleObject ITQ_Building
 		if bRRoof == 2 or bDomeOn or bShellType > 1 then (for m in gMs do (if m[10] <= 2 then m[7] = [0, 0, 0]))
 		else if bRRoof == 3 then for m in gMs do if m[10] <= 2 and m[3] >= H - 0.05 and (length m[7]) < 0.01 then scTilt m [0, 1, 0] (tan (ang * 0.6))
 		if not manOn then for m in gMs do scFix m
+		if not manOn then scSlotFollow()
 		-- a tilted roof rises at most a floor and a half (never a ramp tens of metres high on a long body)
 		if not manOn then for m in gMs do if (length m[7]) > 0.01 then
 		(
@@ -9032,6 +9393,13 @@ plugin simpleObject ITQ_Building
 			-- bodies never stand a narrow slit apart (a gap under 3 m reads as a split, unbuilt building): the smaller
 			-- one moves in to touch the other; a gap that a third body fills (a glass slot) is kept
 			scCloseGaps()
+			-- the bond of touching bodies (the rule every composition obeys): where two bodies stand face to face, the
+			-- face of the smaller one moves with the face of the larger at every height, so they lean together and no
+			-- gap can open between them
+			scBond()
+			-- what a bond cannot carry (a corner held by two bodies, a face that would fold the body in on itself): a glass
+			-- joint between the two faces, up to the lower roof
+			scJoints()
 		)
 		gFormG = gFormG or (gMs.count == 1 and gMs[1][2] < 0.5)
 		-- the floors: each level belongs to the mass that holds it (largest section): its plan is the floor plan
@@ -9131,6 +9499,28 @@ plugin simpleObject ITQ_Building
 		for x in gXE do if x[4] == 5 then append out #(x[2], x[3])
 		out
 	)
+	-- a point of face a0 a1 b1 b0 at height z that lies on the line t (along gFront): a vertical line drawn on a face
+	-- that leans or slides sideways
+	fn faceAtT a0 a1 b1 b0 t z =
+	(
+		local A = scFP a0 a1 b1 b0 0.0 z, B = scFP a0 a1 b1 b0 1.0 z, g1 = [gFront[1].x, gFront[1].y, 0], ta, tb, p
+		ta = dot ([A.x, A.y, 0] - g1) gFront[2]; tb = dot ([B.x, B.y, 0] - g1) gFront[2]
+		p = if (abs (tb - ta)) < 0.01 then A else scFP a0 a1 b1 b0 ((t - ta) / (tb - ta)) z
+		[p.x, p.y, z]
+	)
+	-- the opening of a door in a face (u0, u1 along the face): wide enough for the vertical door jambs t0..t1 at every
+	-- height up to zH, on a face that slides sideways or narrows too (the door never stands behind the face)
+	fn entHoleU a0 a1 b1 b0 tj0 tj1 zH =
+	(
+		local g1 = [gFront[1].x, gFront[1].y, 0], z, A, B, ta, tb, u0 = 1e9, u1 = -1e9
+		for z in #(a0.z, zH) do
+		(
+			A = scFP a0 a1 b1 b0 0.0 z; B = scFP a0 a1 b1 b0 1.0 z
+			ta = dot ([A.x, A.y, 0] - g1) gFront[2]; tb = dot ([B.x, B.y, 0] - g1) gFront[2]
+			if (abs (tb - ta)) > 0.01 then (u0 = amin #(u0, (tj0 - ta) / (tb - ta)); u1 = amax #(u1, (tj1 - ta) / (tb - ta)))
+		)
+		#(u0, u1)
+	)
 	fn scHoles a0 a1 b0 b1 m =
 	(
 		local out = #(), L = distance [a0.x, a0.y, 0] [a1.x, a1.y, 0], ef, tA0, u0, u1, d, z, p0, p1, Lz, t0, zH, sp
@@ -9143,7 +9533,8 @@ plugin simpleObject ITQ_Building
 			-- the main door and the doors of the other houses (twin villa / townhouses)
 			for sp in (entSpans()) do
 			(
-				u0 = (sp[1] - 0.3 - tA0) / L; u1 = (sp[2] + 0.3 - tA0) / L
+				local hu = entHoleU a0 a1 b1 b0 (sp[1] - 0.3) (sp[2] + 0.3) zH
+				u0 = hu[1]; u1 = hu[2]
 				if u1 > 0.0 and u0 < 1.0 then append out #(amax #(0.0, u0), amin #(1.0, u1), -1e9, zH)
 			)
 		)
@@ -9313,11 +9704,42 @@ plugin simpleObject ITQ_Building
 		polyExtrude mid top [0, 0, 1] 0.02
 		if m[2] > 0.01 then (bt = #(); for i = 1 to n do append bt ((scPt m i m[2]) + [0, 0, m[2]]); polyExtrude mid bt [0, 0, -1] 0.02)
 	)
+	-- the space in front of a front door (the door, its steps, its canopy) as #(t0, t1, o1, z1) along gFront
+	fn doorZones =
+	(
+		local out = #(), sp, zT = (levelOf 1) + bSlabT + (entDH()) + 1.2
+		if gFront == undefined then return out
+		for sp in (entSpans()) do append out #(sp[1] - 1.3, sp[2] + 1.3, 4.5, zT)
+		out
+	)
+	fn inDoorZone p zs =
+	(
+		local t = dot ([p.x, p.y, 0] - [gFront[1].x, gFront[1].y, 0]) gFront[2], o = dot ([p.x, p.y, 0] - [gFront[1].x, gFront[1].y, 0]) gFront[3], z, hit = false
+		for z in zs do if not hit and t > z[1] and t < z[2] and o > -1.0 and o < z[3] and p.z < z[4] then hit = true
+		hit
+	)
+	fn strutHitsDoor a b =
+	(
+		local zs = doorZones(), k, hit = false
+		for k = 0 to 12 do if not hit and (inDoorZone (a + (b - a) * (k / 12.0)) zs) then hit = true
+		hit
+	)
+	-- the foot of a support moved along the front just past the door zone (the nearer side), or undefined
+	fn strutClearFoot a b =
+	(
+		local zs = doorZones(), z, t = dot ([a.x, a.y, 0] - [gFront[1].x, gFront[1].y, 0]) gFront[2], best = undefined, bdS = 1e9, c, d
+		for z in zs do for c in #(z[1] - 0.2, z[2] + 0.2) do
+		(
+			d = abs (c - t)
+			if d < bdS and d < 6.0 and not (strutHitsDoor (a + gFront[2] * (c - t)) b) then (bdS = d; best = a + gFront[2] * (c - t))
+		)
+		best
+	)
 	-- the entrance cut into the form (forms that start from the ground): a recess with the door at its back,
 	-- side walls and a head that reaches the face above
 	fn scEntrance1 =
 	(
-		local eg = gFront, t0 = gEntT0, t1 = gEntT1, rd = 1.6, zf, zh, zTop, eg2, oT = 0.0, m, k, i, j, a0, a1, b0, b1, p, top, found = false, L, tA0, u0, u1, oA0, oA1, oB0, oB1, iA0, iA1, iB0, iB1, fl
+		local eg = gFront, t0 = gEntT0, t1 = gEntT1, rd = 1.6, zf, zh, zTop, eg2, oT = 0.0, m, k, i, j, a0, a1, b0, b1, p, top, found = false, L, hu, u0, u1, oA0, oA1, oB0, oB1, iA0, iA1, iB0, iB1, fl, mF, tJ0, tJ1, oMin, nF, fmid, fth, pts, q, pk, side
 		if eg == undefined or gEnt == 5 then return false
 		zf = (levelOf 1) + bSlabT; zh = zf + (entDH()); zTop = zh + 0.6
 		-- a small building (a kiosk, a pod): a shallow recess (a quarter of its depth at most)
@@ -9330,31 +9752,31 @@ plugin simpleObject ITQ_Building
 			a0 = scPt m i m[2]; a1 = scPt m j m[2]
 			if (dot (normalize (a1 - a0)) eg[2]) > 0.99 and (abs (dot (a0 - eg[1]) eg[3])) < 0.9 then
 			(
-				found = true
+				found = true; mF = m
 				a0 = a0 + [0, 0, m[2]]; a1 = a1 + [0, 0, m[2]]
 				if m[4] > m[2] + 0.05 and m[4] < m[3] - 0.05 then (b0 = (scPt m i m[4]) + [0, 0, m[4]]; b1 = (scPt m j m[4]) + [0, 0, m[4]])
 				else (top = scTop m; b0 = top[i]; b1 = top[j])
 			)
 		)
+		tJ0 = t0 - 0.3; tJ1 = t1 + 0.3
 		if found then
 		(
-			L = distance [a0.x, a0.y, 0] [a1.x, a1.y, 0]
-			tA0 = dot ([a0.x, a0.y, 0] - eg[1]) eg[2]
-			u0 = amax #(0.0, (t0 - 0.3 - tA0) / L); u1 = amin #(1.0, (t1 + 0.3 - tA0) / L)
-			if (u1 - u0) * L < 1.0 then found = false
+			-- the same opening scHoles cut (wide enough for vertical jambs on a face that leans or slides sideways)
+			hu = entHoleU a0 a1 b1 b0 tJ0 tJ1 zTop
+			u0 = amax #(0.0, hu[1]); u1 = amin #(1.0, hu[2])
+			if (u1 - u0) * (distance [a0.x, a0.y, 0] [a1.x, a1.y, 0]) < 1.0 then found = false
 		)
 		if found then
 		(
-			-- the recess follows the opening in the face exactly (a leaning or sheared face too): the side walls run
-			-- from the edges of the opening to the door at the back, the head from its top edge: nothing open, nothing
-			-- of the face covered
-			oA0 = scFP a0 a1 b1 b0 u0 0.0; oA1 = scFP a0 a1 b1 b0 u0 zTop
-			oB0 = scFP a0 a1 b1 b0 u1 0.0; oB1 = scFP a0 a1 b1 b0 u1 zTop
-			oA0.z = 0.0; oB0.z = 0.0; oA1.z = zTop; oB1.z = zTop
-			-- the side walls go straight in from the edges of the opening (square to the face, following its lean),
-			-- the back wall closes the recess beside the door: nothing seen from behind, nothing open
-			iA0 = oA0 - eg[3] * rd; iA1 = oA1 - eg[3] * rd
-			iB0 = oB0 - eg[3] * rd; iB1 = oB1 - eg[3] * rd
+			-- the recess stands upright whatever the face does: its jambs are vertical lines on the face (a face that
+			-- leans out or in, or slides sideways), the side walls and the head run straight in from there to the door
+			oA0 = faceAtT a0 a1 b1 b0 tJ0 0.0; oA1 = faceAtT a0 a1 b1 b0 tJ0 zTop
+			oB0 = faceAtT a0 a1 b1 b0 tJ1 0.0; oB1 = faceAtT a0 a1 b1 b0 tJ1 zTop
+			-- a face leaning in deeper than the recess: the door goes deeper (never in front of the face)
+			oMin = amin #(dot (oA1 - eg[1]) eg[3], dot (oB1 - eg[1]) eg[3], dot (oA0 - eg[1]) eg[3], dot (oB0 - eg[1]) eg[3])
+			rd = amax #(rd, 0.4 - oMin)
+			iA0 = ept eg tJ0 0.0 (-rd); iA1 = ept eg tJ0 zTop (-rd)
+			iB0 = ept eg tJ1 0.0 (-rd); iB1 = ept eg tJ1 zTop (-rd)
 			addQuad oA0 iA0 iA1 oA1 [0, 0, 0] [1, 0, 0] [1, 1, 0] [0, 1, 0] 1 eg[2]
 			addQuad iB0 oB0 oB1 iB1 [0, 0, 0] [1, 0, 0] [1, 1, 0] [0, 1, 0] 1 (-eg[2])
 			addQuad oA1 iA1 iB1 oB1 [0, 0, 0] [1, 0, 0] [1, 1, 0] [0, 1, 0] 1 [0, 0, -1]
@@ -9362,9 +9784,22 @@ plugin simpleObject ITQ_Building
 			addQuad iA0 (ept eg t0 0.0 (-rd)) (ept eg t0 zTop (-rd)) iA1 [0, 0, 0] [1, 0, 0] [1, 1, 0] [0, 1, 0] 1 eg[3]
 			addQuad (ept eg t1 0.0 (-rd)) iB0 iB1 (ept eg t1 zTop (-rd)) [0, 0, 0] [1, 0, 0] [1, 1, 0] [0, 1, 0] 1 eg[3]
 			-- the floor of the recess, from the face to the back
-			fl = #(scFP a0 a1 b1 b0 u0 zf, scFP a0 a1 b1 b0 u1 zf, (scFP a0 a1 b1 b0 u1 zf) - eg[3] * rd, (scFP a0 a1 b1 b0 u0 zf) - eg[3] * rd)
+			fl = #(faceAtT a0 a1 b1 b0 tJ0 zf, faceAtT a0 a1 b1 b0 tJ1 zf, ept eg tJ1 zf (-rd), ept eg tJ0 zf (-rd))
 			for k = 1 to 4 do fl[k].z = zf
 			polyExtrude 6 fl [0, 0, -1] zf
+			-- where the face slides past the jambs, the part of the opening beside them is closed by a solid jamb piece in
+			-- the plane of the face (a glass face: a metal frame piece), so the opening is exactly the upright recess
+			nF = normalize (cross (a1 - a0) (b0 - a0)); if (dot nF eg[3]) < 0 then nF = -nF
+			fmid = if mF[9] == 2 then 3 else 1; fth = if mF[9] == 2 then 0.08 else 0.25
+			for side = 1 to 2 do
+			(
+				pk = if side == 1 then u0 else u1
+				pts = if side == 1 then #(scFP a0 a1 b1 b0 pk 0.0, oA0, oA1, scFP a0 a1 b1 b0 pk zTop) else #(oB0, scFP a0 a1 b1 b0 pk 0.0, scFP a0 a1 b1 b0 pk zTop, oB1)
+				pts[1].z = 0.0; pts[2].z = 0.0; pts[3].z = zTop; pts[4].z = zTop
+				q = #(); for p in pts do if q.count == 0 or (distance p q[q.count]) > 0.02 then append q p
+				if q.count >= 3 and (distance q[1] q[q.count]) < 0.02 then deleteItem q q.count
+				if q.count >= 3 and ((distance pts[1] pts[2]) > 0.03 or (distance pts[3] pts[4]) > 0.03) then polyExtrude fmid q (-nF) fth
+			)
 		)
 		else
 		(
@@ -9921,7 +10356,7 @@ plugin simpleObject ITQ_Building
 			m = gMs[k]
 			append vols (if m[10] <= 2 then (abs (polyArea2 m[1])) * (m[3] - m[2]) else 0.0)
 			if vols[k] > vMax then (vMax = vols[k]; kMax = k)
-			if m[10] <= 2 and m[3] - m[2] > 4.0 then (if m[9] == 1 then nS1 += 1 else nS2 += 1)
+			if m[10] <= 2 and m[3] - m[2] > 4.0 and (findItem gJoints k) == 0 then (if m[9] == 1 then nS1 += 1 else nS2 += 1)
 		)
 		if kMax > 0 then
 		(
@@ -9930,17 +10365,27 @@ plugin simpleObject ITQ_Building
 			if nBig > 0 and gMs.count > 2 then warn "Composition: two bodies of the same size compete (no clear main body); try another idea"
 			if nS1 + nS2 >= 3 and (nS1 == 0 or nS2 == 0) then warn "Composition: one skin only (no contrast of solid and glass); change Solid %"
 		)
+		-- the bond of the bodies: no open gap between two bodies that touch (the bond and the joints close them all)
+		if gMs.count > 1 and (scOpenGaps()) > 0 then audRed "Radical: an open gap between two bodies (they touch low down and part higher up)"
 		for k = 1 to gMs.count do if gMs[k][10] <= 2 then
 		(
 			m = gMs[k]
 			-- the other bodies as volumes
 			vs = #()
 			for j = 1 to gMs.count do if j != k and gMs[j][10] <= 2 then join vs (scVolsOf gMs[j])
-			-- hidden: every corner of its base and of its top inside the others
+			-- hidden: every corner, every middle of an edge (at its foot, half way up and at its top) and the middle of the
+			-- body inside the others (a link between two bodies has its corners in them but its faces in the open)
 			hid = true
 			for p in m[1] do if hid and not (inVols [p.x, p.y, m[2] + 0.1] vs) then hid = false
 			for p in (scTop m) do if hid and not (inVols (p - [0, 0, 0.1]) vs) then hid = false
-			if hid and vs.count > 0 then audRed ("Radical: body " + (k as string) + " is hidden inside the others")
+			for j = 1 to m[1].count do for z in #(m[2] + 0.1, (m[2] + m[3]) / 2.0, m[3] - 0.1) do if hid then
+			(
+				p = ((scPt m j z) + (scPt m (if j == m[1].count then 1 else j + 1) z)) / 2.0
+				if not (inVols [p.x, p.y, z] vs) then hid = false
+			)
+			if hid then (p = [0, 0, 0]; for q in (scRing m ((m[2] + m[3]) / 2.0)) do p += q; p /= m[1].count; if not (inVols [p.x, p.y, (m[2] + m[3]) / 2.0] vs) then hid = false)
+			-- (the glass slot between two leaning parts stands on their faces by design: its corners touch them, it is not hidden)
+			if hid and vs.count > 0 and not (gSlotPair.count == 3 and k == gSlotPair[3]) and (findItem gJoints k) == 0 then audRed ("Radical: body " + (k as string) + " is hidden inside the others")
 			-- carried: a body above the ground stands on what is under it (sampled on its base) or on supports
 			if m[2] > 0.5 then
 			(
@@ -10022,6 +10467,14 @@ plugin simpleObject ITQ_Building
 		gClipP = scCutters 0
 		for s in gScStr do
 		(
+			-- never through a door or its steps (the doors of every house): the foot slides along the front out of the
+			-- way; if the member still crosses a door it is left out (named in the Notes)
+			if gFront != undefined and (strutHitsDoor s[1] s[2]) then
+			(
+				local sft = strutClearFoot s[1] s[2]
+				if sft != undefined then s[1] = sft
+				else (warn "Radical: a support in front of a door was left out"; continue)
+			)
 			if s[3] == 1 then scMember s[1] s[2] bRStrS bRStrD
 			-- a leaning blade wall: a plate from its foot on the ground to the corner, 2.4 m wide
 			else polyExtrude 3 #(s[1] - s[4] * 1.2, s[1] + s[4] * 1.2, s[2] + s[4] * 1.2, s[2] - s[4] * 1.2) (normalize (cross s[4] (s[2] - s[1]))) bRStrD
@@ -10162,6 +10615,31 @@ plugin simpleObject ITQ_Building
 		o /= m[1].count
 		dot o gFront[2]
 	)
+	-- a party wall that slides with a leaning face never crosses a door opening below its head: there it keeps beside
+	-- the jamb (the nearer side)
+	fn partyAvoidDoor x z =
+	(
+		local zT = (levelOf 1) + bSlabT + (entDH()) + 0.9, sp, lo, hi
+		if z > zT then return x
+		for sp in (entSpans()) do
+		(
+			lo = sp[1] - 0.3 - 0.35; hi = sp[2] + 0.3 + 0.35
+			if x > lo and x < hi then x = if (x - lo) < (hi - x) then lo else hi
+		)
+		x
+	)
+	-- where a party wall stands at height z on the face of body mi: it slides with a leaning face; on the front, a wall
+	-- whose slide would cross a door stands upright up to the door head and leans from there (one straight run, no jog)
+	fn partyLeanX x z mi fr =
+	(
+		local sh = partyShear mi z, zD = (levelOf 1) + bSlabT + (entDH()) + 0.9, shD, lo, hi, near = false, sp
+		if not fr then return x + sh
+		shD = partyShear mi zD
+		lo = amin #(x, x + shD); hi = amax #(x, x + shD)
+		for sp in (entSpans()) do if hi > sp[1] - 0.65 and lo < sp[2] + 0.65 then near = true
+		if not near then return x + sh
+		partyAvoidDoor (if z <= zD then x else x + sh - shD) z
+	)
 	-- builds the party walls (drawIt) and gives, for every floor, the volumes outside the facades where they stand
 	-- (balconies, canopies, steps and cornices stop at them)
 	fn partyWork drawIt =
@@ -10171,12 +10649,16 @@ plugin simpleObject ITQ_Building
 		radCtx()
 		s0 = gRC[1]; s1 = gRC[2]; dB = gRC[3]; dF = gRC[4]; W = s1 - s0
 		n = if bType == 30 then 2 else amax #(2, (W / 6.0 + 0.5) as integer)
+		-- the houses are measured along the front (where their doors are): the party walls stand on the same lines,
+		-- so a wall never lands on a door or its steps
+		local nHs = houseN(), onFront = nHs >= 2
+		if onFront then n = nHs
 		g1 = [gFront[1].x, gFront[1].y, 0]
 		zTopR = (levelOf gNF) + (heightOf gNF) + bSlabT + 0.6
 		for f = 1 to gNF do append out #()
 		for k = 1 to n - 1 do for f = 1 to gNF do for side = 1 to 2 do
 		(
-			x = s0 + W * k / n
+			x = if onFront then gFront[4] * k / n else s0 + W * k / n
 			fr = side == 1; sg = if fr then 1.0 else -1.0
 			z0 = if f == 1 then 0.0 else levelOf f
 			z1 = if f == gNF then zTopR else levelOf (f + 1)
@@ -10198,20 +10680,20 @@ plugin simpleObject ITQ_Building
 				-- the facade jumps (another body) the wall breaks instead of running across (no wall crossing a face)
 				if drawIt then
 				(
-					local nS = amax #(1, ((z1 - z0) / 1.0 + 0.5) as integer), iS, za, zb, da, db, ha, hb, xa, xb
+					local nS = amax #(1, ((z1 - z0) / 1.0 + 0.5) as integer), iS, za, zb, da, dbS, ha, hb, xa, xb
 					for iS = 0 to nS - 1 do
 					(
 						za = z0 + (z1 - z0) * iS / nS; zb = z0 + (z1 - z0) * (iS + 1) / nS
 						-- the face it stands on there, and the slide of that face at both heights
 						ha = partyHit f za x fr; hb = partyHit f zb x fr
 						xa = x; xb = x
-						if ha != undefined then (xa = x + (partyShear ha[2] za); ha = partyHit f za xa fr)
-						if hb != undefined then (xb = x + (partyShear hb[2] zb); hb = partyHit f zb xb fr)
+						if ha != undefined then (xa = partyLeanX x za ha[2] fr; ha = partyHit f za xa fr)
+						if hb != undefined then (xb = partyLeanX x zb hb[2] fr; hb = partyHit f zb xb fr)
 						-- one piece only on one face (where the facade changes body the wall breaks)
 						if ha != undefined and hb != undefined and ha[2] == hb[2] and (abs (ha[1] - hb[1])) < 1.2 then
 						(
-							da = ha[1]; db = hb[1]
-							pts = #(ept gFront (xa - 0.15) za (da - sg * 0.6), ept gFront (xa - 0.15) za (da + sg * 0.8), ept gFront (xb - 0.15) zb (db + sg * 0.8), ept gFront (xb - 0.15) zb (db - sg * 0.6))
+							da = ha[1]; dbS = hb[1]
+							pts = #(ept gFront (xa - 0.15) za (da - sg * 0.6), ept gFront (xa - 0.15) za (da + sg * 0.8), ept gFront (xb - 0.15) zb (dbS + sg * 0.8), ept gFront (xb - 0.15) zb (dbS - sg * 0.6))
 							-- the same turn of the outline on both sides (a solid seen from outside, never from inside)
 							if not fr then pts = #(pts[4], pts[3], pts[2], pts[1])
 							polyExtrude 1 pts e2 0.3
@@ -10231,7 +10713,7 @@ plugin simpleObject ITQ_Building
 	-- station platform canopies and the university lecture hall on the ground. zr = top of the roof slab
 	fn typeParts zr isRad =
 	(
-		local s0, s1, dB, dF, W, D, c = [0, 0, 0], p, r, pts, k, n, q, rc, h, eg, pitch, t0, cm, d, x
+		local s0, s1, dB, dF, W, D, c = [0, 0, 0], p, r, pts, k, n, q, rc, h, eg, pitch, t0, cm, dq, x
 		if not bTypeParts or gFront == undefined or gSafe > 0 or gMassI != 1 then return false
 		radCtx()
 		s0 = gRC[1]; s1 = gRC[2]; dB = gRC[3]; dF = gRC[4]; W = s1 - s0; D = dF - dB
@@ -10286,13 +10768,13 @@ plugin simpleObject ITQ_Building
 		-- government: three flagpoles in front of the entrance, beyond the steps
 		if bType == 17 and gEnt != 5 then
 		(
-			cm = (gEntT0 + gEntT1) / 2.0; d = amax #(6.0, bEntCan + 4.0)
+			cm = (gEntT0 + gEntT1) / 2.0; dq = amax #(6.0, bEntCan + 4.0)
 			for k = -1 to 1 do
 			(
 				x = cm + k * 3.0
-				planPrism 6 (frontRect (x - 0.5) (x + 0.5) (d - 0.5) (d + 0.5)) 0.0 0.3
-				rod 3 (ept gFront x 0.3 d) (ept gFront x 12.0 d) 0.06
-				secPrism 5 gFront #([x + 0.08, 10.4, 0], [x + 2.4, 10.4, 0], [x + 2.4, 11.9, 0], [x + 0.08, 11.9, 0]) d (d + 0.02)
+				planPrism 6 (frontRect (x - 0.5) (x + 0.5) (dq - 0.5) (dq + 0.5)) 0.0 0.3
+				rod 3 (ept gFront x 0.3 dq) (ept gFront x 12.0 dq) 0.06
+				secPrism 5 gFront #([x + 0.08, 10.4, 0], [x + 2.4, 10.4, 0], [x + 2.4, 11.9, 0], [x + 0.08, 11.9, 0]) dq (dq + 0.02)
 			)
 		)
 		-- station: two platform canopies on columns behind the building
@@ -10300,11 +10782,11 @@ plugin simpleObject ITQ_Building
 		(
 			for k = 0 to 1 do
 			(
-				d = dB - 4.0 - k * 12.0
-				planPrism 7 (frontRect (s0 - 10.0) (s1 + 10.0) (d - 7.0) d) 4.6 4.9
+				dq = dB - 4.0 - k * 12.0
+				planPrism 7 (frontRect (s0 - 10.0) (s1 + 10.0) (dq - 7.0) dq) 4.6 4.9
 				n = amax #(2, ((W + 20.0) / 8.0) as integer)
-				for q = 0 to n do rod 3 (ept gFront (s0 - 10.0 + (W + 20.0) * q / n) 0.0 (d - 3.5)) (ept gFront (s0 - 10.0 + (W + 20.0) * q / n) 4.6 (d - 3.5)) 0.18
-				planPrism 6 (frontRect (s0 - 10.0) (s1 + 10.0) (d - 6.5) (d - 0.5)) 0.0 0.9
+				for q = 0 to n do rod 3 (ept gFront (s0 - 10.0 + (W + 20.0) * q / n) 0.0 (dq - 3.5)) (ept gFront (s0 - 10.0 + (W + 20.0) * q / n) 4.6 (dq - 3.5)) 0.18
+				planPrism 6 (frontRect (s0 - 10.0) (s1 + 10.0) (dq - 6.5) (dq - 0.5)) 0.0 0.9
 			)
 		)
 		-- university: a lecture hall on the right side, its roof rising to the back (the seats inside)
@@ -10354,12 +10836,12 @@ plugin simpleObject ITQ_Building
 			planPrism 4 (frontRect c0 (c0 + cw) d0 d1) 5.2 5.5
 			planPrism 5 (frontRect (c0 - 0.1) (c0 + cw + 0.1) (d0 - 0.1) (d1 + 0.1)) 5.5 6.3
 			planPrism 4 (frontRect c0 (c0 + cw) d0 d1) 6.3 6.4
-			for x in #(c0 + 2.0, c0 + cw - 2.0) do for d in #(d0 + 2.5, d1 - 2.5) do planPrism 3 (frontRect (x - 0.25) (x + 0.25) (d - 0.25) (d + 0.25)) 0.0 5.2
+			for x in #(c0 + 2.0, c0 + cw - 2.0) do for dq in #(d0 + 2.5, d1 - 2.5) do planPrism 3 (frontRect (x - 0.25) (x + 0.25) (dq - 0.25) (dq + 0.25)) 0.0 5.2
 			for k = 1 to 3 do
 			(
 				x = c0 + cw * k / 4.0
 				planPrism 6 (frontRect (x - 0.6) (x + 0.6) (d0 + 3.0) (d1 - 3.0)) 0.0 0.2
-				for d in #(d0 + 5.0, d1 - 5.0) do planPrism 5 (frontRect (x - 0.3) (x + 0.3) (d - 0.4) (d + 0.4)) 0.2 2.0
+				for dq in #(d0 + 5.0, d1 - 5.0) do planPrism 5 (frontRect (x - 0.3) (x + 0.3) (dq - 0.4) (dq + 0.4)) 0.2 2.0
 			)
 		)
 		-- pharmacy: the green cross sign over the entrance, standing out of the facade
@@ -10374,8 +10856,8 @@ plugin simpleObject ITQ_Building
 		(
 			-- the pergola stands 0.2 m over the top of the doors (never lower)
 			local pw = W * 0.7, p0 = (s0 + s1) / 2.0 - pw / 2.0, zp = amax #(3.0, (levelOf 1) + bSlabT + (entDH()) + 0.4)
-			for x in #(p0 + 0.15, p0 + pw - 0.15) do for d in #(dF + 0.5, dF + 4.5) do planPrism 3 (frontRect (x - 0.1) (x + 0.1) (d - 0.1) (d + 0.1)) 0.0 zp
-			for d in #(dF + 0.5, dF + 4.5) do planPrism 3 (frontRect p0 (p0 + pw) (d - 0.1) (d + 0.1)) (zp - 0.2) zp
+			for x in #(p0 + 0.15, p0 + pw - 0.15) do for dq in #(dF + 0.5, dF + 4.5) do planPrism 3 (frontRect (x - 0.1) (x + 0.1) (dq - 0.1) (dq + 0.1)) 0.0 zp
+			for dq in #(dF + 0.5, dF + 4.5) do planPrism 3 (frontRect p0 (p0 + pw) (dq - 0.1) (dq + 0.1)) (zp - 0.2) zp
 			n = amax #(4, (pw / 0.5) as integer)
 			for k = 0 to n do (x = p0 + pw * k / n; planPrism 12 (frontRect (x - 0.04) (x + 0.04) dF (dF + 5.0)) zp (zp + 0.2))
 			planPrism 6 (frontRect p0 (p0 + pw) dF (dF + 5.0)) 0.0 0.15
@@ -10450,14 +10932,45 @@ plugin simpleObject ITQ_Building
 				)
 			)
 		)
-		-- the glass and a frame in every opening
+		-- every opening dressed as the style dresses its own (the same parts as the generated facades): an opening
+		-- that stands on the floor is a door (with the balcony in front of it when the style has balconies, a railing
+		-- across it when not); any other is a window, arched in the arched styles, with the style's frame, surround,
+		-- shutters and shading
+		local a0, a1, w0, w1, dr, bDep, kw
 		for o in ops do
 		(
-			ebox 2 eg o[1] o[2] o[3] o[4] (-0.14) (-0.12)
-			ebox 3 eg o[1] o[2] o[3] (o[3] + 0.05) (-0.16) (-0.08)
-			ebox 3 eg o[1] o[2] (o[4] - 0.05) o[4] (-0.16) (-0.08)
-			ebox 3 eg o[1] (o[1] + 0.05) o[3] o[4] (-0.16) (-0.08)
-			ebox 3 eg (o[2] - 0.05) o[2] o[3] o[4] (-0.16) (-0.08)
+			a0 = o[1]; a1 = o[2]; w0 = o[3]; w1 = o[4]
+			dr = w0 <= z0 + 0.15 and (a1 - a0) >= 0.7
+			if dr then
+			(
+				doorUnit eg a0 a1 w0 w1 (if vDoorStyle > 0 then vDoorStyle else 2) vReveal
+				if f > 1 then
+				(
+					if vBalcony > 0 then
+					(
+						bDep = amax #(vBalDepth, balMin())
+						ebox 4 eg (amax #(0.0, a0 - 0.4)) (amin #(L, a1 + 0.4)) y z0 0 bDep
+						railRun eg (amax #(0.0, a0 - 0.4)) (amin #(L, a1 + 0.4)) z0 bDep vRail 1.1
+						railRun #(eg[1] + eg[2] * (amax #(0.0, a0 - 0.4)), eg[3], -eg[2]) 0 bDep z0 0 vRail 1.1
+						railRun #(eg[1] + eg[2] * (amin #(L, a1 + 0.4)), eg[3], eg[2]) 0 bDep z0 0 vRail 1.1
+					)
+					else railRun eg a0 a1 z0 0.12 vRail 1.0
+				)
+			)
+			else
+			(
+				kw = if vFacade == 8 then archKind() else 1
+				winOpening eg a0 a1 w0 w1 a0 a1 w0 w1 kw false
+				if vFrames > 0 and not (bFast or gFastOv or gSafe > 0) and not (isCls()) and not (isEgy()) then
+				(
+					ebox 5 eg (a0 - 0.12) (a1 + 0.12) w1 (w1 + 0.12) 0 vFrames; ebox 5 eg (a0 - 0.12) (a1 + 0.12) (w0 - 0.12) w0 0 vFrames
+					ebox 5 eg (a0 - 0.12) a0 w0 w1 0 vFrames; ebox 5 eg a1 (a1 + 0.12) w0 w1 0 vFrames
+				)
+				if isCls() then classicSurround eg a0 a1 w0 w1 z0 z1 1 f
+				if isEgy() then egyFrame eg a0 a1 w0 w1 (z1 + 0.08)
+				if vStyle == 4 and vSub != 2 then shutters eg a0 a1 w0 w1 0.3 (L - 0.3)
+			)
+			shading eg f a0 a1 w0 w1 dr
 		)
 	)
 	-- ================= SPECIAL ELEMENTS (every style): entrance canopy, exoskeleton, spiral ramp, roof shell =========
@@ -10556,6 +11069,98 @@ plugin simpleObject ITQ_Building
 		if bSpShell > 1 then try (specShell()) catch (warn "Special: the roof shell failed")
 	)
 	-- the drawings read before the floors: the elevations (and from them the number of floors), the plans per floor
+	-- the sloped tops of your elevations (a gable, a pointed front, a sloping roof line): every top edge that is not
+	-- level cuts the building above it (a volume taken away, the same way as a carved void), and a sloped roof is laid
+	-- on the cut. The floors are made from the outline boxed up to the top of each slope (a slope becomes a step up to
+	-- its high end), so every floor under the slope is built and then cut by it.
+	fn elevBoxed poly =
+	(
+		local out = #(), i, j, a, b, dx, dz, ln, s2 = (if (polyArea2 poly) >= 0 then 1.0 else -1.0), nz
+		for i = 1 to poly.count do
+		(
+			j = if i == poly.count then 1 else i + 1
+			a = poly[i]; b = poly[j]
+			append out a
+			dx = b.x - a.x; dz = b.y - a.y; ln = sqrt (dx * dx + dz * dz); nz = -s2 * dx
+			if ln > 0.3 and (abs dx) > 0.3 and nz > 0.1 * ln and (abs dz) > 0.05 * (abs dx) then
+			(
+				if dz > 0 then append out [a.x, b.y, 0] else append out [b.x, a.y, 0]
+			)
+		)
+		out
+	)
+	fn elevSlopes =
+	(
+		local poly, ax, i, j, a, b, dx, dz, ln, s2, nx, nz, k, x0, x1, nv, d, vol, pMn, pMx, xa, xb, uv, za, eE
+		gElSlV = #(); gElCaps = #()
+		for poly in #(#(gElF, 1), #(gElS, 2)) where poly[1].count >= 3 do
+		(
+			ax = poly[2]
+			pMn = 1e9; pMx = -1e9
+			for a in poly[1] do (pMn = amin #(pMn, a.x); pMx = amax #(pMx, a.x))
+			s2 = if (polyArea2 poly[1]) >= 0 then 1.0 else -1.0
+			for i = 1 to poly[1].count do
+			(
+				j = if i == poly[1].count then 1 else i + 1
+				a = poly[1][i]; b = poly[1][j]
+				dx = b.x - a.x; dz = b.y - a.y; ln = sqrt (dx * dx + dz * dz)
+				-- the outward side of the edge (the outline turns either way)
+				nx = s2 * dz; nz = -s2 * dx
+				if ln > 0.3 and (abs dx) > 0.3 and nz > 0.1 * ln and (abs dz) > 0.05 * (abs dx) then
+				(
+					k = dz / dx
+					x0 = amin #(a.x, b.x); x1 = amax #(a.x, b.x)
+					nv = if ax == 1 then [k, 0, -1] else [0, k, -1]
+					d = k * a.x - a.y
+					-- the cut reaches a hair past its own ends (no uncut sliver where two slopes meet); at the outer end of the
+					-- outline it also takes what stands out of the side walls (fins, frames, parapets) above the eave there
+					xa = x0 - 0.02; xb = x1 + 0.02
+					uv = if ax == 1 then [1, 0, 0] else [0, 1, 0]
+					vol = #(#(-uv, -xa), #(uv, xb), #(nv / (length nv), d / (length nv)))
+					append gElSlV vol
+					for eE in #(#(x0, pMn, -1.0), #(x1, pMx, 1.0)) where (abs (eE[1] - eE[2])) < 0.05 do
+					(
+						za = a.y + k * (eE[1] - a.x)
+						append gElSlV #(#(-uv * eE[3], -eE[3] * eE[1] + 0.02), #(uv * eE[3], eE[3] * eE[1] + 6.0), #([0, 0, -1], -za))
+					)
+					append gElCaps #(ax, x0, x1, a.y + k * (x0 - a.x), a.y + k * (x1 - a.x), k)
+				)
+			)
+		)
+		-- the floors follow the boxed outlines
+		if gElCaps.count > 0 then (if gElF.count >= 3 then gElF = elevBoxed gElF; if gElS.count >= 3 then gElS = elevBoxed gElS)
+		gElCaps.count
+	)
+	-- the sloped roofs on the cuts: across the whole depth of the plan (a front slope runs back to the back wall)
+	fn elevCaps =
+	(
+		local c, lo = 1e9, hi = -1e9, p, q, w, t = 0.25, o
+		if gElCaps.count == 0 then return false
+		for c in gElCaps do
+		(
+			lo = 1e9; hi = -1e9
+			for p in gPlans[1][1][1] do (q = if c[1] == 1 then p.y else p.x; lo = amin #(lo, q); hi = amax #(hi, q))
+			lo -= 0.05; hi += 0.05
+			if c[1] == 1 then
+			(
+				w = normalize [-c[6], 0, 1]; o = w * t
+				addQuad [c[2], lo, c[4]] [c[3], lo, c[5]] [c[3], hi, c[5]] [c[2], hi, c[4]] [0, 0, 0] [1, 0, 0] [1, 1, 0] [0, 1, 0] 7 w
+				addQuad ([c[2], lo, c[4]] - o) ([c[3], lo, c[5]] - o) ([c[3], hi, c[5]] - o) ([c[2], hi, c[4]] - o) [0, 0, 0] [1, 0, 0] [1, 1, 0] [0, 1, 0] 7 (-w)
+				-- the two ends of the roof slab (front and back edges)
+				addQuad [c[2], lo, c[4]] [c[3], lo, c[5]] ([c[3], lo, c[5]] - o) ([c[2], lo, c[4]] - o) [0, 0, 0] [1, 0, 0] [1, 1, 0] [0, 1, 0] 7 [0, -1, 0]
+				addQuad [c[2], hi, c[4]] [c[3], hi, c[5]] ([c[3], hi, c[5]] - o) ([c[2], hi, c[4]] - o) [0, 0, 0] [1, 0, 0] [1, 1, 0] [0, 1, 0] 7 [0, 1, 0]
+			)
+			else
+			(
+				w = normalize [0, -c[6], 1]; o = w * t
+				addQuad [lo, c[2], c[4]] [lo, c[3], c[5]] [hi, c[3], c[5]] [hi, c[2], c[4]] [0, 0, 0] [1, 0, 0] [1, 1, 0] [0, 1, 0] 7 w
+				addQuad ([lo, c[2], c[4]] - o) ([lo, c[3], c[5]] - o) ([hi, c[3], c[5]] - o) ([hi, c[2], c[4]] - o) [0, 0, 0] [1, 0, 0] [1, 1, 0] [0, 1, 0] 7 (-w)
+				addQuad [lo, c[2], c[4]] [lo, c[3], c[5]] ([lo, c[3], c[5]] - o) ([lo, c[2], c[4]] - o) [0, 0, 0] [1, 0, 0] [1, 1, 0] [0, 1, 0] 7 [-1, 0, 0]
+				addQuad [hi, c[2], c[4]] [hi, c[3], c[5]] ([hi, c[3], c[5]] - o) ([hi, c[2], c[4]] - o) [0, 0, 0] [1, 0, 0] [1, 1, 0] [0, 1, 0] 7 [1, 0, 0]
+			)
+		)
+		true
+	)
 	fn drawSetup =
 	(
 		local ztop = -1e9, p, n, f, nd, rr, zf, k, ring, best, bi, i, a, rr2, hr, msh, tm, vs, fs, zlo, zhi
@@ -10586,6 +11191,7 @@ plugin simpleObject ITQ_Building
 		)
 		if bElevF != undefined and (isValidNode bElevF) then gElF = elevPoly bElevF false
 		if bElevS != undefined and (isValidNode bElevS) then gElS = elevPoly bElevS true
+		elevSlopes()
 		-- the floors that fit under the top of the elevations
 		if bElevFloors and (gElF.count > 0 or gElS.count > 0) and gMass == undefined then
 		(
@@ -10628,9 +11234,11 @@ plugin simpleObject ITQ_Building
 		floorStyle 1
 		-- radical deconstructivist: a sharp prow on one corner of the floors from floor F up
 		-- radical deconstructivist: the form is designed first; the floors are its level sections
-		gMs = #(); gMsF = #(); gScStr = #(); gAudRed = #(); gReg = #(); gRoofFR = #(); gSlabFR = #(); gFormOn = false; gFormG = false; gFormTilt = false
+		gMs = #(); gMsF = #(); gScStr = #(); gSlotPair = #(); gJoints = #(); gBonds = #(); gAudRed = #(); gReg = #(); gRoofFR = #(); gSlabFR = #(); gFormOn = false; gFormG = false; gFormTilt = false
 		gVoidV = #()
 		if (radOn()) and gSafe == 0 and gMassI == 1 then (scDesign(); scVoidSetup())
+		-- the sloped tops of your elevations are taken away like carved voids (every floor part above them)
+		if not (radOn()) then for cv0 in gElSlV do append gVoidV cv0
 		-- organic: a straight piece of front for the entrance (the curve cut at the entrance)
 		gOrgCut = 0.0; gOrgW = 0.0; gXE = #(); gCore = undefined; gCoreR = undefined; gCoreAll = #(); gRoofOcc = #()
 		if (isOrg()) and gSafe == 0 then orgFlatFront()
@@ -10649,7 +11257,7 @@ plugin simpleObject ITQ_Building
 		-- entrance actually built: a double-height portal needs the same front wall on floors 1 and 2
 		gEnt = bEnt
 		-- organic buildings never get a sharp pitched roof
-		gRoof = if (isOrg()) and bRoof >= 4 then 3 else bRoof
+		gRoof = if gMRoof != undefined then gMRoof else if (isOrg()) and bRoof >= 4 then 3 else bRoof
 		if gEnt == 3 and not (frontAligned()) then gEnt = 1
 		-- arcade: the entrance takes the arch bay nearest to the chosen position, centred on it
 		if gFront != undefined and (bGround == 3 or bGround == 4) and gEnt != 5 then
@@ -10687,8 +11295,9 @@ plugin simpleObject ITQ_Building
 		)
 		else
 		(
-			if bPlinth > 0 then slab gPlans[1][2] gPlans[1][1] 0.0 bPlinth 6
-			if gSafe == 0 then basements()
+			-- (a part of a study standing on another part has no plinth and no basement)
+			if bPlinth > 0 and gMZ0 < 0.05 then slab gPlans[1][2] gPlans[1][1] 0.0 bPlinth 6
+			if gSafe == 0 and gMZ0 < 0.05 then basements()
 			-- carved voids of the form cut every floor part inside them (and the party walls of houses side by side)
 			gPartyF = partyWork false
 			gPartyV = if gPartyF.count > 0 then gPartyF[1] else #()
@@ -10728,7 +11337,7 @@ plugin simpleObject ITQ_Building
 				edges = edgesOf frings
 				-- radical: the faces of the form are the facades of its floors (the ground floor too when the form starts there)
 				if formFloor f then ok
-				else if f == 1 then groundFloor frings edges y fh
+				else if f == 1 and gMZ0 < 0.05 then groundFloor frings edges y fh
 				else
 				(
 					if (isOrg()) and rings.count == 1 then glassEnvelope frings 0.05 y fh false false
@@ -10835,7 +11444,7 @@ plugin simpleObject ITQ_Building
 				local hm = if gMsF.count >= gNF and gMsF[gNF][1] > 0 then gMs[gMsF[gNF][1]] else undefined
 				if hm != undefined and (length hm[7]) < 0.01 and (abs (hm[3] - yr)) < 0.05 then (fTop = scRings hm hm[3]; gFormTilt = false) else gFormTilt = true
 			)
-			else (local rf0 = gF.count; slab gPlans[gNF][2] gPlans[gNF][1] yr bSlabT 7; append gRoofFR #(rf0 + 1, gF.count))
+			else (local rf0 = gF.count; gClipP = gElSlV; slab gPlans[gNF][2] gPlans[gNF][1] yr bSlabT 7; append gRoofFR #(rf0 + 1, gF.count))
 			-- the cover of the courtyard at the roof (every style)
 			if not gFormOn and gSafe == 0 and bCrtTop > 1 and courtOn gPlans[gNF][1] then
 			(
@@ -10853,6 +11462,9 @@ plugin simpleObject ITQ_Building
 				-- (the parapets too: an opening under a dome cuts them)
 				if gRoofFR.count > 0 then append gRoofFR #(rp0 + 1, gF.count)
 			)
+			gClipP = #()
+			-- the sloped roofs on the cuts of your elevations
+			if not gFormOn then elevCaps()
 			if gSafe == 0 and not radRf then (braceAll(); braceMasts gPlans[gNF][1] (yr + bSlabT))
 			if gSafe == 0 and bShellType > 1 and not radRf then shellRoof (yr + bSlabT)
 			-- the special elements you chose (canopy, exoskeleton, spiral ramp, roof shell)
@@ -10871,7 +11483,7 @@ plugin simpleObject ITQ_Building
 			if gSafe == 0 and gMassI == 1 then signParts()
 		)
 		gArea = abs (polyArea2 gPlans[1][1][1]) - (if gPlans[1][1].count > 1 then abs (polyArea2 gPlans[1][1][2]) else 0.0)
-		if not ((isOrg()) and bSkin and not gNoSkin and not bMix2) then gH = yr + bSlabT + (if gRoof < 4 then bParapet else 0.0)
+		if not ((isOrg()) and bSkin and not gNoSkin and not bMix2) then gH = yr + bSlabT + (if gRoof < 4 then (parH()) else 0.0)
 	)
 
 	/* ================= site & landscape ================= */
@@ -11488,6 +12100,230 @@ plugin simpleObject ITQ_Building
 		gNF = bFloors; gMass = undefined; gMassI = 1
 		calcLevels()
 	)
+	/* ================= building study: exact parts ================= */
+	-- A building study (photos analysed into masses) gives the building as parts with their real sizes; each part is
+	-- built exactly where and as big as it is given, and the style only dresses it (facades, openings, ornament).
+	-- One part a line:  kind | key=value | key=value ...
+	--   kinds: block (any plan), cylinder, tower (= block), dome, cone, pyramid, vault
+	--   at=x,y  rot=deg  z0=m  plan=x,y x,y ... (around at)  w=m d=m  r=m  seg=n  h=m  floors=n  gh=m  fh=m
+	--   roof=flat|terrace|green|gable|hip|shed|irimoya|pyramid|dome|vault  pitch=deg  facade=n  style=n  main=1
+	--   bays=n (openings along the front) or bay=m, winw=% of the bay, winh=m
+	--   a block with roof=dome takes dome_r (else the largest that fits), drum and shape for its dome
+	--   dome: r, drum (drum height), shape (1 half, 2 onion, 3 pointed, 4 shallow); cone: r, rtop, h; pyramid: plan or
+	--   w,d, h, top (0 = apex .. 1); vault: plan or w,d, rise; mat = material id of a primitive
+	fn stNum s def = (local v = if s == undefined then undefined else (s as float); if v == undefined then def else v)
+	fn stParse =
+	(
+		local out = #(), ln, fs, i, k, p, kd
+		for ln in (filterString bStudy "\n\r") do
+		(
+			fs = filterString ln "|"
+			if fs.count == 0 then continue
+			kd = toLower (trimLeft (trimRight fs[1]))
+			if kd == "" or kd[1] == "#" or (findString kd "--") == 1 then continue
+			p = #(kd, #())
+			for i = 2 to fs.count do
+			(
+				k = findString fs[i] "="
+				if k != undefined then append p[2] #(toLower (trimLeft (trimRight (substring fs[i] 1 (k - 1)))), trimLeft (trimRight (substring fs[i] (k + 1) (-1))))
+			)
+			append out p
+		)
+		out
+	)
+	fn stGet p key = (local r = undefined, q; for q in p[2] where q[1] == key do r = q[2]; r)
+	fn stPts s =
+	(
+		local out = #(), g, c, a, b
+		if s == undefined then return out
+		for g in (filterString s " ;") do
+		(
+			c = filterString g ","
+			if c.count >= 2 then (a = c[1] as float; b = c[2] as float; if a != undefined and b != undefined then append out [a, b, 0])
+		)
+		out
+	)
+	-- the plan of a part around its own centre (counter-clockwise)
+	fn stOutline p kd =
+	(
+		local pts = stPts (stGet p "plan"), r, n, i, w, d
+		if pts.count < 3 then
+		(
+			r = stNum (stGet p "r") 0.0
+			if kd == "cylinder" then
+			(
+				r = amax #(0.5, r); n = amax #(12, (stNum (stGet p "seg") 32) as integer)
+				pts = #(); for i = 0 to n - 1 do append pts [r * (cos (i * 360.0 / n)), r * (sin (i * 360.0 / n)), 0]
+			)
+			else
+			(
+				w = amax #(1.0, stNum (stGet p "w") 10.0); d = amax #(1.0, stNum (stGet p "d") 10.0)
+				pts = #([-w / 2.0, -d / 2.0, 0], [w / 2.0, -d / 2.0, 0], [w / 2.0, d / 2.0, 0], [-w / 2.0, d / 2.0, 0])
+			)
+		)
+		if (polyArea2 pts) < 0 then pts = revPts pts
+		pts
+	)
+	-- the outline placed: turned by rot, moved to at
+	fn stPlace pts c rot = (local out = #(), q; for q in pts do append out [c.x + q.x * (cos rot) - q.y * (sin rot), c.y + q.x * (sin rot) + q.y * (cos rot), 0]; out)
+	fn stRoofIdx s =
+	(
+		case (if s == undefined then "flat" else toLower s) of
+		(
+			"terrace": 2
+			"green": 3
+			"gable": 4
+			"hip": 5
+			"pyramid": 5
+			"shed": 6
+			"irimoya": 7
+			default: 1
+		)
+	)
+	-- a ring lofted to the same ring scaled by sc around its middle (pyramid, tapered block); closed
+	fn stLoft mid ring z0 z1 sc =
+	(
+		local n = ring.count, c = [0, 0, 0], i, j, top = #(), d, tr, t
+		for i = 1 to n do c += ring[i]
+		c /= n
+		for i = 1 to n do append top (c + (ring[i] - c) * sc)
+		for i = 1 to n do
+		(
+			j = if i == n then 1 else i + 1
+			d = ring[j] - ring[i]
+			if sc < 0.002 then addTri (ring[i] + [0, 0, z0]) (ring[j] + [0, 0, z0]) (c + [0, 0, z1]) [0, 0, 0] [1, 0, 0] [0.5, 1, 0] mid ([d.y, -d.x, 0] + [0, 0, (length d) * 0.3])
+			else addQuad (ring[i] + [0, 0, z0]) (ring[j] + [0, 0, z0]) (top[j] + [0, 0, z1]) (top[i] + [0, 0, z1]) [0, 0, 0] [1, 0, 0] [1, 1, 0] [0, 1, 0] mid ([d.y, -d.x, 0] + [0, 0, (length d) * 0.3])
+		)
+		tr = earClip ring
+		for t in tr do
+		(
+			addTri (ring[t[1]] + [0, 0, z0]) (ring[t[2]] + [0, 0, z0]) (ring[t[3]] + [0, 0, z0]) [0, 0, 0] [1, 0, 0] [0, 1, 0] mid [0, 0, -1]
+			if sc >= 0.002 then addTri (top[t[1]] + [0, 0, z1]) (top[t[2]] + [0, 0, z1]) (top[t[3]] + [0, 0, z1]) [0, 0, 0] [1, 0, 0] [0, 1, 0] mid [0, 0, 1]
+		)
+	)
+	-- a barrel vault over a ring (its long side is the axis of the vault), rise = height / half the span
+	fn stVault mid ring z0 rise =
+	(
+		local i, j, best = 0.0, u = [1, 0, 0], v, a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9, q, n = 16, k, t, rr, hh, cb, pA = #(), pB = #(), ev
+		for i = 1 to ring.count do
+		(
+			j = if i == ring.count then 1 else i + 1
+			ev = ring[j] - ring[i]
+			if (length ev) > best then (best = length ev; u = normalize ev)
+		)
+		v = [-u.y, u.x, 0]
+		for q in ring do (a0 = amin #(a0, dot q u); a1 = amax #(a1, dot q u); b0 = amin #(b0, dot q v); b1 = amax #(b1, dot q v))
+		rr = (b1 - b0) / 2.0; cb = (b0 + b1) / 2.0; hh = rr * (amax #(0.2, rise))
+		for k = 0 to n do
+		(
+			t = 180.0 * k / n
+			append pA (u * a0 + v * (cb + rr * (cos t)) + [0, 0, z0 + hh * (sin t)])
+			append pB (u * a1 + v * (cb + rr * (cos t)) + [0, 0, z0 + hh * (sin t)])
+		)
+		for k = 1 to n do
+		(
+			t = 180.0 * (k - 0.5) / n
+			addQuad pA[k] pB[k] pB[k + 1] pA[k + 1] [0, 0, 0] [1, 0, 0] [1, 1, 0] [0, 1, 0] mid (v * (cos t) + [0, 0, sin t])
+			addTri pA[1] pA[k + 1] pA[k] [0, 0, 0] [1, 0, 0] [0, 1, 0] mid (-u)
+			addTri pB[1] pB[k] pB[k + 1] [0, 0, 0] [1, 0, 0] [0, 1, 0] mid u
+		)
+	)
+	-- one part of the study
+	fn stBuildPart p mainI =
+	(
+		local kd = p[1], c = [0, 0, 0], q0 = stPts (stGet p "at"), rot = stNum (stGet p "rot") 0.0
+		if q0.count > 0 then c = q0[1]
+		local z0 = stNum (stGet p "z0") 0.0, mid = (stNum (stGet p "mat") 13) as integer, ring, h, r, nf, gh, fh, yTop, rf, x0, x1, y0, y1, q, top
+		case kd of
+		(
+			"dome":
+			(
+				r = amax #(0.5, stNum (stGet p "r") 5.0)
+				domeAt [c.x, c.y, z0] r (amax #(0.0, stNum (stGet p "drum") 0.0)) 8 ((amax #(1, amin #(4, (stNum (stGet p "shape") 1) as integer))) as integer) false
+			)
+			"cone":
+			(
+				r = amax #(0.2, stNum (stGet p "r") 3.0); h = amax #(0.3, stNum (stGet p "h") 5.0)
+				revolve mid [c.x, c.y, z0] #([0, 0, 0], [r, 0, 0], [amax #(0.0, stNum (stGet p "rtop") 0.0), h, 0], [0, h, 0]) 24
+			)
+			"pyramid":
+			(
+				ring = stPlace (stOutline p kd) c rot
+				stLoft mid ring z0 (z0 + (amax #(0.3, stNum (stGet p "h") 5.0))) (amax #(0.0, amin #(1.0, stNum (stGet p "top") 0.0)))
+			)
+			"vault": stVault mid (stPlace (stOutline p kd) c rot) z0 (stNum (stGet p "rise") 1.0)
+			default:
+			(
+				-- a block of floors (cylinder and tower too): the plan, its own floor heights, the roof; the style dresses it
+				ring = stOutline p kd
+				x0 = 1e9; x1 = -1e9; y0 = 1e9; y1 = -1e9
+				for q in ring do (x0 = amin #(x0, q.x); x1 = amax #(x1, q.x); y0 = amin #(y0, q.y); y1 = amax #(y1, q.y))
+				gh = amax #(2.2, stNum (stGet p "gh") bGroundH); fh = amax #(2.2, stNum (stGet p "fh") bFloorH)
+				h = stNum (stGet p "h") (-1.0)
+				nf = (stNum (stGet p "floors") 0) as integer
+				-- a given height is kept exactly: the floors are counted from it and their heights fitted to it
+				if h > 0 then
+				(
+					-- the height given is to the top of the roof slab (where a part on it starts)
+					h -= bSlabT
+					if z0 < 0.05 then h -= bPlinth
+					if nf < 1 then nf = if h <= gh + 1.0 then 1 else (((h - gh) / fh + 0.5) as integer) + 1
+					nf = amax #(1, nf)
+					if nf == 1 then gh = amax #(1.0, h) else (if h - gh < (nf - 1) * 2.2 then gh = amax #(2.2, h / nf); fh = amax #(1.0, (h - gh) / (nf - 1)))
+				)
+				nf = amax #(1, nf)
+				gMPts = ring; gMW = x1 - x0; gMD = y1 - y0
+				gMass = #(0.0, 0.0, 1.0, 1.0, rot, c.x, c.y, nf, 0.0, 0.0, 0.0, 0.0, true)
+				gMZ0 = z0; gMGH = gh; gMFH = fh
+				rf = toLower (if (stGet p "roof") == undefined then "flat" else stGet p "roof")
+				gMRoof = stRoofIdx rf
+				gMPitch = if (stGet p "pitch") != undefined then stNum (stGet p "pitch") bPitch else if rf == "pyramid" then 35.0 else undefined
+				gMFac = if (stGet p "facade") != undefined then (stNum (stGet p "facade") 1) as integer else undefined
+				gMSty = if (stGet p "style") != undefined then (stNum (stGet p "style") 1) as integer else undefined
+				-- the openings: bay (m) or the number of bays on the front (bays=n), window width % and height (m)
+				gMBay = if (stGet p "bays") != undefined then (x1 - x0) / (amax #(1, (stNum (stGet p "bays") 1) as integer)) else if (stGet p "bay") != undefined then amax #(1.2, stNum (stGet p "bay") bBay) else undefined
+				gMWinW = if (stGet p "winw") != undefined then amax #(10.0, amin #(95.0, stNum (stGet p "winw") bWinW)) else undefined
+				gMWinH = if (stGet p "winh") != undefined then amax #(0.4, stNum (stGet p "winh") bWinH) else undefined
+				gNF = nf
+				genMass()
+				calcLevels()
+				yTop = (levelOf gNF) + (heightOf gNF) + bSlabT
+				-- a dome or a vault on the roof of the part
+				if rf == "dome" then
+				(
+					r = stNum (stGet p "dome_r") (stNum (stGet p "r") 0.0)
+					r = if r > 0.3 and kd != "cylinder" then r else (amin #(x1 - x0, y1 - y0)) / 2.0 * (if kd == "cylinder" then 0.98 else 0.85)
+					domeAt [c.x, c.y, yTop] r (amax #(0.0, stNum (stGet p "drum") 0.0)) 8 ((amax #(1, amin #(4, (stNum (stGet p "shape") 1) as integer))) as integer) false
+				)
+				if rf == "vault" then stVault 13 (stPlace ring c rot) yTop (stNum (stGet p "rise") 1.0)
+				gMPts = undefined; gMW = undefined; gMD = undefined; gMass = undefined; gMSty = undefined; gMFac = undefined
+				gMZ0 = 0.0; gMGH = undefined; gMFH = undefined; gMRoof = undefined; gMPitch = undefined; gMBay = undefined; gMWinW = undefined; gMWinH = undefined
+			)
+		)
+		true
+	)
+	-- the whole study: the main part first (it carries the entrance and the type parts), then the others
+	fn genStudy sp =
+	(
+		local i, mi = 1, ord = #(), tA = 0.0, tH = 0.0, p, k = 0, blocks = #("block", "cylinder", "tower")
+		for i = 1 to sp.count where (stGet sp[i] "main") == "1" do mi = i
+		if (stGet sp[mi] "main") != "1" then (mi = 0; for i = 1 to sp.count where mi == 0 and (findItem blocks sp[i][1]) > 0 do mi = i; if mi == 0 then mi = 1)
+		append ord mi
+		for i = 1 to sp.count where i != mi do append ord i
+		for i in ord do
+		(
+			p = sp[i]
+			k += 1
+			gMassI = k
+			gArea = 0.0
+			stBuildPart p mi
+			tA += gArea; tH = amax #(tH, gH)
+		)
+		gArea = tA; gH = tH
+		gNF = bFloors; gMass = undefined; gMassI = 1
+		calcLevels()
+		warn ("Building study: " + (sp.count as string) + " part(s) built at their given sizes")
+	)
 	fn genBuilding =
 	(
 		local ms = #(), i, tA = 0.0, tH = 0.0
@@ -11502,6 +12338,12 @@ plugin simpleObject ITQ_Building
 			ms = streetList()
 			if ms.count > 0 then (genStreet ms; return true)
 			warn "Street: no building fits on the spline (check the spline, the margins and the building width)"
+		)
+		-- a building study: the parts at their real sizes
+		if bStudy != "" then
+		(
+			local sp = stParse()
+			if sp.count > 0 then (genStudy sp; if gSafe == 0 then siteParts(); return true)
 		)
 		if bMassMode > 1 and gSafe == 0 then ms = massList()
 		if ms.count < 2 then (gNF = bFloors; gMass = undefined; genMass())
@@ -12237,6 +13079,12 @@ plugin simpleObject ITQ_Building
 			checkbox chkElFl "Floors from the height of the elevation" checked:true
 			label lDraw "" align:#left
 		)
+		group "Building study (exact parts from photos)"
+		(
+			label lStudy "" align:#left
+			edittext etStudy "" height:110 width:165 tooltip:"The parts of the study, one a line (kind | key=value ...): every part is built exactly at its size and place; the style only dresses it"
+			button btnStClr "Clear the study" width:170
+		)
 		group "Special elements (every style)"
 		(
 			dropdownlist ddSpCan "Entrance canopy:" items:#("None", "Flat cantilever", "Curved shell", "Glass on steel arms")
@@ -12316,7 +13164,8 @@ plugin simpleObject ITQ_Building
 			spMassVar.enabled = bMassMode >= 3; spMassStag.enabled = bMassMode >= 3; spMassCross.enabled = bMassMode >= 3
 			spMassRot.enabled = bMassMode == 4; spMassBridge.enabled = bMassMode == 2 or bMassMode == 3
 		)
-		on rPlan open do sync()
+		fn studyLbl = (local n = 0, ln; for ln in (filterString bStudy "\n\r") where (trimLeft ln) != "" and (trimLeft ln)[1] != "#" do n += 1; lStudy.text = if n == 0 then "No study (the building follows the settings)" else (n as string) + " exact part(s) from a study")
+		on rPlan open do (sync(); studyLbl())
 		on ddShape selected i do sync()
 		on btnFreeNext pressed do (bFreeSeed = bFreeSeed + 1; if bShape != 12 then bShape = 12)
 		fn drawLbl = (lDraw.text = (if bSecNode != undefined then "mass + " else "") + (bPlanNodes.count as string) + " plans, elevations: " + (if bElevF != undefined then "front " else "") + (if bElevS != undefined then "side" else ""))
@@ -12345,6 +13194,8 @@ plugin simpleObject ITQ_Building
 			drawWatch(); bRev += 1
 		)
 		on btnPlClr pressed do (bPlanNodes = #(); drawWatch(); bRev += 1)
+		on btnStClr pressed do (bStudy = ""; studyLbl(); bRev += 1)
+		on etStudy changed t do studyLbl()
 		on pbSec picked o do (if superClassOf o == GeometryClass and classOf o != ITQ_Building then (bSecNode = o; drawWatch(); bRev += 1))
 		on btnSecClr pressed do (bSecNode = undefined; drawWatch(); bRev += 1)
 		on pbElF picked o do (if superClassOf o == Shape then (bElevF = o; drawWatch(); bRev += 1))
@@ -12911,6 +13762,7 @@ plugin simpleObject ITQ_Building
 			spinner spGarageH "Garage door height:" type:#float range:[2,5,2.6] fieldwidth:46
 		)
 		dropdownlist ddPed "Portico pediment:" items:#("Triangular", "Segmental (curved)", "Broken", "Broken + cartouche") tooltip:"Classic / Roman portico entrance"
+		dropdownlist ddPorH "Portico / portal height:" items:#("At the door", "The whole front (giant order)") tooltip:"Portico entrance: columns, pylon or arched frame at door height, or up the whole front to the roof (a palace, a temple front, a pishtaq / iwan, a pylon gate)"
 		group "Carport, soffit & LED"
 		(
 			checkbox chkCarport "Carport slab"
@@ -13126,7 +13978,7 @@ plugin simpleObject ITQ_Building
 	on buildMesh do
 	(
 		local nf, lvl = 0
-		gErr = ""; gWarn = #(); gAudRed = #(); gReg = #()
+		gErr = ""; gWarn = #(); gAudRed = #(); gReg = #(); gHeavy = false
 		gM = units.decodeValue "1m"
 		patCaches()
 		gSafe = 0
@@ -13139,6 +13991,19 @@ plugin simpleObject ITQ_Building
 		)
 		else
 			try (genBuilding()) catch (gClipP = #(); gKeepV = #(); gErr = getCurrentException(); gErrStack = (try (substring (getCurrentExceptionStackTrace()) 1 3000) catch ""); gV = #(); gF = #(); gI = #(); gUV = #(); gSG = #(); format "ITQ Building: %\n" gErr)
+		-- the size guard: a building too heavy for the computer (over 1.5 million faces: a very tall tower with its
+		-- details, a long street) is never left to fill the memory; it is made again without the small details, and
+		-- if it is still too heavy, as plain floor masses. Nothing is lost: a note says how to get the full detail.
+		if gHeavy or (findString gErr "ITQ_TOO_HEAVY") != undefined then
+		(
+			gErr = ""; gErrStack = ""; gClipP = #(); gKeepV = #(); gV = #(); gF = #(); gI = #(); gUV = #(); gSG = #(); gc light:true
+			gFastOv = true; gLite = true
+			gHeavy = false
+			try (genBuilding(); lvl = 0) catch (gHeavy = true)
+			if gHeavy then (gV = #(); gF = #(); gI = #(); gUV = #(); gSG = #(); gc light:true; gSafe = 2; gFaceCap = 1e9; try (plainMass()) catch (); gFaceCap = 1500000)
+			gFastOv = false; gLite = false; gSafe = 0; gHeavy = false
+			warn ("Size guard: the building passed " + (gFaceCap as string) + " faces, so it was made without the small details (a lighter model). For the full detail split it (fewer floors per object, or Make separate buildings).")
+		)
 		-- the smooth mass failed: build the same organic building floor by floor instead of showing nothing
 		if gF.count == 0 and (isOrg()) and bSkin then
 		(

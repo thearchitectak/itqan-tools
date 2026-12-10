@@ -964,3 +964,44 @@ iframe.service-frame { width: 100%; min-height: 75vh; border: 1px solid var(--li
 .ms-col { grid-template-columns:1fr 54px; align-items:center } .ms-col input[type=color] { width:54px; height:30px; border:1px solid var(--line); border-radius:8px; padding:2px; background:none }
 .ms-chk { display:flex; margin:6px 0 10px; font-size:13px }
 @media (max-width: 980px) { .ms-main { grid-template-columns:1fr; height:auto } .ms-view { height:60vh } .ms-panel { max-height:none } }
+
+/* دراسة المبنى من الصور */
+.bs-app { display:grid; gap:12px }
+.bs-intro { background:#f0fdfa; border:1px solid #99f6e4; border-radius:12px; padding:10px 14px; font-size:14px; line-height:1.8 }
+.bs-steps { display:flex; flex-wrap:wrap; gap:6px }
+.bs-step { display:inline-flex; align-items:center; gap:6px; border:1px solid #cbd5e1; background:#fff; border-radius:999px; padding:6px 12px; cursor:pointer; font:inherit; font-size:14px }
+.bs-step .n { background:#e2e8f0; border-radius:50%; width:20px; height:20px; display:inline-grid; place-items:center; font-size:12px }
+.bs-step.on { background:#0f766e; color:#fff; border-color:#0f766e } .bs-step.on .n { background:#fff; color:#0f766e }
+.bs-body { display:grid; gap:12px }
+.bs-card { background:#fff; border:1px solid #e2e8f0; border-radius:14px; padding:12px; display:grid; gap:10px }
+.bs-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center } .bs-row .spacer { flex:1 }
+.bs-grid3 { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px }
+.bs-grid4 { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px }
+.bs-ph-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:10px }
+.bs-ph { border:1px solid #e2e8f0; border-radius:12px; overflow:hidden; background:#fff } .bs-ph img { width:100%; height:150px; object-fit:cover; display:block }
+.bs-ph-ctl { display:grid; gap:6px; padding:8px }
+.bs-parts { display:grid; gap:10px }
+.bs-part { border:1px solid #e2e8f0; border-inline-start:5px solid; border-radius:12px; padding:10px; background:#fff; display:grid; gap:8px }
+.bs-part .bs-name { max-width:220px } .bs-part summary { cursor:pointer; color:#475569; font-size:13px }
+.bs-dot { display:inline-block; width:11px; height:11px; border-radius:50%; vertical-align:middle }
+.bs-thumbs { display:flex; gap:6px; overflow-x:auto; padding-bottom:4px }
+.bs-thumb { border:2px solid transparent; border-radius:10px; padding:0; background:#f1f5f9; cursor:pointer; display:grid; font:inherit; min-width:110px } .bs-thumb.on { border-color:#0f766e }
+.bs-thumb img { width:110px; height:70px; object-fit:cover; border-radius:8px 8px 0 0 } .bs-thumb small { font-size:11px; padding:2px 4px }
+.bs-chips { display:flex; flex-wrap:wrap; gap:6px }
+.bs-chip { display:inline-flex; align-items:center; gap:6px; border:1.5px solid #cbd5e1; background:#fff; border-radius:999px; padding:5px 11px; cursor:pointer; font:inherit; font-size:13.5px }
+.bs-chip.on { border-color:var(--c); box-shadow:0 0 0 2px color-mix(in srgb, var(--c) 25%, transparent) }
+.bs-help { font-size:13.5px; background:#f8fafc; border-radius:10px; padding:8px 12px; line-height:1.8 }
+.bs-canvas { position:relative; background:#0f172a; border-radius:12px; overflow:hidden } .bs-canvas canvas { width:100%; display:block; cursor:crosshair; touch-action:none }
+.bs-faces { display:flex; flex-wrap:wrap; gap:6px; align-items:center } .bs-faces select { width:auto }
+.bs-gauges { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px }
+.bs-gauge { background:#fff; border:1px solid #e2e8f0; border-radius:14px; padding:12px; display:grid; justify-items:center; gap:4px; text-align:center } .bs-gauge small { color:#64748b }
+.bs-gv { width:92px; height:92px; border-radius:50%; display:grid; place-items:center; font-size:22px; font-weight:700; color:var(--c); background:radial-gradient(closest-side,#fff 78%,transparent 80% 100%),conic-gradient(var(--c) var(--v), #e2e8f0 0) }
+.bs-table { width:100%; border-collapse:collapse; font-size:13.5px } .bs-table th, .bs-table td { border-bottom:1px solid #e2e8f0; padding:6px 8px; text-align:start; white-space:nowrap }
+.bs-table td.ok { color:#15803d; font-weight:600 } .bs-table td.est { color:#c2410c } .bs-table td.miss { color:#94a3b8 }
+.bs-scroll { overflow-x:auto }
+.bs-req .bs-reqi { display:grid; grid-template-columns:auto 1fr auto; gap:10px; align-items:center; border-top:1px dashed #e2e8f0; padding-top:8px } .bs-reqi div { display:grid } .bs-reqi small { color:#64748b }
+.bs-req p.ok { color:#15803d }
+.bs-overlays { display:flex; flex-wrap:wrap; gap:10px } .bs-overlays figure { margin:0 } .bs-overlays figcaption { font-size:12px; color:#64748b }
+.bs-3d { min-height:380px; border-radius:12px; overflow:hidden }
+.bs-known { display:grid; gap:6px } .bs-known select, .bs-known input { width:auto; max-width:200px }
+.bs-pre { direction:ltr; text-align:left; background:#0f172a; color:#e2e8f0; border-radius:12px; padding:12px; font-size:12.5px; overflow:auto; max-height:420px; white-space:pre }

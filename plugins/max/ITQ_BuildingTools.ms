@@ -733,7 +733,7 @@ global ITQ_DX_Types = #("General", "Villa", "Residential block", "Office tower",
 -- short names for the main values
 global ITQ_DX_Alias = #(#("floors", #bFloors), #("width", #bW), #("depth", #bD), #("floor_height", #bFloorH), #("ground_height", #bGroundH), #("seed", #bSeed), #("slab", #bSlabT), #("plinth", #bPlinth))
 -- values the file never carries (internal state, drawings)
-global ITQ_DX_Skip = #(#bGenDone, #bApplySnap, #bRev, #bStartReady, #bStyle, #bSub, #bType, #bDecType, #bRManual)
+global ITQ_DX_Skip = #(#bGenDone, #bApplySnap, #bRev, #bStartReady, #bStyle, #bSub, #bType, #bDecType, #bRManual, #bStudy)
 
 fn ITQ_DX_Trim s = trimLeft (trimRight s)
 fn ITQ_DX_N f =
@@ -842,7 +842,7 @@ fn ITQ_BuildFromDesc path pos:undefined =
 (
 	local fs = undefined, ln, k, kv = #(), en, key, val, st = 1, sbS = "", sb = 1, ty = 1, pr = -1, dec = 0, vr = undefined
 	local nm = "ITQ_Building", p0 = [0, 0, 0], rot = 0.0, nd = undefined, b, gm = units.decodeValue "1m", tm, i, q, v, cur, pn, a
-	local plans = #(), elF = undefined, elS = undefined, opF = #(), opS = #(), bodies = #(), parts, z, zz, pts, rings, nds = #(), yF, xS, first = true, al
+	local plans = #(), elF = undefined, elS = undefined, opF = #(), opS = #(), bodies = #(), parts, z, zz, pts, rings, nds = #(), yF, xS, first = true, al, stTxt = ""
 	ITQ_DX_Warn = #()
 	if ITQ_Building == undefined then (messageBox "ITQ_Building.ms is not loaded." title:"ITQ Building description"; return undefined)
 	fs = try (openFile path mode:"r") catch undefined
@@ -940,6 +940,7 @@ fn ITQ_BuildFromDesc path pos:undefined =
 						pts = ITQ_DX_Pts val
 						if pts.count == 2 then (if key == "opening_front" then append opF pts else append opS pts) else append ITQ_DX_Warn ("An opening is two corners: " + val)
 					)
+					else if key == "part" then stTxt += val + "\n"
 					else if key == "mass" or (findString key "mass ") == 1 then
 					(
 						parts = filterString val "|"
@@ -948,13 +949,16 @@ fn ITQ_BuildFromDesc path pos:undefined =
 						(
 							zz = ITQ_DX_Pts parts[1]; pts = ITQ_DX_Pts parts[2]
 							q = if parts.count >= 3 then ITQ_DX_Pts parts[3] else #()
-							if zz.count == 1 and pts.count >= 3 and zz[1].y > zz[1].x + 0.5 then append bodies #(ITQ_DX_Trim (substring key 5 (-1)), zz[1].x, zz[1].y, pts, q)
-							else append ITQ_DX_Warn ("A mass needs z0,z1 (z1 above z0) and 3 base points: " + val)
+							-- a blade may be a thin plate (a canopy, a cantilevered slab): 10 cm; a body at least 0.5 m
+							if zz.count == 1 and pts.count >= 3 and zz[1].y > zz[1].x + (if (findString key "blade") != undefined then 0.1 else 0.5) then append bodies #(ITQ_DX_Trim (substring key 5 (-1)), zz[1].x, zz[1].y, pts, q)
+							else append ITQ_DX_Warn ("A mass needs z0,z1 (z1 above z0 by 0.5 m, a blade by 0.1 m) and 3 base points: " + val)
 						)
 					)
 					else if (findItem #("style", "sub", "type", "variant", "dec", "ready_mass", "name", "position", "rotation", "itqb") key) == 0 then append ITQ_DX_Warn ("Unknown key: " + key)
 				)
 			)
+			-- a building study: its parts build the building at their real sizes
+			if stTxt != "" then (try (b.bStudy = stTxt) catch (append ITQ_DX_Warn "This version of ITQ Building has no building study"))
 			-- the drawings as splines and bodies beside the building (in its own space)
 			tm = nd.transform
 			if plans.count > 0 then
@@ -1080,6 +1084,12 @@ fn ITQ_WriteDesc nd path =
 				n += 1
 			)
 		)
+	)
+	-- the exact parts of a building study
+	if (try (b.bStudy) catch "") != "" then
+	(
+		format "\n# building study: exact parts (kind | key=value ...)\n" to:fo
+		for v in (filterString b.bStudy "\n\r") where (trimLeft v) != "" do format "part = %\n" (trimLeft (trimRight v)) to:fo
 	)
 	-- the drawings
 	r0 = false
