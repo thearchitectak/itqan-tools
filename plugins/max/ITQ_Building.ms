@@ -12107,7 +12107,9 @@ plugin simpleObject ITQ_Building
 	--   kinds: block (any plan), cylinder, tower (= block), dome, cone, pyramid, vault
 	--   at=x,y  rot=deg  z0=m  plan=x,y x,y ... (around at)  w=m d=m  r=m  seg=n  h=m  floors=n  gh=m  fh=m
 	--   roof=flat|terrace|green|gable|hip|shed|irimoya|pyramid|dome|vault  pitch=deg  facade=n  style=n  main=1
-	--   bays=n (openings along the front) or bay=m, winw=% of the bay, winh=m
+	--   bays=n (openings along the front) or bay=m, winw=% of the bay, winh=m, id=A (named by its zones)
+	--   zone | id=A | face=front|right|back|left | pts=u,v u,v ... (u from the face's left corner seen from outside,
+	--   v up from the part's foot) | facade=n (4 slits, 3/9 glass) | depth=m | mat=id
 	--   a block with roof=dome takes dome_r (else the largest that fits), drum and shape for its dome
 	--   dome: r, drum (drum height), shape (1 half, 2 onion, 3 pointed, 4 shallow); cone: r, rtop, h; pyramid: plan or
 	--   w,d, h, top (0 = apex .. 1); vault: plan or w,d, rise; mat = material id of a primitive
@@ -12228,8 +12230,81 @@ plugin simpleObject ITQ_Building
 			addTri pB[1] pB[k] pB[k + 1] [0, 0, 0] [1, 0, 0] [0, 1, 0] mid u
 		)
 	)
+	-- a cladding zone on a face of a part: a free outline (u along the face from its left corner seen from outside,
+	-- v up from the part's foot) laid on the face as a panel standing out by depth; facade 4 = narrow vertical slits,
+	-- 3 / 9 = glass, others solid (material mat, accent by default)
+	fn stZone poly A t n zb depth fac mid =
+	(
+		local inner = #(), outer = #(), q, i, j, tr, uu, u0 = 1e9, u1 = -1e9, qa, qb, v, xs, k, w2 = 0.12, o, p0, p1, d
+		depth = amax #(0.03, depth)
+		if (polyArea2 poly) < 0 then poly = revPts poly
+		for q in poly do
+		(
+			append inner (A + t * q.x + [0, 0, zb + q.y] + n * 0.01)
+			append outer (A + t * q.x + [0, 0, zb + q.y] + n * depth)
+			u0 = amin #(u0, q.x); u1 = amax #(u1, q.x)
+		)
+		if fac == 3 or fac == 9 then mid = 2
+		tr = earClip poly
+		for k in tr do
+		(
+			addTri outer[k[1]] outer[k[2]] outer[k[3]] [0, 0, 0] [1, 0, 0] [0, 1, 0] mid n
+			addTri inner[k[1]] inner[k[3]] inner[k[2]] [0, 0, 0] [1, 0, 0] [0, 1, 0] mid (-n)
+		)
+		for i = 1 to poly.count do
+		(
+			j = if i == poly.count then 1 else i + 1
+			d = poly[j] - poly[i]
+			addQuad inner[i] inner[j] outer[j] outer[i] [0, 0, 0] [1, 0, 0] [1, 1, 0] [0, 1, 0] mid (t * d.y + [0, 0, -d.x])
+		)
+		-- narrow vertical slits in the panel (every 1.2 m), cut to the outline
+		if fac == 4 then
+		(
+			uu = u0 + 0.6
+			while uu < u1 - 0.3 do
+			(
+				xs = #()
+				for i = 1 to poly.count do
+				(
+					j = if i == poly.count then 1 else i + 1
+					qa = poly[i]; qb = poly[j]
+					if (qa.x - uu) * (qb.x - uu) < 0 then append xs (qa.y + (qb.y - qa.y) * (uu - qa.x) / (qb.x - qa.x))
+				)
+				sort xs
+				for k = 1 to xs.count - 1 by 2 do
+				(
+					v = #(xs[k] + 0.4, xs[k + 1] - 0.4)
+					if v[2] - v[1] > 0.6 then
+					(
+						o = n * (depth + 0.005)
+						p0 = A + t * (uu - w2) + [0, 0, zb + v[1]] + o; p1 = A + t * (uu + w2) + [0, 0, zb + v[1]] + o
+						addQuad p0 p1 (p1 + [0, 0, v[2] - v[1]]) (p0 + [0, 0, v[2] - v[1]]) [0, 0, 0] [1, 0, 0] [1, 1, 0] [0, 1, 0] 2 n
+					)
+				)
+				uu += 1.2
+			)
+		)
+	)
+	fn stRotV v cs sn = [v.x * cs - v.y * sn, v.x * sn + v.y * cs, 0]
+	-- the zones of a block part (its faces from its width and depth, turned and placed like the part)
+	fn stZones zs c rot w d zb =
+	(
+		local zn, fc, pts, A, t, n, cs = cos rot, sn = sin rot, fcs, f
+		fcs = #(#("front", [-w / 2.0, -d / 2.0, 0], [1, 0, 0], [0, -1, 0]), #("right", [w / 2.0, -d / 2.0, 0], [0, 1, 0], [1, 0, 0]), #("back", [w / 2.0, d / 2.0, 0], [-1, 0, 0], [0, 1, 0]), #("left", [-w / 2.0, d / 2.0, 0], [0, -1, 0], [-1, 0, 0]))
+		for zn in zs do
+		(
+			fc = toLower (if (stGet zn "face") == undefined then "front" else stGet zn "face")
+			pts = stPts (stGet zn "pts")
+			if pts.count < 3 then continue
+			for f in fcs where f[1] == fc do
+			(
+				A = (stRotV f[2] cs sn) + [c.x, c.y, 0]; t = stRotV f[3] cs sn; n = stRotV f[4] cs sn
+				stZone pts A t n zb (stNum (stGet zn "depth") 0.05) ((stNum (stGet zn "facade") 7) as integer) ((stNum (stGet zn "mat") 5) as integer)
+			)
+		)
+	)
 	-- one part of the study
-	fn stBuildPart p mainI =
+	fn stBuildPart p mainI zs:#() =
 	(
 		local kd = p[1], c = [0, 0, 0], q0 = stPts (stGet p "at"), rot = stNum (stGet p "rot") 0.0
 		if q0.count > 0 then c = q0[1]
@@ -12296,6 +12371,8 @@ plugin simpleObject ITQ_Building
 					domeAt [c.x, c.y, yTop] r (amax #(0.0, stNum (stGet p "drum") 0.0)) 8 ((amax #(1, amin #(4, (stNum (stGet p "shape") 1) as integer))) as integer) false
 				)
 				if rf == "vault" then stVault 13 (stPlace ring c rot) yTop (stNum (stGet p "rise") 1.0)
+				-- its cladding zones (a rectangular plan: faces front, right, back, left)
+				if zs.count > 0 and (stGet p "plan") == undefined and kd != "cylinder" then stZones zs c rot (x1 - x0) (y1 - y0) (if z0 < 0.05 then 0.0 else z0)
 				gMPts = undefined; gMW = undefined; gMD = undefined; gMass = undefined; gMSty = undefined; gMFac = undefined
 				gMZ0 = 0.0; gMGH = undefined; gMFH = undefined; gMRoof = undefined; gMPitch = undefined; gMBay = undefined; gMWinW = undefined; gMWinH = undefined
 			)
@@ -12305,7 +12382,11 @@ plugin simpleObject ITQ_Building
 	-- the whole study: the main part first (it carries the entrance and the type parts), then the others
 	fn genStudy sp =
 	(
-		local i, mi = 1, ord = #(), tA = 0.0, tH = 0.0, p, k = 0, blocks = #("block", "cylinder", "tower")
+		local i, mi = 1, ord = #(), tA = 0.0, tH = 0.0, p, k = 0, blocks = #("block", "cylinder", "tower"), zones = #(), zz
+		-- the cladding zones are not parts: they go to the part they name (id=)
+		for p in sp where p[1] == "zone" do append zones p
+		sp = for p in sp where p[1] != "zone" collect p
+		if sp.count == 0 then return false
 		for i = 1 to sp.count where (stGet sp[i] "main") == "1" do mi = i
 		if (stGet sp[mi] "main") != "1" then (mi = 0; for i = 1 to sp.count where mi == 0 and (findItem blocks sp[i][1]) > 0 do mi = i; if mi == 0 then mi = 1)
 		append ord mi
@@ -12316,7 +12397,8 @@ plugin simpleObject ITQ_Building
 			k += 1
 			gMassI = k
 			gArea = 0.0
-			stBuildPart p mi
+			zz = for q in zones where (stGet q "id") != undefined and (stGet q "id") == (stGet p "id") collect q
+			stBuildPart p mi zs:zz
 			tA += gArea; tH = amax #(tH, gH)
 		)
 		gArea = tA; gH = tH

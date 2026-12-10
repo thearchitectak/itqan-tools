@@ -4,6 +4,7 @@ import { h, ico, toast, download, trackUse, field, select } from '../ui.js';
 import { aiPicker, canvasToPayload, AiError, aiStatus } from '../ai-tools.js';
 import { fuse, refine, projectModel, cornerNames } from './geom.js';
 import { STUDY_PROMPT } from './prompt.js';
+import { rectify, faceAreaPx, detectZones, detectRhythm, sameColor } from './facade.js';
 
 const SK = 'itq-study';
 const STYLES = [['Modern', 'حديث'], ['Classic', 'كلاسيكي'], ['Islamic / Arabic', 'إسلامي / عربي'], ['Mediterranean', 'متوسطي'], ['Roman', 'روماني'], ['Pharaonic (Ancient Egyptian)', 'فرعوني'], ['Brutalist', 'وحشي (بروتالي)'], ['High-tech', 'هاي تك'], ['Neo-futurist', 'مستقبلي'], ['Japanese', 'ياباني'], ['East Asian (Thai / Chinese)', 'شرق آسيوي'], ['Tropical', 'استوائي'], ['Scandinavian', 'إسكندنافي']];
@@ -31,7 +32,7 @@ export async function renderStudy(root) {
   const body = h('div', { class: 'bs-body' });
   root.append(h('div', { class: 'bs-app' }, h('div', { class: 'bs-intro' },
     h('b', {}, 'كيف تعمل؟ '), 'ارفع صورة أو أكثر للمبنى (كل زاوية جديدة تزيد الدقة). يقترح الذكاء الاصطناعي تفكيكه إلى كتل وأماكن أركانها، فتضبط النقاط بالسحب، ثم تحسب الأداة المقاسات الحقيقية من المنظور وتدمج الزوايا، وتعرض نسبة التطابق وما ينقصها، وتُخرج ملفًا يُبنى في 3ds Max كما هو.'), steps, body));
-  const STEP = [['photos', 'الصور', 'images'], ['parts', 'الكتل', 'boxes'], ['mark', 'تحديد الأركان', 'crosshair'], ['result', 'النتيجة والتطابق', 'gauge'], ['export', 'التصدير إلى الماكس', 'download']];
+  const STEP = [['photos', 'الصور', 'images'], ['parts', 'الكتل', 'boxes'], ['mark', 'تحديد الأركان', 'crosshair'], ['result', 'النتيجة والتطابق', 'gauge'], ['facades', 'الواجهات والكسوة', 'layers'], ['export', 'التصدير إلى الماكس', 'download']];
   let step = 'photos';
   const go = (s) => { step = s; paintSteps(); paint(); };
   function paintSteps() {
@@ -40,7 +41,7 @@ export async function renderStudy(root) {
   }
   function paint() {
     body.innerHTML = '';
-    ({ photos: pPhotos, parts: pParts, mark: pMark, result: pResult, export: pExport })[step]();
+    ({ photos: pPhotos, parts: pParts, mark: pMark, result: pResult, facades: pFacades, export: pExport })[step]();
   }
 
   /* ---------- ١) الصور ---------- */
@@ -252,10 +253,11 @@ export async function renderStudy(root) {
     const wrap = h('div', { class: 'bs-canvas' }), cv = h('canvas'); wrap.append(cv);
     const help = h('div', { class: 'bs-help' });
     const mk = () => cur.marks.find(m => m.part === curPart.id);
-    const isB = BLOCKISH.includes(curPart.kind);
-    help.innerHTML = isB
-      ? '<b>الكتلة:</b> انقر <b>أسفل</b> ثم <b>أعلى</b> كل ركن رأسي ظاهر، من اليسار إلى اليمين. الركن المخفي خلف شيء: ضع نقطته حيث يقع امتداده. اسحب أي نقطة لضبطها، والعجلة للتكبير، والزر الأيمن أو المسافة + السحب للتحريك.'
+    const isB = () => BLOCKISH.includes(curPart.kind);
+    const setHelp = () => help.innerHTML = isB()
+      ? '<b>الكتلة:</b> انقر <b>أسفل</b> ثم <b>أعلى</b> كل ركن رأسي ظاهر، من اليسار إلى اليمين. الركن المخفي خلف شيء: ضع نقطته حيث يقع امتداده. اسحب أي نقطة لضبطها (نقطة أي كتلة: تصير كتلتها هي المختارة)، والعجلة للتكبير، والزر الأيمن أو المسافة + السحب للتحريك.'
       : '<b>' + (KINDS.find(k => k[0] === curPart.kind)?.[1] || '') + ':</b> انقر ثلاث نقاط: طرف القاعدة الأيسر، ثم الأيمن، ثم القمة.';
+    setHelp();
     const faceRow = h('div', { class: 'bs-faces' });
     const paintFaces = () => {
       faceRow.innerHTML = ''; const m = mk(); if (!m || curPart.kind !== 'block' || m.edges.length < 2) return;
@@ -269,7 +271,7 @@ export async function renderStudy(root) {
       for (const m of cur.marks) { for (const e of m.edges) for (const k of ['b', 't']) if (e[k]) e[k] = snapCorner(cur, e[k], rad); m.pts = (m.pts || []).map(q => snapCorner(cur, q, rad)); }
       draw(); save(); toast('نُقلت النقاط إلى أقرب الأركان؛ راجع أي نقطة انتقلت إلى غير مكانها.');
     } }, ico('crosshair', 14), 'التقط الأركان لكل النقاط');
-    const undo = h('button', { class: 'btn ghost sm', onclick: () => { const m = mk(); if (!m) return; if (isB) { const e = m.edges[m.edges.length - 1]; if (e?.t) e.t = null; else m.edges.pop(); m.faces = curPart.kind === 'block' ? facesFor(cur, m.edges.length) : []; } else m.pts.pop(); draw(); paintFaces(); save(); } }, ico('undo-2', 14), 'تراجع');
+    const undo = h('button', { class: 'btn ghost sm', onclick: () => { const m = mk(); if (!m) return; if (isB()) { const e = m.edges[m.edges.length - 1]; if (e?.t) e.t = null; else m.edges.pop(); m.faces = curPart.kind === 'block' ? facesFor(cur, m.edges.length) : []; } else m.pts.pop(); draw(); paintFaces(); save(); } }, ico('undo-2', 14), 'تراجع');
     body.append(h('div', { class: 'bs-card' }, phSel, ptSel), help, wrap, h('div', { class: 'bs-row' }, faceRow, h('span', { class: 'spacer' }), h('label', { class: 'check', title: 'النقطة تقفز إلى أقرب ركن حقيقي في الصورة (اضغط Alt مع النقر لإيقافه مؤقتًا)' }, snapChk, 'التقاط الأركان'), snapAll, undo, clr),
       h('div', { class: 'bs-row' }, h('span', { class: 'spacer' }), h('button', { class: 'btn primary', onclick: () => go('result') }, 'احسب المقاسات والتطابق', ico('arrow-left', 16))));
     // الرسم والتفاعل
@@ -308,18 +310,36 @@ export async function renderStudy(root) {
     const line = (a, b) => { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); };
     const dot = (a, big) => { ctx.beginPath(); ctx.arc(a[0], a[1], big ? 5 : 3.5, 0, 7); ctx.fill(); ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.restore(); };
     const label = (a, t, mid) => { ctx.save(); ctx.direction = 'ltr'; ctx.textAlign = 'left'; ctx.font = '600 12px Cairo, sans-serif'; const w = ctx.measureText(t).width + 8; ctx.fillStyle = 'rgba(15,23,42,.78)'; ctx.fillRect(a[0] + (mid ? -w / 2 : 7), a[1] - (mid ? 9 : 22), w, 18); ctx.fillStyle = '#fff'; ctx.fillText(t, a[0] + (mid ? -w / 2 + 4 : 11), a[1] - (mid ? -4 : 9)); ctx.restore(); };
-    const near = (q) => { let best = null, bd = 12 / Z; for (const m of cur.marks) { if (m.part !== curPart.id) continue; const L = BLOCKISH.includes(curPart.kind) ? m.edges.flatMap(e => [e.b, e.t]) : m.pts; for (const p of L) if (p && Math.hypot(p[0] - q[0], p[1] - q[1]) < bd) { bd = Math.hypot(p[0] - q[0], p[1] - q[1]); best = p; } } return best; };
+    // أقرب نقطة: نقاط الكتلة المختارة أولًا، ثم نقاط أي كتلة أخرى (فتصير هي المختارة)
+    let hitPart = null;
+    const near = (q, any) => {
+      let best = null, bd = 12 / Z; hitPart = null;
+      for (const pass of any ? [0, 1] : [0]) {
+        for (const m of cur.marks) {
+          if ((m.part === curPart.id) !== (pass === 0)) continue;
+          const L = BLOCKISH.includes(kindOf(m.part)) ? m.edges.flatMap(e => [e.b, e.t]) : m.pts;
+          for (const p of L) if (p && Math.hypot(p[0] - q[0], p[1] - q[1]) < bd) { bd = Math.hypot(p[0] - q[0], p[1] - q[1]); best = p; hitPart = m.part; }
+        }
+        if (best) break;
+      }
+      return best;
+    };
+    const selectPart = (id) => {
+      curPart = S.parts.find(p => p.id === id) || curPart;
+      ptSel.querySelectorAll('.bs-chip').forEach((b, i) => b.classList.toggle('on', S.parts[i] === curPart));
+      paintFaces(); setHelp();
+    };
     cv.oncontextmenu = (e) => e.preventDefault();
     cv.onpointerdown = (e) => {
       cv.setPointerCapture(e.pointerId);
       if (e.button === 2 || e.button === 1 || space) { pan = [e.clientX, e.clientY, OX, OY]; return; }
-      const q = toImg(e), hit = near(q);
-      if (hit) { drag = hit; return; }
+      const q = toImg(e), hit = near(q, true);
+      if (hit) { if (hitPart && hitPart !== curPart.id) selectPart(hitPart); drag = hit; draw(); return; }
       if (q[0] < 0 || q[1] < 0 || q[0] > cur.w || q[1] > cur.h) return;
       if (snapOn && !e.altKey) { const s2 = snapCorner(cur, q, 10 / Z); q[0] = s2[0]; q[1] = s2[1]; }
       let m = mk();
       if (!m) { m = { part: curPart.id, edges: [], faces: [], pts: [] }; cur.marks.push(m); }
-      if (isB) {
+      if (isB()) {
         const last = m.edges[m.edges.length - 1];
         if (last && !last.t) { if (q[1] > last.b[1]) { last.t = last.b; last.b = q; } else last.t = q; }
         else m.edges.push({ b: q, t: null });
@@ -331,7 +351,7 @@ export async function renderStudy(root) {
       if (pan) { OX = pan[2] + e.clientX - pan[0]; OY = pan[3] + e.clientY - pan[1]; draw(); return; }
       const q = toImg(e);
       if (drag) { drag[0] = q[0]; drag[1] = q[1]; draw(); return; }
-      const hv = near(q); if (hv !== hover) { hover = hv; cv.style.cursor = hv ? 'grab' : 'crosshair'; draw(); }
+      const hv = near(q, true); if (hv !== hover) { hover = hv; cv.style.cursor = hv ? 'grab' : 'crosshair'; draw(); }
     };
     cv.onpointerup = (e) => { if (drag) { if (snapOn && !e.altKey) { const s2 = snapCorner(cur, drag, 8 / Z); drag[0] = s2[0]; drag[1] = s2[1]; draw(); } save(); } drag = null; pan = null; };
     cv.onwheel = (e) => { e.preventDefault(); const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, k = e.deltaY < 0 ? 1.2 : 1 / 1.2; OX = mx - (mx - OX) * k; OY = my - (my - OY) * k; Z *= k; draw(); };
@@ -428,7 +448,7 @@ export async function renderStudy(root) {
     const view3d = h('div', { class: 'bs-3d' });
     body.append(...[gauge, kn, notes, req].filter(Boolean), h('div', { class: 'bs-card' }, h('b', {}, 'مقاسات الكتل (بالمتر) — الأخضر مقيس من الصور، والبرتقالي تقديري'), h('div', { class: 'bs-scroll' }, tb)),
       h('div', { class: 'bs-card' }, h('b', {}, 'النموذج فوق الصور (الخطوط المتقطعة)'), prev), h('div', { class: 'bs-card' }, h('b', {}, 'المعاينة ثلاثية الأبعاد'), view3d),
-      h('div', { class: 'bs-row' }, h('button', { class: 'btn light', onclick: () => go('mark') }, ico('arrow-right', 16), 'عُد لضبط الأركان'), h('span', { class: 'spacer' }), h('button', { class: 'btn primary', onclick: () => go('export') }, 'التالي: التصدير إلى الماكس', ico('arrow-left', 16))));
+      h('div', { class: 'bs-row' }, h('button', { class: 'btn light', onclick: () => go('mark') }, ico('arrow-right', 16), 'عُد لضبط الأركان'), h('span', { class: 'spacer' }), h('button', { class: 'btn primary', onclick: () => go('facades') }, 'التالي: الواجهات والكسوة', ico('arrow-left', 16))));
     preview3d(view3d, F).catch(e => { view3d.textContent = 'تعذّرت المعاينة: ' + e.message; });
   }
   const cssVars = (el, o) => { for (const k in o) el.style.setProperty(k, o[k]); return el; };
@@ -460,7 +480,129 @@ export async function renderStudy(root) {
     const loop = () => { if (!el.isConnected) { rn.dispose(); return; } oc.update(); rn.render(sc, cam); requestAnimationFrame(loop); }; loop();
   }
 
-  /* ---------- ٥) التصدير ---------- */
+  /* ---------- ٥) الواجهات والكسوة: قراءة آلية ثم تعديل يدوي ---------- */
+  const FACE_NAMES = { front: 'الأمامي', right: 'الأيمن', back: 'الخلفي', left: 'الأيسر' };
+  const ZONE_FAC = [[7, 'مصمتة (ألواح)'], [4, 'ألواح بفتحات رأسية ضيقة'], [3, 'زجاج'], [2, 'شرائط أفقية'], [1, 'نوافذ منفصلة']];
+  const imgCache = new Map();
+  function imgDataOf(p) {
+    if (imgCache.has(p.id)) return imgCache.get(p.id);
+    const k = Math.min(1, 1800 / Math.max(p.w, p.h)), c = document.createElement('canvas'); c.width = Math.round(p.w * k); c.height = Math.round(p.h * k);
+    const g = c.getContext('2d'); g.drawImage(p.img, 0, 0, c.width, c.height);
+    const d = g.getImageData(0, 0, c.width, c.height); d.k = k; imgCache.set(p.id, d); return d;
+  }
+  S.zones = S.zones || {};
+  function faceInfo(F, r, face) {
+    // أوضح صورة يظهر فيها هذا الوجه (بأسماء الأوجه المحددة على الكتلة)
+    let best = null;
+    F.photos.forEach((x, pi) => {
+      const m = x.ph.marks.find(q => q.part === r.id); if (!m || !(m.faces || []).includes(face)) return;
+      const a = faceAreaPx(F, pi, r, face); if (a > (best?.a || 0)) best = { pi, a, ph: x.ph };
+    });
+    return best;
+  }
+  function pFacades() {
+    const F = S.res || compute();
+    const blocks = F.parts.filter(r => r.kind === 'block' && r.w && r.h);
+    if (!blocks.length) { body.append(h('p', { class: 'note' }, 'احسب المقاسات أولًا (خطوة «النتيجة»).')); return; }
+    body.append(h('div', { class: 'bs-intro' }, 'تفرد الأداة كل وجه مقيس من كل كتلة إلى واجهة مستوية بالمتر، وتكتشف وحدها مناطق الكسوة المختلفة وتعدّ الأدوار والفتحات. راجع ما اكتشفته: اسحب نقاط الحدود، والنقر على الحد مع الضغط على Shift يضيف نقطة، والنقر بالزر الأيمن على نقطة يحذفها، و«ارسم منطقة» لرسم منطقة جديدة (انقر النقاط ثم انقر النقطة الأولى لإغلاقها). الوجه غير الظاهر في الصور يُرسم يدويًا على شبكته.'));
+    for (const r of blocks) {
+      const p = S.parts.find(q => q.id === r.id); if (!p) continue;
+      const card = h('div', { class: 'bs-card' }, h('b', {}, h('span', { class: 'bs-dot', style: { background: p.color } }), ' ', p.name));
+      const grid = h('div', { class: 'bs-faces-grid' });
+      let rh = null;
+      const RS = {}, DZ = {};
+      for (const face of ['front', 'right', 'back', 'left']) {
+        const info = faceInfo(F, r, face);
+        if (info) { try { RS[face] = rectify(F, info.pi, imgDataOf(info.ph), r, face); } catch (e) { console.warn(e); } }
+        if (RS[face]) DZ[face] = detectZones(RS[face], S.zones[r.id + ':' + face]?.bias || 0);
+      }
+      // الوجه الموحّد اللون: كسوة كاملة إن كان لونه لون الكسوة في وجه آخر من الكتلة
+      const zc = Object.values(DZ).map(z => z.zoneColor).filter(Boolean);
+      for (const face of ['front', 'right', 'back', 'left']) {
+        const key = r.id + ':' + face, R = RS[face], z = DZ[face];
+        const st = S.zones[key] = S.zones[key] || { zones: [], bias: 0, edited: false, auto: false };
+        if (R && !st.auto && !st.edited) {
+          let zs = z.zones;
+          if (z.uniform && zc.some(c => sameColor(c, z.color))) zs = [[[0, 0], [R.L, 0], [R.L, R.Hm], [0, R.Hm]]];
+          st.zones = zs.map(pts => ({ pts, facade: 4, depth: 0.3 })); st.auto = true;
+        }
+        if (R && !rh) { rh = detectRhythm(R); rh.face = face; }
+        grid.append(faceCard(p, r, face, R, st));
+      }
+      card.append(grid);
+      if (rh) {
+        const row = h('div', { class: 'bs-row' }, h('span', {}, 'اكتُشف من الواجهة ' + FACE_NAMES[rh.face] + ': '));
+        if (rh.floors) row.append(h('b', {}, `${rh.floors} أدوار (الدور نحو ${rh.floorH.toFixed(2)} م)`), h('button', { class: 'btn light sm', onclick: () => { p.floors = rh.floors; save(); toast('طُبّق عدد الأدوار على الكتلة.'); } }, 'طبّق'));
+        if (rh.bays) row.append(h('span', {}, ' · '), h('b', {}, `${rh.bays} فتحات على عرضها (كل ${rh.bay.toFixed(2)} م)`), h('button', { class: 'btn light sm', onclick: () => { p.bays = rh.bays; save(); toast('طُبّق عدد الفتحات على الكتلة.'); } }, 'طبّق'));
+        if (!rh.floors && !rh.bays) row.append(h('span', { class: 'muted' }, 'لم يظهر تكرار واضح للأدوار أو الفتحات.'));
+        card.append(row);
+      }
+      body.append(card);
+    }
+    body.append(h('div', { class: 'bs-row' }, h('button', { class: 'btn light', onclick: () => go('result') }, ico('arrow-right', 16), 'النتيجة'), h('span', { class: 'spacer' }), h('button', { class: 'btn primary', onclick: () => go('export') }, 'التالي: التصدير إلى الماكس', ico('arrow-left', 16))));
+  }
+  function faceCard(p, r, face, R, st) {
+    const L = R ? R.L : ((face === 'front' || face === 'back') ? r.w : (r.d || r.w)), Hm = R ? R.Hm : r.h;
+    const dispW = 300, sc = Math.min(dispW / L, 460 / Hm), cw = Math.max(60, L * sc), ch = Math.max(60, Hm * sc);
+    const cv = h('canvas'); cv.width = cw * devicePixelRatio; cv.height = ch * devicePixelRatio; cv.style.width = cw + 'px'; cv.style.height = ch + 'px';
+    const g = cv.getContext('2d');
+    let bg = null;
+    if (R) { const c = document.createElement('canvas'); c.width = R.W; c.height = R.H; c.getContext('2d').putImageData(R.img, 0, 0); bg = c; }
+    const toS = (q) => [q[0] * sc, (Hm - q[1]) * sc], toM = (x, y) => [Math.max(0, Math.min(L, x / sc)), Math.max(0, Math.min(Hm, Hm - y / sc))];
+    let drawing = null, drag = null;
+    function draw() {
+      g.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0); g.clearRect(0, 0, cw, ch);
+      if (bg) g.drawImage(bg, 0, 0, cw, ch); else { g.fillStyle = '#e2e8f0'; g.fillRect(0, 0, cw, ch); g.strokeStyle = '#cbd5e1'; for (let u = 0; u <= L; u += 3) { g.beginPath(); g.moveTo(u * sc, 0); g.lineTo(u * sc, ch); g.stroke(); } for (let v = 0; v <= Hm; v += 3) { g.beginPath(); g.moveTo(0, (Hm - v) * sc); g.lineTo(cw, (Hm - v) * sc); g.stroke(); } }
+      const all = st.zones.map(z => z.pts).concat(drawing ? [drawing] : []);
+      all.forEach((pts, zi) => {
+        if (!pts.length) return; const open = drawing && zi === all.length - 1;
+        g.beginPath(); pts.forEach((q, i) => { const s2 = toS(q); i ? g.lineTo(s2[0], s2[1]) : g.moveTo(s2[0], s2[1]); }); if (!open) g.closePath();
+        if (!open) { g.fillStyle = 'rgba(234,88,12,.28)'; g.fill(); }
+        g.strokeStyle = '#ea580c'; g.lineWidth = 2; g.stroke();
+        for (const q of pts) { const s2 = toS(q); g.beginPath(); g.arc(s2[0], s2[1], 4, 0, 7); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#ea580c'; g.stroke(); }
+      });
+    }
+    const pos = (e) => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+    const hitPt = (x, y) => { for (const z of st.zones) for (const q of z.pts) { const s2 = toS(q); if (Math.hypot(s2[0] - x, s2[1] - y) < 8) return { z, q }; } return null; };
+    cv.oncontextmenu = (e) => { e.preventDefault(); const [x, y] = pos(e), hp = hitPt(x, y); if (hp && hp.z.pts.length > 3) { hp.z.pts.splice(hp.z.pts.indexOf(hp.q), 1); st.edited = true; save(); draw(); } };
+    cv.onpointerdown = (e) => {
+      if (e.button !== 0) return;
+      const [x, y] = pos(e);
+      if (drawing) {
+        if (drawing.length >= 3) { const s0 = toS(drawing[0]); if (Math.hypot(s0[0] - x, s0[1] - y) < 9) { st.zones.push({ pts: drawing, facade: 4, depth: 0.3 }); drawing = null; st.edited = true; save(); draw(); list(); return; } }
+        drawing.push(toM(x, y)); draw(); return;
+      }
+      const hp = hitPt(x, y);
+      if (hp) { drag = hp.q; cv.setPointerCapture(e.pointerId); return; }
+      if (e.shiftKey) {
+        // نقطة جديدة على أقرب حد
+        let best = null;
+        for (const z of st.zones) z.pts.forEach((a, i) => { const b = z.pts[(i + 1) % z.pts.length], A = toS(a), B = toS(b), dx = B[0] - A[0], dy = B[1] - A[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - A[0]) * dx + (y - A[1]) * dy) / L2)), d = Math.hypot(A[0] + t * dx - x, A[1] + t * dy - y); if (d < 10 && (!best || d < best.d)) best = { z, i, d }; });
+        if (best) { best.z.pts.splice(best.i + 1, 0, toM(x, y)); st.edited = true; save(); draw(); }
+      }
+    };
+    cv.onpointermove = (e) => { if (!drag) return; const [x, y] = pos(e), m = toM(x, y); drag[0] = m[0]; drag[1] = m[1]; draw(); };
+    cv.onpointerup = () => { if (drag) { st.edited = true; save(); } drag = null; };
+    const zl = h('div', { class: 'bs-zlist' });
+    function list() {
+      zl.innerHTML = '';
+      st.zones.forEach((z, i) => {
+        const f = select(ZONE_FAC, z.facade); f.onchange = () => { z.facade = +f.value; save(); };
+        const dp = h('input', { class: 'input', type: 'number', step: '0.05', min: '0', value: z.depth }); dp.oninput = () => { z.depth = +dp.value || 0; save(); };
+        zl.append(h('div', { class: 'bs-row' }, h('span', { class: 'bs-zn' }, String(i + 1)), f, h('label', { class: 'muted' }, 'بروز (م)'), dp, h('button', { class: 'btn ghost sm', onclick: () => { st.zones.splice(i, 1); st.edited = true; save(); draw(); list(); } }, ico('trash-2', 14))));
+      });
+    }
+    const sens = h('input', { type: 'range', min: '-0.6', max: '0.6', step: '0.05', value: st.bias, disabled: !R });
+    const redetect = () => { if (!R) return; const z = detectZones(R, st.bias); st.zones = z.zones.map(pts => ({ pts, facade: 4, depth: 0.3 })); st.edited = false; st.auto = true; save(); draw(); list(); };
+    sens.onchange = () => { st.bias = +sens.value; if (st.edited && !confirm('سيُستبدل ما عدّلته يدويًا على هذا الوجه بنتيجة الاكتشاف الجديد. هل تتابع؟')) { sens.value = st.bias; return; } redetect(); };
+    const btnDraw = h('button', { class: 'btn light sm', onclick: () => { drawing = []; toast('انقر نقاط حدود المنطقة، ثم انقر النقطة الأولى لإغلاقها.'); } }, ico('pen-tool', 14), 'ارسم منطقة');
+    const btnRe = h('button', { class: 'btn ghost sm', disabled: !R, onclick: () => { if (st.edited && !confirm('سيُستبدل ما عدّلته يدويًا. هل تتابع؟')) return; redetect(); } }, ico('rotate-ccw', 14), 'اكتشف من جديد');
+    draw(); list();
+    return h('div', { class: 'bs-face' }, h('div', { class: 'bs-row' }, h('b', {}, 'الوجه ' + FACE_NAMES[face]), h('small', { class: 'muted' }, `${L.toFixed(1)} × ${Hm.toFixed(1)} م` + (R ? '' : ' · غير ظاهر في الصور: ارسم يدويًا'))),
+      cv, h('div', { class: 'bs-row' }, h('label', { class: 'muted' }, 'الحساسية'), sens, btnRe, btnDraw), zl);
+  }
+
+  /* ---------- ٦) التصدير ---------- */
   function itqb() {
     const F = S.res || compute();
     const L = ['# ITQAN building description — from the Building Study tool (photos)', 'itqb = 1', 'name = ' + (S.name || 'Study_Building'), 'style = ' + S.style];
@@ -476,6 +618,8 @@ export async function renderStudy(root) {
     for (const r of F.parts) {
       const p = S.parts.find(q => q.id === r.id); if (!p) continue;
       const f = [p.kind === 'block' ? 'block' : p.kind];
+      const pid = 'P' + (S.parts.indexOf(p) + 1);
+      if (p.kind === 'block') f.push('id=' + pid);
       if (p.main) f.push('main=1');
       f.push(`at=${n2(r.cx ?? 0)},${n2(r.cy ?? 0)}`);
       if (p.est?.rot) f.push('rot=' + n2(+p.est.rot));
@@ -496,6 +640,11 @@ export async function renderStudy(root) {
         if (p.roof === 'dome') { if (p.drum) f.push('drum=' + n2(+p.drum)); f.push('shape=' + (p.shape || 1)); }
       }
       L.push('part = ' + f.join(' | '));
+      // مناطق الكسوة على أوجهها
+      if (p.kind === 'block') for (const face of ['front', 'right', 'back', 'left']) {
+        const st = S.zones?.[p.id + ':' + face]; if (!st) continue;
+        for (const z of st.zones) if (z.pts.length >= 3) L.push(`zone = id=${pid} | face=${face} | pts=${z.pts.map(q => n2(q[0]) + ',' + n2(q[1])).join(' ')} | facade=${z.facade || 7} | depth=${n2(z.depth ?? 0.3)}`);
+      }
     }
     return L.join('\n') + '\n';
   }
@@ -509,10 +658,10 @@ export async function renderStudy(root) {
         h('button', { class: 'btn light', onclick: () => { navigator.clipboard?.writeText(itqb()); toast('نُسخ'); } }, ico('copy', 16), 'انسخ النص'),
         h('button', { class: 'btn light', onclick: () => download(JSON.stringify(dump(), null, 1), (S.name || 'study') + '.itqstudy.json', 'application/json') }, ico('save', 16), 'احفظ الدراسة لإكمالها لاحقًا'))), pre);
   }
-  const dump = () => ({ v: 1, style: S.style, type: S.type, sub: S.sub, name: S.name, settings: S.settings, known: S.known, parts: S.parts, photos: S.photos.map(p => ({ name: p.name, w: p.w, h: p.h, view: p.view, detail: p.detail, marks: p.marks })) });
+  const dump = () => ({ v: 1, style: S.style, type: S.type, sub: S.sub, name: S.name, settings: S.settings, known: S.known, parts: S.parts, zones: S.zones, photos: S.photos.map(p => ({ name: p.name, w: p.w, h: p.h, view: p.view, detail: p.detail, marks: p.marks })) });
   function loadDump(d) {
     if (!d || !Array.isArray(d.parts)) throw new Error('bad');
-    Object.assign(S, { style: d.style || S.style, type: d.type || S.type, sub: d.sub || '', name: d.name, settings: d.settings || {}, known: d.known || [], parts: d.parts, pending: d.photos || [] });
+    Object.assign(S, { style: d.style || S.style, type: d.type || S.type, sub: d.sub || '', name: d.name, settings: d.settings || {}, known: d.known || [], parts: d.parts, zones: d.zones || {}, pending: d.photos || [] });
   }
   function save() { try { localStorage.setItem(SK, JSON.stringify(dump())); } catch { } }
 

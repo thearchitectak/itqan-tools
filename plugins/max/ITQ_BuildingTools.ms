@@ -941,6 +941,7 @@ fn ITQ_BuildFromDesc path pos:undefined =
 						if pts.count == 2 then (if key == "opening_front" then append opF pts else append opS pts) else append ITQ_DX_Warn ("An opening is two corners: " + val)
 					)
 					else if key == "part" then stTxt += val + "\n"
+					else if key == "zone" then stTxt += "zone | " + val + "\n"
 					else if key == "mass" or (findString key "mass ") == 1 then
 					(
 						parts = filterString val "|"
@@ -1141,6 +1142,276 @@ fn ITQ_WriteDesc nd path =
 	close fo
 	true
 )
+/* ===== a mesh (a photo scan, or any model) studied into exact parts =====
+   The mesh is cut by level planes; every cut is drawn on a grid, filled, split into its separate pieces, and the pieces
+   that keep the same plan from one cut to the next become one part (a block with that plan, from its first cut to its
+   last). The parts are written as a building study and built by ITQ Building at the same place. */
+fn ITQ_MS_Hull pts =
+(
+	local P = for q in pts collect q, n, i, lo = #(), up = #()
+	fn cmpX a b = if a.x < b.x then -1 else if a.x > b.x then 1 else if a.y < b.y then -1 else if a.y > b.y then 1 else 0
+	fn cr o a b = (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+	qsort P cmpX
+	n = P.count
+	if n < 3 then return P
+	for i = 1 to n do (while lo.count >= 2 and (cr lo[lo.count - 1] lo[lo.count] P[i]) <= 0 do deleteItem lo lo.count; append lo P[i])
+	for i = n to 1 by -1 do (while up.count >= 2 and (cr up[up.count - 1] up[up.count] P[i]) <= 0 do deleteItem up up.count; append up P[i])
+	deleteItem lo lo.count; deleteItem up up.count
+	join lo up
+	lo
+)
+-- the turn (degrees) at which the plan's smallest enclosing rectangle lies on the axes
+fn ITQ_MS_Turn hull =
+(
+	local best = 0.0, bA = 1e30, i, j, a, d, c, sn, x0, x1, y0, y1, q, u, v
+	for i = 1 to hull.count do
+	(
+		j = if i == hull.count then 1 else i + 1
+		d = hull[j] - hull[i]
+		if (length d) < 1e-6 then continue
+		a = atan2 d.y d.x; c = cos a; sn = sin a
+		x0 = 1e30; x1 = -1e30; y0 = 1e30; y1 = -1e30
+		for q in hull do (u = q.x * c + q.y * sn; v = -q.x * sn + q.y * c; x0 = amin #(x0, u); x1 = amax #(x1, u); y0 = amin #(y0, v); y1 = amax #(y1, v))
+		if (x1 - x0) * (y1 - y0) < bA then (bA = (x1 - x0) * (y1 - y0); best = a)
+	)
+	-- the long side along x
+	best = mod best 90.0
+	if best > 45.0 then best -= 90.0
+	if best < -45.0 then best += 90.0
+	best
+)
+-- Douglas-Peucker on a closed outline
+fn ITQ_MS_DPrun P i0 i1 tol keep =
+(
+	local a = P[i0], b = P[i1], d = b - a, L = length d, k, best = 0.0, bi = 0, t
+	for k = i0 + 1 to i1 - 1 do
+	(
+		t = if L < 1e-9 then length (P[k] - a) else (abs ((P[k].x - a.x) * d.y - (P[k].y - a.y) * d.x)) / L
+		if t > best then (best = t; bi = k)
+	)
+	if bi > 0 and best > tol then (keep[bi] = true; ITQ_MS_DPrun P i0 bi tol keep; ITQ_MS_DPrun P bi i1 tol keep)
+)
+fn ITQ_MS_Simplify P tol =
+(
+	local n = P.count, far = 1, best = 0.0, i, Q, keep, out = #()
+	if n < 4 then return P
+	for i = 2 to n do if (length (P[i] - P[1])) > best then (best = length (P[i] - P[1]); far = i)
+	Q = for i = 1 to n collect P[i]
+	append Q P[1]
+	keep = #{1, far, n + 1}
+	ITQ_MS_DPrun Q 1 far tol keep
+	ITQ_MS_DPrun Q far (n + 1) tol keep
+	for i = 1 to n where keep[i] do append out Q[i]
+	out
+)
+-- edges within 8 degrees of an axis are put on it (the corners move to the crossing of the squared edges)
+fn ITQ_MS_Square pts =
+(
+	local n = pts.count, i, j, d, a, out = #(), ln = #(), p0, p1, q, k
+	-- each edge as a line: horizontal (y = c), vertical (x = c) or free (its two points)
+	for i = 1 to n do
+	(
+		j = if i == n then 1 else i + 1
+		d = pts[j] - pts[i]; a = mod (atan2 d.y d.x + 360.0) 180.0
+		if a < 8.0 or a > 172.0 then append ln #(1, (pts[i].y + pts[j].y) / 2.0)
+		else if (abs (a - 90.0)) < 8.0 then append ln #(2, (pts[i].x + pts[j].x) / 2.0)
+		else append ln #(0, pts[i], pts[j])
+	)
+	for i = 1 to n do
+	(
+		k = if i == 1 then n else i - 1
+		p0 = ln[k]; p1 = ln[i]; q = pts[i]
+		if p0[1] == 1 and p1[1] == 2 then q = [p1[2], p0[2], 0]
+		else if p0[1] == 2 and p1[1] == 1 then q = [p0[2], p1[2], 0]
+		else if p0[1] == 1 and p1[1] == 0 then q = [q.x, p0[2], 0]
+		else if p0[1] == 2 and p1[1] == 0 then q = [p0[2], q.y, 0]
+		else if p0[1] == 0 and p1[1] == 1 then q = [q.x, p1[2], 0]
+		else if p0[1] == 0 and p1[1] == 2 then q = [p1[2], q.y, 0]
+		append out q
+	)
+	-- drop repeated points
+	k = #(); for i = 1 to out.count where (length (out[i] - out[if i == 1 then out.count else i - 1])) > 0.05 do append k out[i]
+	k
+)
+-- the outer outline of a set of grid cells (cell corners, counter-clockwise), the longest loop of its boundary
+fn ITQ_MS_Outline cells nx ny =
+(
+	local nxt = Dictionary #integer, i, cx, cy, vk, loops = #(), used = #{}, lp, st, cur, k, best = #(), W1 = nx + 1
+	fn inC cells nx ny x y = x >= 0 and y >= 0 and x < nx and y < ny and cells[y * nx + x + 1]
+	for i in cells do
+	(
+		cx = mod (i - 1) nx; cy = (i - 1) / nx
+		-- each open side of the cell is an edge, going round the cell counter-clockwise
+		if not (inC cells nx ny cx (cy - 1)) then nxt[cy * W1 + cx] = cy * W1 + cx + 1
+		if not (inC cells nx ny (cx + 1) cy) then nxt[cy * W1 + cx + 1] = (cy + 1) * W1 + cx + 1
+		if not (inC cells nx ny cx (cy + 1)) then nxt[(cy + 1) * W1 + cx + 1] = (cy + 1) * W1 + cx
+		if not (inC cells nx ny (cx - 1) cy) then nxt[(cy + 1) * W1 + cx] = cy * W1 + cx
+	)
+	for st in nxt.keys do
+	(
+		if used[st + 1] then continue
+		lp = #(); cur = st; k = 0
+		while cur != undefined and not used[cur + 1] and k < 200000 do (used[cur + 1] = true; append lp cur; cur = nxt[cur]; k += 1)
+		if lp.count > best.count then best = lp
+	)
+	for vk in best collect [mod vk W1, vk / W1, 0]
+)
+-- one mesh into the study text (metres); returns #(text, turn, pivot world, base z) or a string (why not)
+fn ITQ_MeshStudy nd knownH:0.0 cutBelow:0.3 stepZ:0.0 =
+(
+	local gm = units.decodeValue "1m", m, nv, nf, i, j, k, v, P = #(), zmin = 1e30, zmax = -1e30, hull, th, c, sn, x0 = 1e30, x1 = -1e30, y0 = 1e30, y1 = -1e30
+	local H, dz, nS, cs, nx, ny, ox, oy, walls, f, za, zb, zc, q, seg, t, a, b, L, nstep, u, sc, ix, iy, zz
+	local parts, minC, out, stk, cur, cx, cy, nb, inside, comp, seen, pc, best, bi, iou, pp
+	local txt, cnt, rep, nc, ol, pts, cxy, za0, hh, mainI, mainA, ar, lines, pl, kk, c0, ptsZ
+	if not (canConvertTo nd Mesh) then return "Select a mesh (or any geometry)."
+	m = snapshotAsMesh nd
+	nv = m.numVerts; nf = m.numFaces
+	if nf < 4 then return "The mesh has no faces."
+	for i = 1 to nv do (v = (getVert m i) / gm; append P v; zmin = amin #(zmin, v.z); zmax = amax #(zmax, v.z))
+	H = zmax - zmin
+	if H < 0.5 then return "The mesh is too low."
+	-- the turn of the plan, from the outline of everything above the ground cut
+	ptsZ = #()
+	for q in P do if q.z > zmin + cutBelow then append ptsZ [q.x, q.y, 0]
+	hull = ITQ_MS_Hull ptsZ
+	th = ITQ_MS_Turn hull; c = cos th; sn = sin th
+	for i = 1 to nv do (q = P[i]; P[i] = [q.x * c + q.y * sn, -q.x * sn + q.y * c, q.z - zmin])
+	for q in P where q.z > cutBelow do (x0 = amin #(x0, q.x); x1 = amax #(x1, q.x); y0 = amin #(y0, q.y); y1 = amax #(y1, q.y))
+	-- the cuts and the grid (bounded so it stays quick)
+	dz = if stepZ > 0.05 then stepZ else amax #(0.3, H / 90.0)
+	nS = (((H - cutBelow) / dz) as integer)
+	if nS < 1 then return "Nothing above the ground cut."
+	cs = amax #(0.2, (amax #(x1 - x0, y1 - y0)) / 160.0)
+	ox = x0 - 2 * cs; oy = y0 - 2 * cs
+	nx = (((x1 - x0) / cs) as integer) + 5; ny = (((y1 - y0) / cs) as integer) + 5
+	walls = for k = 1 to nS collect #{}
+	-- every face draws its cut on the grids of the cuts it crosses
+	for f = 1 to nf do
+	(
+		v = getFace m f
+		a = #(P[v.x], P[v.y], P[v.z])
+		za = amin #(a[1].z, a[2].z, a[3].z); zb = amax #(a[1].z, a[2].z, a[3].z)
+		for k = (amax #(1, ((ceil ((za - cutBelow) / dz - 0.5)) as integer) + 1)) to (amin #(nS, ((floor ((zb - cutBelow) / dz - 0.5)) as integer) + 1)) do
+		(
+			zc = cutBelow + (k - 0.5) * dz
+			seg = #()
+			for j = 1 to 3 do
+			(
+				q = a[j]; t = a[if j == 3 then 1 else j + 1]
+				if (q.z - zc) * (t.z - zc) <= 0 and q.z != t.z then append seg (q + (t - q) * ((zc - q.z) / (t.z - q.z)))
+			)
+			if seg.count >= 2 then
+			(
+				L = length (seg[2] - seg[1]); nstep = ((L / (cs * 0.5)) as integer) + 1
+				for i = 0 to nstep do
+				(
+					u = seg[1] + (seg[2] - seg[1]) * (i as float / nstep)
+					ix = ((u.x - ox) / cs) as integer; iy = ((u.y - oy) / cs) as integer
+					if ix >= 0 and iy >= 0 and ix < nx and iy < ny then walls[k][iy * nx + ix + 1] = true
+				)
+			)
+		)
+	)
+	delete m
+	-- each cut: what is outside is reached from the edge of the grid; the rest is the building; its separate pieces
+	parts = #(); minC = amax #(4, ((2.0 / (cs * cs)) as integer))
+	for k = 1 to nS do
+	(
+		out = #{}; stk = #(1)
+		out[1] = true
+		while stk.count > 0 do
+		(
+			cur = stk[stk.count]; deleteItem stk stk.count
+			cx = mod (cur - 1) nx; cy = (cur - 1) / nx
+			for nb in #(#(cx + 1, cy), #(cx - 1, cy), #(cx, cy + 1), #(cx, cy - 1)) where nb[1] >= 0 and nb[2] >= 0 and nb[1] < nx and nb[2] < ny do
+			(
+				i = nb[2] * nx + nb[1] + 1
+				if not out[i] and not walls[k][i] then (out[i] = true; append stk i)
+			)
+		)
+		inside = #{1..(nx * ny)} - out
+		seen = #{}
+		for i in inside where not seen[i] do
+		(
+			comp = #{}; stk = #(i); seen[i] = true; comp[i] = true
+			while stk.count > 0 do
+			(
+				cur = stk[stk.count]; deleteItem stk stk.count
+				cx = mod (cur - 1) nx; cy = (cur - 1) / nx
+				for nb in #(#(cx + 1, cy), #(cx - 1, cy), #(cx, cy + 1), #(cx, cy - 1)) where nb[1] >= 0 and nb[2] >= 0 and nb[1] < nx and nb[2] < ny do
+				(
+					j = nb[2] * nx + nb[1] + 1
+					if inside[j] and not seen[j] then (seen[j] = true; comp[j] = true; append stk j)
+				)
+			)
+			if comp.numberSet < minC then continue
+			-- the same piece as a part of the cut below continues it
+			best = 0.0; bi = 0
+			for pc = 1 to parts.count where parts[pc][3] == k - 1 do
+			(
+				iou = ((parts[pc][4] * comp).numberSet as float) / (amax #(1, (parts[pc][4] + comp).numberSet))
+				if iou > best then (best = iou; bi = pc)
+			)
+			if bi > 0 and best >= 0.8 then (pp = parts[bi]; pp[3] = k; pp[4] = comp; append pp[5] comp)
+			else append parts #(k, k, k, comp, #(comp))
+		)
+	)
+	-- each part: the plan it has in most of its cuts, simplified
+	txt = ""; mainI = 0; mainA = 0.0; lines = #(); sc = 1.0
+	if knownH > 0.1 then sc = knownH / H
+	for pc = 1 to parts.count do
+	(
+		pp = parts[pc]
+		nc = pp[5].count
+		hh = nc * dz; za0 = cutBelow + (pp[1] - 1) * dz
+		if pp[1] == 1 then (za0 = 0.0; hh += cutBelow)
+		-- thin layers (a parapet, a roof box) are not parts
+		if hh < 1.2 then continue
+		cnt = #(); cnt[nx * ny] = 0
+		for i = 1 to cnt.count do cnt[i] = 0
+		for kk in pp[5] do for i in kk do cnt[i] += 1
+		rep = #{}; for i = 1 to cnt.count where cnt[i] * 2 >= nc do rep[i] = true
+		if rep.numberSet < minC then continue
+		ol = ITQ_MS_Outline rep nx ny
+		pts = for q in ol collect [ox + q.x * cs, oy + q.y * cs, 0]
+		-- the plan without the small bumps of the facade (fins, frames, balconies), its near-square edges made square
+		pts = ITQ_MS_Simplify pts (amax #(0.6, cs * 2.2))
+		if pts.count < 3 then continue
+		pts = ITQ_MS_Square pts
+		cxy = [0, 0, 0]; for q in pts do cxy += q; cxy /= pts.count
+		ar = rep.numberSet * cs * cs
+		if za0 < 0.05 and ar > mainA then (mainA = ar; mainI = lines.count + 1)
+		pl = ""
+		for q in pts do pl += (formattedPrint ((q.x - cxy.x) * sc) format:".2f") + "," + (formattedPrint ((q.y - cxy.y) * sc) format:".2f") + " "
+		append lines #(cxy * sc, za0 * sc, hh * sc, pl)
+	)
+	if lines.count == 0 then return "No part was found (is the mesh closed enough, and above the ground cut?)."
+	if mainI == 0 then mainI = 1
+	c0 = lines[mainI][1]
+	for i = 1 to lines.count do
+	(
+		q = lines[i]
+		txt += "block" + (if i == mainI then " | main=1" else "") + " | at=" + (formattedPrint (q[1].x - c0.x) format:".2f") + "," + (formattedPrint (q[1].y - c0.y) format:".2f")
+		if q[2] > 0.05 then txt += " | z0=" + (formattedPrint q[2] format:".2f")
+		txt += " | h=" + (formattedPrint q[3] format:".2f") + " | plan=" + (trimRight q[4]) + " | roof=flat\n"
+	)
+	-- the pivot: the middle of the main part, turned back to the world
+	#(txt, th, [c0.x * c - c0.y * sn, c0.x * sn + c0.y * c, 0] / sc * gm + [0, 0, zmin * gm], lines.count)
+)
+fn ITQ_MeshToBuilding nd knownH:0.0 cutBelow:0.3 stepZ:0.0 sty:"Modern" typ:"General" =
+(
+	local r = ITQ_MeshStudy nd knownH:knownH cutBelow:cutBelow stepZ:stepZ, f, fo, bn, gm = units.decodeValue "1m"
+	if classOf r == String then (messageBox r title:"ITQ Building from a mesh"; return undefined)
+	f = (getDir #temp) + "\\itq_mesh_study.itqb"
+	fo = createFile f
+	format "itqb = 1\nname = %_study\nstyle = %\ntype = %\nbDomeOn = false\nbMinN = 0\n" nd.name sty typ to:fo
+	for ln in (filterString r[1] "\n") do format "part = %\n" ln to:fo
+	close fo
+	bn = ITQ_BuildFromDesc f pos:[r[3].x / gm, r[3].y / gm, r[3].z / gm]
+	-- at the place of the mesh, turned as it is
+	if bn != undefined and (isValidNode bn) then bn.transform = (rotateZMatrix r[2]) * (transMatrix r[3])
+	bn
+)
 rollout ITQ_DX_Roll "Building description (.itqb)"
 (
 	label l1 "A building from a description file," align:#left
@@ -1148,6 +1419,13 @@ rollout ITQ_DX_Roll "Building description (.itqb)"
 	button btnRead "Build from a file..." width:190 height:28
 	button btnWrite "Save the selected building..." width:190
 	button btnHelp "The file format (help)" width:190
+	group "A mesh or a photo scan into a building"
+	(
+		spinner spMH "Real height (0 = as is):" range:[0, 1000, 0] type:#float fieldwidth:45 align:#right
+		spinner spMG "Ground cut (m):" range:[0, 20, 0.3] type:#float fieldwidth:45 align:#right
+		spinner spMZ "Cut every (0 = auto):" range:[0, 10, 0] type:#float fieldwidth:45 align:#right
+		button btnMesh "Rebuild the selected mesh" width:190 height:26 tooltip:"The mesh is cut level by level; every part that keeps its plan becomes a block with that exact plan, built at the same place. A photo scan: crop the ground and the trees first, and reduce it to a few hundred thousand faces."
+	)
 	label l3 "" align:#left
 	on btnRead pressed do
 	(
@@ -1174,12 +1452,24 @@ rollout ITQ_DX_Roll "Building description (.itqb)"
 			if f != undefined then (if ITQ_WriteDesc selection[1] f then l3.text = "Saved." else l3.text = "Not saved.")
 		)
 	)
+	on btnMesh pressed do
+	(
+		local nd = if selection.count == 1 then selection[1] else undefined, bn
+		if nd == undefined or (ITQ_BX_IsBld nd) then messageBox "Select one mesh (a scan or any model)." title:"ITQ Building from a mesh"
+		else
+		(
+			l3.text = "Cutting the mesh..."
+			bn = ITQ_MeshToBuilding nd knownH:spMH.value cutBelow:spMG.value stepZ:spMZ.value
+			l3.text = if bn != undefined then "Built beside the mesh, at its place." else "Not built."
+			if bn != undefined then select bn
+		)
+	)
 	on btnHelp pressed do messageBox "One value per line:  key = value   (# starts a note). Sizes in metres from the building's pivot.\n\nstyle = Modern     sub = Deconstructivist     dec = radical\ntype = Villa     variant = Twin villa\nfloors = 3   width = 18   depth = 12   floor_height = 3.3   ground_height = 4   seed = 5\nany setting by its name:  bRoof = 2   bWinW = 1.8 ...\nposition = x,y     rotation = degrees\n\nplan = z | x,y x,y x,y ...   [| a hole]\nelevation_front = x,z x,z ...     elevation_side = y,z ...\nopening_front = x0,z0 x1,z1     opening_side = y0,z0 y1,z1\nmass = z0,z1 | x,y ... [| top corners x,y,z ...]   (floors inside)\nmass glass = ...  (glass, floors inside)    mass body / blade / void = ..." title:"ITQ Building description"
 )
 fn ITQ_DescOpen =
 (
 	if ITQ_DX_Fl != undefined then (try (closeRolloutFloater ITQ_DX_Fl) catch ())
-	ITQ_DX_Fl = newRolloutFloater "ITQ Building description" 236 200
+	ITQ_DX_Fl = newRolloutFloater "ITQ Building description" 236 330
 	addRollout ITQ_DX_Roll ITQ_DX_Fl
 	ITQ_DX_Fl
 )
