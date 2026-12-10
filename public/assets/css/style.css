@@ -1005,3 +1005,4 @@ iframe.service-frame { width: 100%; min-height: 75vh; border: 1px solid var(--li
 .bs-3d { min-height:380px; border-radius:12px; overflow:hidden }
 .bs-known { display:grid; gap:6px } .bs-known select, .bs-known input { width:auto; max-width:200px }
 .bs-pre { direction:ltr; text-align:left; background:#0f172a; color:#e2e8f0; border-radius:12px; padding:12px; font-size:12.5px; overflow:auto; max-height:420px; white-space:pre }
+.bs-steps-list { margin:0; padding-inline-start:20px; line-height:1.9; font-size:14px }

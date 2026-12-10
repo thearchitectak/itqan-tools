@@ -316,7 +316,7 @@ export const MODE_INFO = {
 
 export const DEFAULT_MODELS = {
   anthropic: 'claude-sonnet-5-5',
-  gemini: 'gemini-2.5-flash',
+  gemini: 'gemini-3.5-flash',
   openai: 'gpt-5',
 };
 

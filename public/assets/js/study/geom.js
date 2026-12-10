@@ -329,6 +329,8 @@ export function refine(study, F, iters = 25) {
       if (X[2] < 1e-3) { r.push(500, 500); continue; }
       r.push(cm.K.px + cm.f * X[0] / X[2] - ob.u[0], cm.K.py + cm.f * X[1] / X[2] - ob.u[1]);
     }
+    // الأبعاد موجبة دائمًا (نقاط متناقضة لا تقلب الكتلة)
+    for (let i = 0; i < blocks.length; i++) for (let j = 0; j < 3; j++) { const v = x[i * 5 + j]; if (v < 0.5) r.push((0.5 - v) * 1000); }
     // المقاسات المعروفة تثبّت المقياس
     for (const k of study.known || []) { const i = bi[k.part], j = { w: 0, d: 1, h: 2 }[k.what]; if (i != null && j != null && k.value > 0) r.push((x[i * 5 + j] - k.value) * 200); }
     // صورة بلا مقاس معروف لا تغيّر مقياسها كثيرًا عن البداية
@@ -352,7 +354,10 @@ export function refine(study, F, iters = 25) {
     }
     if (!improved) break;
   }
-  // النتيجة
+  // النتيجة، إلا إن خرجت غير معقولة (نقاط متناقضة): تبقى قيم الدمج الأولى
+  const ext0 = Math.max(...blocks.map(p => Math.max(p.w || 0, p.d || 0, p.h || 0)), 1);
+  const bad = blocks.some((p, i) => [0, 1, 2].some(j => !(x[i * 5 + j] > 0.3) || x[i * 5 + j] > ext0 * 4) || Math.abs(x[i * 5 + 3]) > ext0 * 3 || Math.abs(x[i * 5 + 4]) > ext0 * 3);
+  if (bad) { F.refined = false; F.notes.push({ msg: 'نقاط بعض الكتل متناقضة فلم يكتمل التحسين الشامل: راجع النقاط المظللة بالأحمر في «تحديد الأركان».' }); return F; }
   blocks.forEach((p, i) => { p.w = x[i * 5]; p.d = x[i * 5 + 1]; p.h = x[i * 5 + 2]; if (p.id !== F.mainId) { p.cx = x[i * 5 + 3]; p.cy = x[i * 5 + 4]; } });
   for (const p of F.parts) { const sp = byId[p.id]; if (sp?.on) { const par = F.parts.find(q => q.id === sp.on); if (par) p.z0 = (par.z0 || 0) + (par.h || 0); } }
   const rr = resid(x).slice(0, obs.length * 2);

@@ -3,6 +3,7 @@
 import { h, ico, toast, download, trackUse, field, select } from '../ui.js';
 import { aiPicker, canvasToPayload, AiError, aiStatus } from '../ai-tools.js';
 import { fuse, refine, projectModel, cornerNames } from './geom.js';
+import { STUDY_PROMPT } from './prompt.js';
 
 const SK = 'itq-study';
 const STYLES = [['Modern', 'حديث'], ['Classic', 'كلاسيكي'], ['Islamic / Arabic', 'إسلامي / عربي'], ['Mediterranean', 'متوسطي'], ['Roman', 'روماني'], ['Pharaonic (Ancient Egyptian)', 'فرعوني'], ['Brutalist', 'وحشي (بروتالي)'], ['High-tech', 'هاي تك'], ['Neo-futurist', 'مستقبلي'], ['Japanese', 'ياباني'], ['East Asian (Thai / Chinese)', 'شرق آسيوي'], ['Tropical', 'استوائي'], ['Scandinavian', 'إسكندنافي']];
@@ -63,8 +64,13 @@ export async function renderStudy(root) {
     const ld = h('input', { type: 'file', accept: '.json,application/json', class: 'hidden' });
     ld.onchange = async () => { const f = ld.files[0]; ld.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); loadDump(d); toast('فُتحت الدراسة: أضف صورها نفسها (بالأسماء نفسها) لتعود عليها علاماتها.'); paint(); } catch (e) { toast('ملف دراسة غير صالح.', true); } };
     const open = h('button', { class: 'btn ghost sm', onclick: () => ld.click() }, ico('folder-open', 16), 'افتح دراسة محفوظة');
+    const cp = h('button', { class: 'btn light', onclick: async () => { try { await navigator.clipboard.writeText(STUDY_PROMPT); toast('نُسخ البرومت: الصقه في ChatGPT أو غيره مع صور المبنى، ثم انسخ الرد كاملًا والصقه في «ألصق تحليلًا جاهزًا».'); } catch { download(STUDY_PROMPT, 'ITQ_building_prompt.txt', 'text/plain'); } } }, ico('copy', 16), 'انسخ البرومت');
+    const paste = h('button', { class: 'btn light', disabled: !S.photos.length, onclick: pasteDialog }, ico('clipboard-list', 16), 'ألصق تحليلًا جاهزًا (من ChatGPT مثلًا)');
     const manual = h('button', { class: 'btn light', disabled: !S.photos.length, onclick: () => { if (!S.parts.length) addPart({ main: true, name: 'الكتلة الرئيسية' }); go('parts'); } }, ico('pencil', 16), 'أكمل يدويًا دون ذكاء اصطناعي');
-    body.append(...[h('div', { class: 'bs-row' }, h('span', { class: 'spacer' }), open, ld), S.pending?.length ? h('div', { class: 'note' }, 'بانتظار صور الدراسة المحفوظة: ' + S.pending.map(p => p.name).join('، ')) : null, dz, grid, S.photos.length ? h('div', { class: 'bs-card' }, picker.el, h('div', { class: 'bs-row' }, aiBtn, manual)) : null, S.ai?.notes ? h('div', { class: 'note' }, S.ai.notes) : null].filter(Boolean));
+    const ext = h('div', { class: 'bs-card' }, h('b', {}, 'التحليل بمحرك ذكاء اصطناعي خارجي (ChatGPT وغيره)'),
+      h('ol', { class: 'bs-steps-list' }, h('li', {}, 'اضغط «انسخ البرومت».'), h('li', {}, 'في المحرك: أرفق صور المبنى نفسه (من زوايا مختلفة، وصورتان لركنين متقابلين أفضل)، والصق البرومت، وأرسله.'), h('li', {}, 'انسخ الرد كاملًا، ثم ارفع هنا الصور نفسها بالترتيب نفسه، واضغط «ألصق تحليلًا جاهزًا».'), h('li', {}, 'في «تحديد الأركان» اضغط «التقط الأركان لكل النقاط»، واسحب أي نقطة حمراء إلى ركنها الحقيقي.')),
+      h('div', { class: 'bs-row' }, cp));
+    body.append(...[h('div', { class: 'bs-row' }, h('span', { class: 'spacer' }), open, ld), ext, S.pending?.length ? h('div', { class: 'note' }, 'بانتظار صور الدراسة المحفوظة: ' + S.pending.map(p => p.name).join('، ')) : null, dz, grid, S.photos.length ? h('div', { class: 'bs-card' }, picker.el, h('div', { class: 'bs-row' }, aiBtn, paste, manual)) : null, S.ai?.notes ? h('div', { class: 'note' }, S.ai.notes) : null].filter(Boolean));
   }
   async function addPhoto(file) {
     const url = URL.createObjectURL(file);
@@ -92,6 +98,39 @@ export async function renderStudy(root) {
     } catch (e) { toast(e.message, true); }
     finally { btn.disabled = false; btn.innerHTML = old; }
   }
+  // تحليل جاهز من خارج الموقع: يُلصق نصه (يُنظَّف مما يضيفه النسخ من المحررات)
+  function pasteDialog() {
+    const ta = h('textarea', { class: 'input', rows: 12, dir: 'ltr', placeholder: '{ "style": ..., "parts": [...], "photos": [...] }' });
+    const ok = h('button', { class: 'btn primary' }, 'طبّق التحليل'), no = h('button', { class: 'btn ghost' }, 'إلغاء');
+    const box = h('div', { class: 'bs-card' }, h('b', {}, 'ألصق هنا رد التحليل (JSON) لهذه الصور نفسها وبترتيبها نفسه'), ta, h('div', { class: 'bs-row' }, ok, no));
+    body.prepend(box); ta.focus();
+    no.onclick = () => box.remove();
+    ok.onclick = () => {
+      try { applyAi(parseLoose(ta.value)); toast('طُبّق التحليل: راجع الكتل ثم اضبط الأركان على الصور.'); go('parts'); }
+      catch (e) { toast('لم أفهم النص: ' + e.message, true); }
+    };
+  }
+  function parseLoose(t) {
+    let s = String(t).replace(/&#x20;/g, ' ').replace(/&nbsp;/g, ' ').replace(/\\\r?\n/g, '\n').replace(/\\$/gm, '');
+    s = s.replace(/```(json)?/g, '');
+    const i = s.indexOf('{'), j = s.lastIndexOf('}');
+    if (i < 0 || j < i) throw new Error('لا يوجد JSON');
+    s = s.slice(i, j + 1).replace(/[\u201c\u201d]/g, '"').replace(/,\s*([}\]])/g, '$1');
+    return JSON.parse(s);
+  }
+  // صورة واحدة لا يظهر فيها من الكتلة المتعامدة أكثر من وجهين متجاورين (ثلاثة أركان)
+  const PAIRS = [['left', 'front'], ['front', 'right'], ['right', 'back'], ['back', 'left']];
+  function sanitizeMark(mk, ph) {
+    if (mk.edges.length > 3) mk.edges = mk.edges.slice(0, 3);
+    const n = mk.edges.length - 1;
+    let f = (mk.faces || []).slice(0, n);
+    const okPair = n < 2 || PAIRS.some(([a, b]) => f[0] === a && f[1] === b);
+    if (f.length !== n || !okPair || f.some(x => !FACE_AR[x])) f = facesFor(ph, mk.edges.length);
+    mk.faces = f;
+    // الحافة: الأعلى فوق الأسفل
+    for (const e of mk.edges) if (e.b && e.t && e.t[1] > e.b[1]) { const q = e.b; e.b = e.t; e.t = q; }
+    return mk;
+  }
   function applyAi(a) {
     S.ai = a;
     const pickName = (list, v) => { if (!v) return null; const t = String(v).toLowerCase(); const m = list.find(([k, ar]) => k.toLowerCase() === t || ar === v) || list.find(([k]) => k.toLowerCase().startsWith(t) || t.startsWith(k.toLowerCase().split(' ')[0])); return m ? m[0] : null; };
@@ -115,8 +154,8 @@ export async function renderStudy(root) {
         if (BLOCKISH.includes(k)) {
           const edges = (m.edges || []).map(e => ({ b: sc(e.b), t: sc(e.t) })).filter(e => e.b && e.t);
           if (edges.length) {
-            const mk = { part: pid, edges, faces: k === 'block' ? (m.faces || []).filter(f => FACE_AR[f]).slice(0, edges.length - 1) : [] };
-            if (k === 'block' && mk.faces.length < edges.length - 1) mk.faces = facesFor(p, edges.length);
+            const mk = { part: pid, edges, faces: k === 'block' ? (m.faces || []).filter(f => FACE_AR[f]) : [] };
+            if (k === 'block') sanitizeMark(mk, p); else mk.edges = mk.edges.slice(0, 2);
             p.marks.push(mk);
           }
         } else {
@@ -173,6 +212,32 @@ export async function renderStudy(root) {
           field('الإزاحة x م', num('cx', '', p.est)), field('الإزاحة y م', num('cy', '', p.est)), field('الدوران°', num('rot', '0')))));
   }
 
+  /* ---------- التقاط الأركان: أقرب ركن حقيقي في الصورة حول النقطة ---------- */
+  const grayCache = new Map();
+  function grayOf(p) {
+    if (grayCache.has(p.id)) return grayCache.get(p.id);
+    const k = Math.min(1, 1600 / Math.max(p.w, p.h)), W = Math.round(p.w * k), H = Math.round(p.h * k);
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.drawImage(p.img, 0, 0, W, H);
+    const d = g.getImageData(0, 0, W, H).data, a = new Float32Array(W * H);
+    for (let i = 0; i < W * H; i++) a[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
+    const o = { a, W, H, k }; grayCache.set(p.id, o); return o;
+  }
+  function snapCorner(p, q, radius) {
+    const G = grayOf(p), { a, W, H, k } = G, cx = Math.round(q[0] * k), cy = Math.round(q[1] * k), R = Math.max(3, Math.round(radius * k));
+    let best = 0, bx = cx, by = cy;
+    const I = (x, y) => a[Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))];
+    for (let y = cy - R; y <= cy + R; y++) for (let x = cx - R; x <= cx + R; x++) {
+      if (x < 2 || y < 2 || x > W - 3 || y > H - 3) continue;
+      let sxx = 0, syy = 0, sxy = 0;
+      for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) { const gx = I(x + u + 1, y + v) - I(x + u - 1, y + v), gy = I(x + u, y + v + 1) - I(x + u, y + v - 1); sxx += gx * gx; syy += gy * gy; sxy += gx * gy; }
+      const det = sxx * syy - sxy * sxy, tr = sxx + syy, r = det - 0.05 * tr * tr;
+      const wgt = 1 - 0.35 * Math.hypot(x - cx, y - cy) / R;   // الأقرب أولى
+      if (r * wgt > best) { best = r * wgt; bx = x; by = y; }
+    }
+    return best > 1e6 ? [bx / k, by / k] : q;
+  }
+  let snapOn = true;
+
   /* ---------- ٣) تحديد الأركان ---------- */
   const facesFor = (p, nEdges) => { const f = VIEW_FACES[p.view] || ['front']; return f.slice(0, Math.max(0, nEdges - 1)).concat(Array(Math.max(0, nEdges - 1 - f.length)).fill(f[f.length - 1] || 'front')); };
   function pMark() {
@@ -198,8 +263,14 @@ export async function renderStudy(root) {
       m.faces.forEach((f, i) => { const s = select(Object.entries(FACE_AR), f); s.onchange = () => { m.faces[i] = s.value; draw(); save(); }; faceRow.append(s); });
     };
     const clr = h('button', { class: 'btn ghost sm', onclick: () => { cur.marks = cur.marks.filter(m => m.part !== curPart.id); paint(); save(); } }, ico('eraser', 14), 'امسح أركان هذه الكتلة في هذه الصورة');
+    const snapChk = h('input', { type: 'checkbox', checked: snapOn }); snapChk.onchange = () => snapOn = snapChk.checked;
+    const snapAll = h('button', { class: 'btn ghost sm', title: 'ينقل كل نقطة في هذه الصورة إلى أقرب ركن حقيقي حولها (مفيد بعد التحليل الآلي)', onclick: () => {
+      const rad = Math.max(cur.w, cur.h) * 0.02;
+      for (const m of cur.marks) { for (const e of m.edges) for (const k of ['b', 't']) if (e[k]) e[k] = snapCorner(cur, e[k], rad); m.pts = (m.pts || []).map(q => snapCorner(cur, q, rad)); }
+      draw(); save(); toast('نُقلت النقاط إلى أقرب الأركان؛ راجع أي نقطة انتقلت إلى غير مكانها.');
+    } }, ico('crosshair', 14), 'التقط الأركان لكل النقاط');
     const undo = h('button', { class: 'btn ghost sm', onclick: () => { const m = mk(); if (!m) return; if (isB) { const e = m.edges[m.edges.length - 1]; if (e?.t) e.t = null; else m.edges.pop(); m.faces = curPart.kind === 'block' ? facesFor(cur, m.edges.length) : []; } else m.pts.pop(); draw(); paintFaces(); save(); } }, ico('undo-2', 14), 'تراجع');
-    body.append(h('div', { class: 'bs-card' }, phSel, ptSel), help, wrap, h('div', { class: 'bs-row' }, faceRow, h('span', { class: 'spacer' }), undo, clr),
+    body.append(h('div', { class: 'bs-card' }, phSel, ptSel), help, wrap, h('div', { class: 'bs-row' }, faceRow, h('span', { class: 'spacer' }), h('label', { class: 'check', title: 'النقطة تقفز إلى أقرب ركن حقيقي في الصورة (اضغط Alt مع النقر لإيقافه مؤقتًا)' }, snapChk, 'التقاط الأركان'), snapAll, undo, clr),
       h('div', { class: 'bs-row' }, h('span', { class: 'spacer' }), h('button', { class: 'btn primary', onclick: () => go('result') }, 'احسب المقاسات والتطابق', ico('arrow-left', 16))));
     // الرسم والتفاعل
     const ctx = cv.getContext('2d');
@@ -215,7 +286,7 @@ export async function renderStudy(root) {
       if (S.res && pi >= 0) drawModel(ctx, S.res, pi, toScr);
       for (const m of cur.marks) {
         const p = S.parts.find(q => q.id === m.part); if (!p) continue;
-        const on = p === curPart; ctx.lineWidth = on ? 2.2 : 1.4; ctx.strokeStyle = p.color; ctx.fillStyle = p.color; ctx.globalAlpha = on ? 1 : 0.55;
+        const on = p === curPart, bad = S.res?.badParts?.[p.id]?.includes(cur.id); ctx.lineWidth = on ? 2.2 : 1.4; ctx.strokeStyle = bad ? '#ef4444' : p.color; ctx.fillStyle = bad ? '#ef4444' : p.color; ctx.globalAlpha = on ? 1 : 0.55;
         if (BLOCKISH.includes(p.kind)) {
           const names = p.kind === 'block' ? cornerNames(m.faces, m.edges.length) : [];
           m.edges.forEach((e, i) => {
@@ -245,6 +316,7 @@ export async function renderStudy(root) {
       const q = toImg(e), hit = near(q);
       if (hit) { drag = hit; return; }
       if (q[0] < 0 || q[1] < 0 || q[0] > cur.w || q[1] > cur.h) return;
+      if (snapOn && !e.altKey) { const s2 = snapCorner(cur, q, 10 / Z); q[0] = s2[0]; q[1] = s2[1]; }
       let m = mk();
       if (!m) { m = { part: curPart.id, edges: [], faces: [], pts: [] }; cur.marks.push(m); }
       if (isB) {
@@ -261,7 +333,7 @@ export async function renderStudy(root) {
       if (drag) { drag[0] = q[0]; drag[1] = q[1]; draw(); return; }
       const hv = near(q); if (hv !== hover) { hover = hv; cv.style.cursor = hv ? 'grab' : 'crosshair'; draw(); }
     };
-    cv.onpointerup = () => { if (drag) save(); drag = null; pan = null; };
+    cv.onpointerup = (e) => { if (drag) { if (snapOn && !e.altKey) { const s2 = snapCorner(cur, drag, 8 / Z); drag[0] = s2[0]; drag[1] = s2[1]; draw(); } save(); } drag = null; pan = null; };
     cv.onwheel = (e) => { e.preventDefault(); const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, k = e.deltaY < 0 ? 1.2 : 1 / 1.2; OX = mx - (mx - OX) * k; OY = my - (my - OY) * k; Z *= k; draw(); };
     const kd = (e) => { if (e.code === 'Space' && document.activeElement === document.body) { space = true; e.preventDefault(); } }, ku = (e) => { if (e.code === 'Space') space = false; };
     window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
@@ -292,6 +364,17 @@ export async function renderStudy(root) {
     const st = { parts, photos, known: S.known.filter(k => k.value > 0) };
     let F = fuse(st);
     if (F.parts.length) { try { refine(st, F); } catch (e) { console.warn(e); } }
+    // خطأ كل كتلة في كل صورة: النقاط التي لا تتفق مع بقية النقاط
+    F.badParts = {};
+    F.photos.forEach((x, pi) => {
+      for (const m of x.ph.marks) {
+        const r = F.parts.find(q => q.id === m.part); if (!r || r.w == null || !m.edges?.length || !m.faces?.length) continue;
+        const names = cornerNames(m.faces, m.edges.length), Sg = { FL: [-1, -1], FR: [1, -1], BR: [1, 1], BL: [-1, 1] };
+        let e = 0, n = 0;
+        m.edges.forEach((ed, i) => { const nm = names[i]; if (!Sg[nm]) return; for (const [pt, z] of [[ed.b, r.z0 || 0], [ed.t, (r.z0 || 0) + (r.h || 0)]]) { const q = projectModel(F, pi, [r.cx + Sg[nm][0] * r.w / 2, r.cy + Sg[nm][1] * (r.d || 0) / 2, z]); if (q) { e += Math.hypot(q[0] - pt[0], q[1] - pt[1]); n++; } } });
+        if (n && x.ext && e / n / x.ext > 0.03) (F.badParts[m.part] = F.badParts[m.part] || []).push(x.ph.id);
+      }
+    });
     F.photos.forEach(x => { x.ph = S.photos.find(p => p.id === x.ph.id); });
     S.res = F;
     S.requests = S.requests.filter(r => r.ai).concat(needs(F));
@@ -307,6 +390,7 @@ export async function renderStudy(root) {
     if (!S.known.some(k => !k.guess)) out.push({ what: 'مقاس واحد حقيقي', why: 'أدخل في «المقاسات المعروفة» ارتفاع المبنى أو عرض واجهته أو ارتفاع دور (من المخطط أو بالتقريب: الدور السكني نحو ٣٫٢ م، والباب نحو ٢٫٢ م). المقاسات الآن ' + (S.known.length ? 'من تقدير الذكاء الاصطناعي.' : 'نسبية.'), key: 'known' });
     for (const r of F.parts) {
       const p = S.parts.find(q => q.id === r.id); if (!p) continue;
+      if (F.badParts?.[r.id]) out.push({ what: `راجع أركان «${p.name}»`, why: 'نقاطها لا تتفق مع بقية المبنى: غالبًا ركن في غير مكانه، أو وجه باسم خاطئ، أو حافة لا تخص هذه الكتلة.' });
       if (r.nPh === 0) out.push({ what: `حدّد أركان «${p.name}» في صورة يظهر فيها`, why: 'مقاساتها الآن تقديرية.' });
       else if (r.nPh === 1 && BLOCKISH.includes(p.kind) && S.photos.length > 1) out.push({ what: `حدّد «${p.name}» في صورة ثانية أيضًا`, why: 'كل صورة إضافية تحسّن دقة موقعها وأبعادها.' });
       if ((p.roof === 'dome' || p.kind === 'dome' || ['gable', 'hip', 'pyramid'].includes(p.roof)) && !S.photos.some(x => x.view === 'aerial')) out.push({ what: `صورة مرتفعة تُظهر سقف «${p.name}»`, why: 'لضبط شكل السقف أو القبة وارتفاعه.' });
