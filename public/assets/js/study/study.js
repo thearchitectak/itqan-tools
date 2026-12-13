@@ -475,9 +475,29 @@ export async function renderStudy(root) {
       }
     });
     F.photos.forEach(x => { x.ph = S.photos.find(p => p.id === x.ph.id); });
+    // no size known and none estimated: the floors of the tallest mass (the rhythm of its facade, about 3.3 m a floor)
+    // give the size; the whole model (masses and cameras) is scaled so the photos still match
+    if (!st.known.length && !S.parts.find(p => p.main)?.est?.h) { try { floorScale(F); } catch (e) { console.warn(e); } }
     S.res = F;
     S.requests = S.requests.filter(r => r.ai).concat(needs(F));
     return F;
+  }
+  function floorScale(F) {
+    const tall = F.parts.filter(r => r.kind === 'block' && r.w && r.h).sort((a, b) => (b.h || 0) - (a.h || 0))[0];
+    if (!tall) return;
+    let best = null;
+    for (const face of ['front', 'right', 'left', 'back']) {
+      const info = faceInfo(F, tall, face); if (!info) continue;
+      const R = rectify(F, info.pi, imgDataOf(info.ph), tall, face); if (!R || R.cover < 0.5) continue;
+      const rh = detectRhythm(R, true); if (rh.floors >= 2 && rh.floorConf > (best?.floorConf || 0)) best = rh;
+    }
+    if (!best || best.floorConf < 0.2) return;
+    const k = best.floors * 3.3 / tall.h; if (!(k > 0) || !isFinite(k)) return;
+    for (const r of F.parts) for (const key of ['w', 'd', 'h', 'r', 'cx', 'cy', 'z0', 'dr']) if (typeof r[key] === 'number') r[key] *= k;
+    F.photos.forEach(x => { if (x.s) x.s *= k; });
+    (F.camX || []).forEach(cm => { if (cm?.C) cm.C = cm.C.map(v => v * k); });
+    F.floorScale = { floors: best.floors, part: tall.id };
+    F.notes = (F.notes || []).map(n => n.need === 'known' ? { ...n, msg: `لا يوجد مقاس معروف: المقاسات تقديرية من عدد أدوار الكتلة الأعلى (${best.floors === 2 ? 'دوران' : best.floors + (best.floors <= 10 ? ' أدوار' : ' دورًا')}، 3.3 م للدور)، أدخل مقاسًا واحدًا لتصبح حقيقية` } : n);
   }
   function needs(F) {
     const out = [], main = S.parts.find(p => p.main);

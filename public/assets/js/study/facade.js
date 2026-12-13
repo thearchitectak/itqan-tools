@@ -16,7 +16,13 @@ export function faceFrame(r, face) {
 // الوجه مقوّمًا من صورة واحدة: كل بكسل في الواجهة المستوية يُؤخذ من مكانه في الصورة
 export function rectify(F, pi, img, r, face, maxPx = 1300) {
   const fr = faceFrame(r, face); if (!fr) return null;
-  const H = r.h || 3, z0 = r.z0 || 0, ppm = Math.min(14, maxPx / Math.max(fr.L, H));
+  // as many pixels per metre as the face has in the photo (whatever the scale: a relative study is tiny in metres)
+  const H = r.h || 3, z0 = r.z0 || 0;
+  const P = (u, v) => projectModel(F, pi, [fr.A[0] + fr.t[0] * u, fr.A[1] + fr.t[1] * u, z0 + v]);
+  const a = P(0, 0), b = P(fr.L, 0), c = P(0, H), d = P(fr.L, H);
+  const ln = (p, q) => p && q ? Math.hypot(p[0] - q[0], p[1] - q[1]) * img.k : 0;
+  const native = Math.max(ln(a, b), ln(c, d)) / fr.L || 0, nativeV = Math.max(ln(a, c), ln(b, d)) / H || 0;
+  const ppm = Math.min(maxPx / Math.max(fr.L, H), Math.max(native, nativeV) || 14);
   const W = Math.max(8, Math.round(fr.L * ppm)), Hh = Math.max(8, Math.round(H * ppm));
   const src = img.data, sw = img.width, sh = img.height;
   const out = new ImageData(W, Hh);
@@ -54,6 +60,9 @@ export function faceAreaPx(F, pi, r, face) {
 /* اكتشاف المناطق: الواجهة شبكة خلايا (نحو نصف متر)، لون كل خلية وملمسها، ثم تقسيم إلى مجموعتين (k-means)،
    والمنطقة هي المجموعة الأفتح والأقل تفاصيل (كسوة مصمتة) ما لم تغطّ الواجهة كلها تقريبًا. bias من ‎-1 إلى 1 = الحساسية */
 export function detectZones(R, bias = 0, cellM = 0.5) {
+  // a face too small to be in metres (a relative study): its sizes in thirtieths of it
+  const un = Math.max(R.L, R.Hm) >= 6 ? 1 : Math.max(R.L, R.Hm) / 30;
+  cellM *= un;
   const cs = Math.max(2, Math.round(R.ppm * cellM)), nx = Math.floor(R.W / cs), ny = Math.floor(R.H / cs);
   if (nx < 3 || ny < 3) return { zones: [], grid: null };
   const d = R.img.data, F = [], valid = new Uint8Array(nx * ny);
@@ -117,7 +126,7 @@ export function detectZones(R, bias = 0, cellM = 0.5) {
     for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { let v = grow ? 0 : 1; for (let u = -r; u <= r; u++) { const Y = y + u; if (Y < 0 || Y >= ny) continue; const c = a[Y * nx + x]; if (grow ? c : !c) { v = grow ? 1 : 0; break; } } b[y * nx + x] = v; }
     return b;
   };
-  const rc = Math.max(1, Math.round(1.6 / cellM));
+  const rc = Math.max(1, Math.round(1.6 * un / cellM));
   cell = morph(morph(cell, rc, true), rc, false);
   for (let i = 0; i < cell.length; i++) if (!valid[i]) cell[i] = 0;
   const total = idx.length; let on = 0; for (let i = 0; i < cell.length; i++) on += cell[i];
@@ -130,7 +139,7 @@ export function detectZones(R, bias = 0, cellM = 0.5) {
     while (st.length) { const c = st.pop(); comp.push(c); const x = c % nx, y = (c / nx) | 0; for (const [X, Y] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) { if (X < 0 || Y < 0 || X >= nx || Y >= ny) continue; const k = Y * nx + X; if (cell[k] && !seen[k]) { seen[k] = 1; st.push(k); } } }
     if (comp.length < total * 0.03) continue;
     const poly = outline(comp, nx, ny).map(([x, y]) => [x * cs / R.ppm, R.Hm - y * cs / R.ppm]);
-    const simp = simplify(poly, Math.max(0.9, cellM * 2)).map(([u, v]) => [snapE(Math.max(0, Math.min(R.L, u)), R.L, cellM), snapE(Math.max(0, Math.min(R.Hm, v)), R.Hm, cellM)]);
+    const simp = simplify(poly, Math.max(0.9 * un, cellM * 2)).map(([u, v]) => [snapE(Math.max(0, Math.min(R.L, u)), R.L, cellM), snapE(Math.max(0, Math.min(R.Hm, v)), R.Hm, cellM)]);
     if (simp.length >= 3) zones.push(simp);
   }
   return { zones, grid: { nx, ny, cs, cell }, zoneColor: C[Z], otherColor: C[1 - Z], sep: dist(C[0], C[1]) / (spread || 1) };
@@ -164,7 +173,8 @@ export function simplify(P, tol) {
 }
 
 /* الأدوار والفتحات: تكرار الخطوط الأفقية (الأدوار) والرأسية (الفتحات) في الواجهة المستوية بالارتباط الذاتي */
-export function detectRhythm(R) {
+// rel: the face's size is not in metres (a relative study): floors from 3 to 60 and bays from 2 to 40, by the pixels
+export function detectRhythm(R, rel = false) {
   const { W, H, ppm } = R, d = R.img.data, lum = (x, y) => { const o = 4 * (y * W + x); return d[o + 3] ? 0.3 * d[o] + 0.59 * d[o + 1] + 0.11 * d[o + 2] : null; };
   const rows = new Float64Array(H), cols = new Float64Array(W);
   for (let y = 1; y < H; y++) for (let x = 1; x < W; x++) {
@@ -178,7 +188,7 @@ export function detectRhythm(R) {
     for (let lag = Math.max(2, Math.round(lo)); lag <= Math.min(n / 2, Math.round(hi)); lag++) { let c = 0; for (let i = 0; i + lag < n; i++) c += s[i] * s[i + lag]; c /= e0; if (c > best) { best = c; bl = lag; } }
     return bl ? { lag: bl, conf: best } : null;
   };
-  const fl = period(rows, 2.6 * ppm, 6 * ppm), by = period(cols, 1.0 * ppm, 9 * ppm);
+  const fl = rel ? period(rows, H / 60, H / 2.5) : period(rows, 2.6 * ppm, 6 * ppm), by = rel ? period(cols, W / 40, W / 2) : period(cols, 1.0 * ppm, 9 * ppm);
   return {
     floorH: fl ? fl.lag / ppm : null, floors: fl ? Math.max(1, Math.round(R.Hm / (fl.lag / ppm))) : null, floorConf: fl?.conf || 0,
     bay: by ? by.lag / ppm : null, bays: by ? Math.max(1, Math.round(R.L / (by.lag / ppm))) : null, bayConf: by?.conf || 0,
