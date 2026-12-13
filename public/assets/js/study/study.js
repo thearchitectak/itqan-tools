@@ -135,7 +135,7 @@ export async function renderStudy(root) {
       }
       const ref = res.reduce((m, r) => r.ps.length > m.ps.length ? r : m, res[0]);
       if (!ref.ps.length) throw new Error('لم يُعثر على مبنى واضح في الصور: جرّب صورة يظهر فيها المبنى كاملًا أمام السماء، أو حدّد يدويًا.');
-      S.parts = [];
+      S.parts = []; S.known = []; S.res = null;
       const ids = {};
       ref.ps.forEach((q, i) => { const pt = addPart({ name: i === 0 ? 'الكتلة الرئيسية' : 'كتلة ' + (i + 1), main: i === 0 }); ids[q.j] = pt.id; });
       ref.ps.forEach((q) => { if (q.on >= 0 && ids[q.on]) S.parts.find(x => x.id === ids[q.j]).on = ids[q.on]; });
@@ -460,7 +460,8 @@ export async function renderStudy(root) {
   function compute() {
     const parts = S.parts.map(p => ({ id: p.id, kind: p.kind, main: p.main, on: p.on || null, est: { ...p.est } }));
     const photos = S.photos.filter(p => p.view !== 'detail').map(p => ({ id: p.id, w: p.w, h: p.h, marks: p.marks.filter(m => (BLOCKISH.includes(kindOf(m.part)) ? m.edges.filter(e => e.b && e.t).length >= 2 : m.pts?.length === 3)).map(m => ({ part: m.part, kind: kindOf(m.part), edges: m.edges.filter(e => e.b && e.t), faces: m.faces, pts: m.pts, occB: !!m.occB || !!S.parts.find(q => q.id === m.part)?.on })) }));
-    const st = { parts, photos, known: S.known.filter(k => k.value > 0) };
+    // (a size of a mass no longer in the study does not count)
+    const st = { parts, photos, known: S.known.filter(k => k.value > 0 && S.parts.some(p => p.id === k.part)) };
     let F = fuse(st);
     if (F.parts.length) { try { refine(st, F); } catch (e) { console.warn(e); } }
     // خطأ كل كتلة في كل صورة: النقاط التي لا تتفق مع بقية النقاط
