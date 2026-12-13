@@ -291,7 +291,9 @@ export function analyzeDepth(D0, W, H, opt = {}) {
     // the near corner's top: each face's roof line, from its outer top corner along the tops of the columns nearest
     // it (a mass set back above covers the others), met with the corner's edge
     if (edges.length === 3) {
-      const colTop = (x) => { x = Math.round(x); let y = Math.round((p.r0 + p.r1) / 2); if (x < 0 || x >= W || !p.inC[y * W + x]) return null; while (y > 0 && p.inC[(y - 1) * W + x]) y--; return y; };
+      // a column's top, within reach of this mass only: a column that runs on into a mass above is covered (null)
+      const reach = Math.max(3, Math.round((p.r1 - p.r0) * 0.6)), yLim = Math.max(0, p.r0 - reach);
+      const colTop = (x) => { x = Math.round(x); let y = Math.round((p.r0 + p.r1) / 2); if (x < 0 || x >= W || !p.inC[y * W + x]) return null; while (y > yLim && p.inC[(y - 1) * W + x]) y--; return y <= yLim + 1 ? null : y; };
       const xc = (y) => xs[1].a + xs[1].b * y;
       const face = (o, sgn) => {
         const x0 = o.t[0], span = xc(o.t[1]) - x0, sl = [];
@@ -305,7 +307,8 @@ export function analyzeDepth(D0, W, H, opt = {}) {
       let yt = null;
       if (A && B) yt = Math.abs(A.y - B.y) < 0.05 * (edges[1].b[1] - A.y) ? (A.y + B.y) / 2 : (A.mad <= B.mad ? A.y : B.y);
       else if (A || B) yt = (A || B).y;
-      if (yt != null && yt < edges[1].b[1] - 3) edges[1].t = [xc(yt), yt];
+      // only a top the mass can have: over its foot, and not far above its band
+      if (yt != null && yt < edges[1].b[1] - 3 && yt >= yLim) edges[1].t = [xc(yt), yt];
     }
     out.push({ edges, box: [p.c0, p.r0, p.c1, p.r1], area: (p.c1 - p.c0 + 1) * (p.r1 - p.r0 + 1), on: -1, comp: p.comp });
   }
