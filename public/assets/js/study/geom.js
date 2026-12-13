@@ -66,7 +66,9 @@ export function solveCamera(photo, mainId) {
     (m.faces || []).forEach((f, i) => {
       const e0 = m.edges[i], e1 = m.edges[i + 1]; if (!e0 || !e1) return;
       const L = (f === 'front' || f === 'back') ? hx : (f === 'left' || f === 'right') ? hy : null; if (!L) return;
-      if (e0.b && e1.b) L.push([e0.b, e1.b]);
+      // a mass standing on another: its foot is hidden behind the roof edge under it (m.occB), so its foot line is not a
+      // line of the building
+      if (e0.b && e1.b && !m.occB) L.push([e0.b, e1.b]);
       if (e0.t && e1.t) L.push([e0.t, e1.t]);
     });
   }
@@ -215,8 +217,10 @@ export function fuse(study) {
     const hu = x.meas[main.id].box.h;
     if (Hm) x.s = Hm / hu;
     else if (estH && hu) { x.s = estH / hu; x.estScale = true; }
+    // nothing known at all: the camera at eye height (1.6 m, the unit of the camera's frame is its height)
+    else { x.s = 1.6; x.estScale = true; x.eye = true; }
   }
-  if (!scaled) notes.push({ msg: estH ? 'لا يوجد مقاس معروف: المقاسات من الارتفاع المقدّر للكتلة الرئيسية، أدخل مقاسًا واحدًا لتصبح حقيقية' : 'أدخل مقاسًا واحدًا معروفًا لتحويل القياس إلى أمتار', need: 'known' });
+  if (!scaled) notes.push({ msg: estH ? 'لا يوجد مقاس معروف: المقاسات من الارتفاع المقدّر للكتلة الرئيسية، أدخل مقاسًا واحدًا لتصبح حقيقية' : 'لا يوجد مقاس معروف: المقاسات تقديرية على أن الصورة التُقطت من ارتفاع العين (1.6 م)، أدخل مقاسًا واحدًا لتصبح حقيقية', need: 'known' });
   // ٣) الأبعاد المدمجة
   const res = {};
   for (const p of order) {
@@ -314,7 +318,8 @@ export function refine(study, F, iters = 25) {
   });
   if (obs.length < 8) return F;
   const mainI = bi[F.mainId];
-  const zOf = (x, id) => { const p = byId[id]; if (!p?.on || bi[p.on] == null) return 0; return zOf(x, p.on) + x[bi[p.on] * 5 + 2]; };
+  // ارتفاع قاعدة الكتلة من الكتل التي تحتها (حلقة خاطئة في «تقف على» لا تُدخل في دوران بلا نهاية)
+  const zOf = (x, id, dep = 0) => { const p = byId[id]; if (dep > 12 || !p?.on || bi[p.on] == null) return 0; return zOf(x, p.on, dep + 1) + x[bi[p.on] * 5 + 2]; };
   const ids = blocks.map(p => p.id);
   const resid = (x) => {
     const r = [];
@@ -359,7 +364,7 @@ export function refine(study, F, iters = 25) {
   const bad = blocks.some((p, i) => [0, 1, 2].some(j => !(x[i * 5 + j] > 0.3) || x[i * 5 + j] > ext0 * 4) || Math.abs(x[i * 5 + 3]) > ext0 * 3 || Math.abs(x[i * 5 + 4]) > ext0 * 3);
   if (bad) { F.refined = false; F.notes.push({ msg: 'نقاط بعض الكتل متناقضة فلم يكتمل التحسين الشامل: راجع النقاط المظللة بالأحمر في «تحديد الأركان».' }); return F; }
   blocks.forEach((p, i) => { p.w = x[i * 5]; p.d = x[i * 5 + 1]; p.h = x[i * 5 + 2]; if (p.id !== F.mainId) { p.cx = x[i * 5 + 3]; p.cy = x[i * 5 + 4]; } });
-  for (const p of F.parts) { const sp = byId[p.id]; if (sp?.on) { const par = F.parts.find(q => q.id === sp.on); if (par) p.z0 = (par.z0 || 0) + (par.h || 0); } }
+  for (let pass = 0; pass < 4; pass++) for (const p of F.parts) { const sp = byId[p.id]; if (sp?.on && sp.on !== p.id) { const par = F.parts.find(q => q.id === sp.on); if (par) p.z0 = (par.z0 || 0) + (par.h || 0); } }
   const rr = resid(x).slice(0, obs.length * 2);
   F.rmsPx = Math.sqrt(rr.reduce((s, v) => s + v * v, 0) / Math.max(1, rr.length / 2));
   F.refined = true;

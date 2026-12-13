@@ -1011,3 +1011,12 @@ iframe.service-frame { width: 100%; min-height: 75vh; border: 1px solid var(--li
 .bs-face canvas { border-radius:8px; cursor:crosshair; touch-action:none; background:#f1f5f9 }
 .bs-zlist { display:grid; gap:4px; width:100% } .bs-zlist select { width:auto } .bs-zlist input { width:70px }
 .bs-zn { background:#ea580c; color:#fff; border-radius:50%; width:20px; height:20px; display:inline-grid; place-items:center; font-size:12px }
+.bs-flip { display:inline-flex; transform:scaleX(-1) }
+/* دراسة المبنى: طرق التحليل */
+.bs-methods { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 10px; }
+.bs-method { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; background: var(--card); }
+.bs-method-h { display: flex; align-items: center; gap: 8px; color: var(--primary); }
+.bs-method-h b { color: var(--ink); }
+.bs-method p { margin: 0; font-size: .9em; line-height: 1.6; }
+.bs-method .bs-steps-list { margin: 0; padding-inline-start: 18px; font-size: .88em; line-height: 1.7; }
+.bs-method .bs-row { margin-top: auto; flex-wrap: wrap; }

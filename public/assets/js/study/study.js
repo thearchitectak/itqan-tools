@@ -4,6 +4,7 @@ import { h, ico, toast, download, trackUse, field, select } from '../ui.js';
 import { aiPicker, canvasToPayload, AiError, aiStatus } from '../ai-tools.js';
 import { fuse, refine, projectModel, cornerNames } from './geom.js';
 import { STUDY_PROMPT } from './prompt.js';
+import { estimateDepth, analyzeDepth } from './depth.js';
 import { rectify, faceAreaPx, detectZones, detectRhythm, sameColor } from './facade.js';
 
 const SK = 'itq-study';
@@ -41,7 +42,14 @@ export async function renderStudy(root) {
   }
   function paint() {
     body.innerHTML = '';
-    ({ photos: pPhotos, parts: pParts, mark: pMark, result: pResult, facades: pFacades, export: pExport })[step]();
+    try { ({ photos: pPhotos, parts: pParts, mark: pMark, result: pResult, facades: pFacades, export: pExport })[step](); }
+    catch (e) {
+      // خطأ في خطوة لا يترك الصفحة فارغة: رسالته ظاهرة، وما سبقه محفوظ
+      console.error(e);
+      body.append(h('div', { class: 'note' }, h('b', {}, 'تعذّر عرض هذه الخطوة بسبب خطأ في الحساب. '), 'بياناتك محفوظة؛ ارجع إلى «تحديد الأركان» وراجع النقاط، أو أرسل هذه الرسالة لإصلاحها:',
+        h('pre', { class: 'bs-pre' }, String(e && e.stack || e).split('\n').slice(0, 4).join('\n'))),
+        h('div', { class: 'bs-row' }, h('button', { class: 'btn light', onclick: () => go('mark') }, ico('arrow-right', 16), 'تحديد الأركان')));
+    }
   }
 
   /* ---------- ١) الصور ---------- */
@@ -68,10 +76,17 @@ export async function renderStudy(root) {
     const cp = h('button', { class: 'btn light', onclick: async () => { try { await navigator.clipboard.writeText(STUDY_PROMPT); toast('نُسخ البرومت: الصقه في ChatGPT أو غيره مع صور المبنى، ثم انسخ الرد كاملًا والصقه في «ألصق تحليلًا جاهزًا».'); } catch { download(STUDY_PROMPT, 'ITQ_building_prompt.txt', 'text/plain'); } } }, ico('copy', 16), 'انسخ البرومت');
     const paste = h('button', { class: 'btn light', disabled: !S.photos.length, onclick: pasteDialog }, ico('clipboard-list', 16), 'ألصق تحليلًا جاهزًا (من ChatGPT مثلًا)');
     const manual = h('button', { class: 'btn light', disabled: !S.photos.length, onclick: () => { if (!S.parts.length) addPart({ main: true, name: 'الكتلة الرئيسية' }); go('parts'); } }, ico('pencil', 16), 'أكمل يدويًا دون ذكاء اصطناعي');
-    const ext = h('div', { class: 'bs-card' }, h('b', {}, 'التحليل بمحرك ذكاء اصطناعي خارجي (ChatGPT وغيره)'),
-      h('ol', { class: 'bs-steps-list' }, h('li', {}, 'اضغط «انسخ البرومت».'), h('li', {}, 'في المحرك: أرفق صور المبنى نفسه (من زوايا مختلفة، وصورتان لركنين متقابلين أفضل)، والصق البرومت، وأرسله.'), h('li', {}, 'انسخ الرد كاملًا، ثم ارفع هنا الصور نفسها بالترتيب نفسه، واضغط «ألصق تحليلًا جاهزًا».'), h('li', {}, 'في «تحديد الأركان» اضغط «التقط الأركان لكل النقاط»، واسحب أي نقطة حمراء إلى ركنها الحقيقي.')),
-      h('div', { class: 'bs-row' }, cp));
-    body.append(...[h('div', { class: 'bs-row' }, h('span', { class: 'spacer' }), open, ld), ext, S.pending?.length ? h('div', { class: 'note' }, 'بانتظار صور الدراسة المحفوظة: ' + S.pending.map(p => p.name).join('، ')) : null, dz, grid, S.photos.length ? h('div', { class: 'bs-card' }, picker.el, h('div', { class: 'bs-row' }, aiBtn, paste, manual)) : null, S.ai?.notes ? h('div', { class: 'note' }, S.ai.notes) : null].filter(Boolean));
+    const local = h('button', { class: 'btn light', disabled: !S.photos.length, title: 'يقدّر عمق كل صورة على جهازك (يُحمَّل نموذج صغير مرة واحدة)، ثم يفصل الكتل ويحدد أركانها لتراجعها.' }, ico('cpu', 16), 'حلّل على جهازي دون اشتراك');
+    local.onclick = () => analyseLocal(local);
+    // طرق التحليل كلها في مكان واحد؛ كل طريقة تنتهي إلى الكتل وأركانها، ثم المراجعة والتعديل اليدوي
+    const method = (icn, title, desc, ...ctl) => h('div', { class: 'bs-method' }, h('div', { class: 'bs-method-h' }, ico(icn, 20), h('b', {}, title)), h('p', { class: 'muted' }, desc), ...ctl);
+    const methods = S.photos.length ? h('div', { class: 'bs-card' }, h('b', {}, 'اختر طريقة التحليل'), h('div', { class: 'bs-methods' },
+      method('wand-sparkles', 'ذكاء اصطناعي في الموقع', 'أدق تفكيك للطراز والكتل والسقوف من الصور، ويقترح المقاسات. يحتاج رصيد التحليل في الموقع.', picker.el, h('div', { class: 'bs-row' }, aiBtn)),
+      method('cpu', 'على جهازي دون اشتراك', 'يقدّر عمق كل صورة داخل متصفحك (نموذج صغير يُحمَّل مرة واحدة)، ثم يفصل الكتل ويحدد أركانها. الأنسب لصورة واضحة يظهر فيها المبنى كاملًا أمام السماء.', h('div', { class: 'bs-row' }, local)),
+      method('clipboard-list', 'محرك خارجي (ChatGPT وغيره)', 'لمن عنده اشتراك في محرك آخر.', h('ol', { class: 'bs-steps-list' }, h('li', {}, 'اضغط «انسخ البرومت».'), h('li', {}, 'في المحرك: أرفق صور المبنى نفسه، والصق البرومت، وأرسله.'), h('li', {}, 'انسخ الرد كاملًا، ثم اضغط «ألصق تحليلًا جاهزًا» هنا والصور نفسها مرفوعة بالترتيب نفسه.')), h('div', { class: 'bs-row' }, cp, paste)),
+      method('box', 'مولّد ثلاثي الأبعاد على جهازك (Hunyuan3D)', 'لمن عنده كرت شاشة NVIDIA بذاكرة 8 جيجابايت: يصنع مجسمًا كاملًا من صورة، ويحوّله البلجن إلى كتل ITQ مباشرة.', h('ol', { class: 'bs-steps-list' }, h('li', {}, 'شغّل ', h('bdi', { dir: 'ltr' }, 'Hunyuan3D'), ' بوضع ', h('bdi', { dir: 'ltr' }, 'API 2.0'), '.'), h('li', {}, 'في الماكس افتح أداة ', h('bdi', { dir: 'ltr' }, 'Building from a description file'), '، واكتب الارتفاع الحقيقي للمبنى، ثم اضغط ', h('bdi', { dir: 'ltr' }, 'A photo into a building'), '.'), h('li', {}, 'أو صدّر المجسم من أي مولّد (GLB أو OBJ) واضغط ', h('bdi', { dir: 'ltr' }, 'Import a mesh file and rebuild'), '.'))),
+      method('pencil', 'يدويًا', 'تحدد الكتل وأركانها بنفسك على الصور.', h('div', { class: 'bs-row' }, manual)))) : null;
+    body.append(...[h('div', { class: 'bs-row' }, h('span', { class: 'spacer' }), open, ld), S.pending?.length ? h('div', { class: 'note' }, 'بانتظار صور الدراسة المحفوظة: ' + S.pending.map(p => p.name).join('، ')) : null, dz, grid, methods, S.ai?.notes ? h('div', { class: 'note' }, S.ai.notes) : null].filter(Boolean));
   }
   async function addPhoto(file) {
     const url = URL.createObjectURL(file);
@@ -97,6 +112,49 @@ export async function renderStudy(root) {
       toast('تم التحليل: راجع الكتل ثم اضبط الأركان على الصور.');
       go('parts');
     } catch (e) { toast(e.message, true); }
+    finally { btn.disabled = false; btn.innerHTML = old; }
+  }
+  /* التحليل المحلي: عمق كل صورة على الجهاز، ثم الكتل وأركانها منه (depth.js). الكتل من الصورة التي ظهر فيها أكثرها،
+     ثم تُطابق كتل الصور الأخرى بها بترتيبها: الطبقة (ما تقف عليه) ثم المساحة. */
+  async function analyseLocal(btn) {
+    const used = S.photos.filter(p => p.view !== 'detail');
+    if (!used.length) { toast('أضف صورة للمبنى (غير التفصيلات القريبة).', true); return; }
+    if (S.parts.length && S.photos.some(p => p.marks.length) && !confirm('سيحل التحليل المحلي محل الكتل والعلامات الحالية. أتابع؟')) return;
+    btn.disabled = true; const old = btn.innerHTML;
+    try {
+      const res = [];
+      for (const [i, p] of used.entries()) {
+        btn.textContent = `تقدير العمق: الصورة ${i + 1} من ${used.length}…`;
+        const d = await estimateDepth(p.url, (f) => { btn.textContent = `تحميل نموذج العمق (مرة واحدة)… ${Math.round(f * 100)}٪`; });
+        const a = analyzeDepth(d.D, d.W, d.H);
+        const kx = p.w / d.W, ky = p.h / d.H;
+        const lv = (q, seen = 0) => q.on < 0 || seen > 8 ? 0 : 1 + lv(a.parts[q.on], seen + 1);
+        const ps = a.parts.map((q, j) => ({ j, on: q.on, level: lv(q), area: q.area, edges: q.edges.map(e => ({ b: [e.b[0] * kx, e.b[1] * ky], t: [e.t[0] * kx, e.t[1] * ky] })) }));
+        ps.sort((x, y) => x.level - y.level || y.area - x.area);
+        res.push({ p, ps });
+      }
+      const ref = res.reduce((m, r) => r.ps.length > m.ps.length ? r : m, res[0]);
+      if (!ref.ps.length) throw new Error('لم يُعثر على مبنى واضح في الصور: جرّب صورة يظهر فيها المبنى كاملًا أمام السماء، أو حدّد يدويًا.');
+      S.parts = [];
+      const ids = {};
+      ref.ps.forEach((q, i) => { const pt = addPart({ name: i === 0 ? 'الكتلة الرئيسية' : 'كتلة ' + (i + 1), main: i === 0 }); ids[q.j] = pt.id; });
+      ref.ps.forEach((q) => { if (q.on >= 0 && ids[q.on]) S.parts.find(x => x.id === ids[q.j]).on = ids[q.on]; });
+      const order = ref.ps.map(q => ids[q.j]);
+      for (const r of res) {
+        r.p.marks = [];
+        r.ps.forEach((q, i) => {
+          // the same layer and rank as in the reference photo
+          const same = ref.ps.filter(x => x.level === q.level), mine = r.ps.filter(x => x.level === q.level), k = mine.indexOf(q);
+          const pid = r === ref ? order[i] : (same[k] ? ids[same[k].j] : null);
+          if (!pid) return;
+          const mk = { part: pid, edges: q.edges.slice(0, 3), faces: facesFor(r.p, Math.min(3, q.edges.length)), occB: q.on >= 0 };
+          sanitizeMark(mk, r.p); r.p.marks.push(mk);
+        });
+      }
+      save();
+      toast(`وُجدت ${S.parts.length} كتلة. راجعها، ثم في «تحديد الأركان» اضغط «التقط الأركان لكل النقاط» واسحب ما يلزم، وأدخل مقاسًا حقيقيًا واحدًا على الأقل (ارتفاع المبنى مثلًا).`);
+      go('parts');
+    } catch (e) { toast((e && e.message) || 'تعذّر التحليل المحلي.', true); }
     finally { btn.disabled = false; btn.innerHTML = old; }
   }
   // تحليل جاهز من خارج الموقع: يُلصق نصه (يُنظَّف مما يضيفه النسخ من المحررات)
@@ -195,7 +253,8 @@ export async function renderStudy(root) {
     const kind = select(KINDS, p.kind); kind.onchange = () => { p.kind = kind.value; save(); paint(); };
     const roof = select(ROOFS, p.roof); roof.onchange = () => { p.roof = roof.value; save(); paint(); };
     const fac = select([['', 'حسب الطراز'], ...FACADES], p.facade); fac.onchange = () => { p.facade = fac.value ? +fac.value : ''; save(); };
-    const on = select([['', 'الأرض'], ...S.parts.filter(q => q.id !== p.id).map(q => [q.id, q.name])], p.on || ''); on.onchange = () => { p.on = on.value; save(); };
+    const above = (q, d = 0) => d < 12 && !!q?.on && (q.on === p.id || above(S.parts.find(x => x.id === q.on), d + 1));
+    const on = select([['', 'الأرض'], ...S.parts.filter(q => q.id !== p.id && !above(q)).map(q => [q.id, q.name])], p.on || ''); on.onchange = () => { p.on = on.value; save(); };
     const nm = h('input', { class: 'input bs-name', value: p.name }); nm.oninput = () => { p.name = nm.value; save(); };
     const mainR = h('input', { type: 'radio', name: 'bs-main', checked: p.main }); mainR.onchange = () => { S.parts.forEach(q => q.main = q === p); save(); };
     const isB = BLOCKISH.includes(p.kind);
@@ -253,6 +312,14 @@ export async function renderStudy(root) {
     const wrap = h('div', { class: 'bs-canvas' }), cv = h('canvas'); wrap.append(cv);
     const help = h('div', { class: 'bs-help' });
     const mk = () => cur.marks.find(m => m.part === curPart.id);
+    const snapShot = () => JSON.stringify(cur.marks);
+    function pushHist() { cur.hist.push(snapShot()); if (cur.hist.length > 150) cur.hist.shift(); cur.redo = []; updHist(); }
+    function stepHist(dir) {
+      const from = dir < 0 ? cur.hist : cur.redo, to = dir < 0 ? cur.redo : cur.hist;
+      if (!from.length) return;
+      to.push(snapShot()); cur.marks = JSON.parse(from.pop());
+      drag = null; draw(); paintFaces(); save(); updHist();
+    }
     const isB = () => BLOCKISH.includes(curPart.kind);
     const setHelp = () => help.innerHTML = isB()
       ? '<b>الكتلة:</b> انقر <b>أسفل</b> ثم <b>أعلى</b> كل ركن رأسي ظاهر، من اليسار إلى اليمين. الركن المخفي خلف شيء: ضع نقطته حيث يقع امتداده. اسحب أي نقطة لضبطها (نقطة أي كتلة: تصير كتلتها هي المختارة)، والعجلة للتكبير، والزر الأيمن أو المسافة + السحب للتحريك.'
@@ -262,17 +329,22 @@ export async function renderStudy(root) {
     const paintFaces = () => {
       faceRow.innerHTML = ''; const m = mk(); if (!m || curPart.kind !== 'block' || m.edges.length < 2) return;
       faceRow.append(h('span', { class: 'muted' }, 'الأوجه بين الأركان (من اليسار):'));
-      m.faces.forEach((f, i) => { const s = select(Object.entries(FACE_AR), f); s.onchange = () => { m.faces[i] = s.value; draw(); save(); }; faceRow.append(s); });
+      m.faces.forEach((f, i) => { const s = select(Object.entries(FACE_AR), f); s.onchange = () => { pushHist(); m.faces[i] = s.value; draw(); save(); }; faceRow.append(s); });
     };
-    const clr = h('button', { class: 'btn ghost sm', onclick: () => { cur.marks = cur.marks.filter(m => m.part !== curPart.id); paint(); save(); } }, ico('eraser', 14), 'امسح أركان هذه الكتلة في هذه الصورة');
+    const clr = h('button', { class: 'btn ghost sm', onclick: () => { pushHist(); cur.marks = cur.marks.filter(m => m.part !== curPart.id); draw(); paintFaces(); save(); } }, ico('eraser', 14), 'امسح أركان هذه الكتلة في هذه الصورة');
     const snapChk = h('input', { type: 'checkbox', checked: snapOn }); snapChk.onchange = () => snapOn = snapChk.checked;
     const snapAll = h('button', { class: 'btn ghost sm', title: 'ينقل كل نقطة في هذه الصورة إلى أقرب ركن حقيقي حولها (مفيد بعد التحليل الآلي)', onclick: () => {
       const rad = Math.max(cur.w, cur.h) * 0.02;
+      pushHist();
       for (const m of cur.marks) { for (const e of m.edges) for (const k of ['b', 't']) if (e[k]) e[k] = snapCorner(cur, e[k], rad); m.pts = (m.pts || []).map(q => snapCorner(cur, q, rad)); }
       draw(); save(); toast('نُقلت النقاط إلى أقرب الأركان؛ راجع أي نقطة انتقلت إلى غير مكانها.');
     } }, ico('crosshair', 14), 'التقط الأركان لكل النقاط');
-    const undo = h('button', { class: 'btn ghost sm', onclick: () => { const m = mk(); if (!m) return; if (isB()) { const e = m.edges[m.edges.length - 1]; if (e?.t) e.t = null; else m.edges.pop(); m.faces = curPart.kind === 'block' ? facesFor(cur, m.edges.length) : []; } else m.pts.pop(); draw(); paintFaces(); save(); } }, ico('undo-2', 14), 'تراجع');
-    body.append(h('div', { class: 'bs-card' }, phSel, ptSel), help, wrap, h('div', { class: 'bs-row' }, faceRow, h('span', { class: 'spacer' }), h('label', { class: 'check', title: 'النقطة تقفز إلى أقرب ركن حقيقي في الصورة (اضغط Alt مع النقر لإيقافه مؤقتًا)' }, snapChk, 'التقاط الأركان'), snapAll, undo, clr),
+    // التراجع والتقدّم: كل تغيير في علامات الصورة يُحفظ قبله
+    cur.hist = cur.hist || []; cur.redo = cur.redo || [];
+    const undo = h('button', { class: 'btn ghost sm', title: 'Ctrl+Z', onclick: () => stepHist(-1) }, ico('undo-2', 14), 'تراجع');
+    const redo = h('button', { class: 'btn ghost sm', title: 'Ctrl+Y', onclick: () => stepHist(1) }, h('span', { class: 'bs-flip' }, ico('undo-2', 14)), 'تقدّم');
+    const updHist = () => { undo.disabled = !cur.hist.length; redo.disabled = !cur.redo.length; };
+    body.append(h('div', { class: 'bs-card' }, phSel, ptSel), help, wrap, h('div', { class: 'bs-row' }, faceRow, h('span', { class: 'spacer' }), h('label', { class: 'check', title: 'النقطة تقفز إلى أقرب ركن حقيقي في الصورة (اضغط Alt مع النقر لإيقافه مؤقتًا)' }, snapChk, 'التقاط الأركان'), snapAll, undo, redo, clr),
       h('div', { class: 'bs-row' }, h('span', { class: 'spacer' }), h('button', { class: 'btn primary', onclick: () => go('result') }, 'احسب المقاسات والتطابق', ico('arrow-left', 16))));
     // الرسم والتفاعل
     const ctx = cv.getContext('2d');
@@ -334,9 +406,10 @@ export async function renderStudy(root) {
       cv.setPointerCapture(e.pointerId);
       if (e.button === 2 || e.button === 1 || space) { pan = [e.clientX, e.clientY, OX, OY]; return; }
       const q = toImg(e), hit = near(q, true);
-      if (hit) { if (hitPart && hitPart !== curPart.id) selectPart(hitPart); drag = hit; draw(); return; }
+      if (hit) { if (hitPart && hitPart !== curPart.id) selectPart(hitPart); pushHist(); drag = hit; draw(); return; }
       if (q[0] < 0 || q[1] < 0 || q[0] > cur.w || q[1] > cur.h) return;
       if (snapOn && !e.altKey) { const s2 = snapCorner(cur, q, 10 / Z); q[0] = s2[0]; q[1] = s2[1]; }
+      pushHist();
       let m = mk();
       if (!m) { m = { part: curPart.id, edges: [], faces: [], pts: [] }; cur.marks.push(m); }
       if (isB()) {
@@ -355,7 +428,13 @@ export async function renderStudy(root) {
     };
     cv.onpointerup = (e) => { if (drag) { if (snapOn && !e.altKey) { const s2 = snapCorner(cur, drag, 8 / Z); drag[0] = s2[0]; drag[1] = s2[1]; draw(); } save(); } drag = null; pan = null; };
     cv.onwheel = (e) => { e.preventDefault(); const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, k = e.deltaY < 0 ? 1.2 : 1 / 1.2; OX = mx - (mx - OX) * k; OY = my - (my - OY) * k; Z *= k; draw(); };
-    const kd = (e) => { if (e.code === 'Space' && document.activeElement === document.body) { space = true; e.preventDefault(); } }, ku = (e) => { if (e.code === 'Space') space = false; };
+    const kd = (e) => {
+      if (!cv.isConnected) { window.removeEventListener('keydown', kd); return; }
+      if (e.code === 'Space' && document.activeElement === document.body) { space = true; e.preventDefault(); }
+      const inField = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '');
+      if (!inField && (e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); stepHist(e.shiftKey ? 1 : -1); }
+      if (!inField && (e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y')) { e.preventDefault(); stepHist(1); }
+    }, ku = (e) => { if (e.code === 'Space') space = false; };
     window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
     requestAnimationFrame(() => { fit(); draw(); paintFaces(); });
     const ro = new ResizeObserver(() => { fit(); draw(); }); ro.observe(wrap);
@@ -380,7 +459,7 @@ export async function renderStudy(root) {
   /* ---------- ٤) النتيجة ---------- */
   function compute() {
     const parts = S.parts.map(p => ({ id: p.id, kind: p.kind, main: p.main, on: p.on || null, est: { ...p.est } }));
-    const photos = S.photos.filter(p => p.view !== 'detail').map(p => ({ id: p.id, w: p.w, h: p.h, marks: p.marks.filter(m => (BLOCKISH.includes(kindOf(m.part)) ? m.edges.filter(e => e.b && e.t).length >= 2 : m.pts?.length === 3)).map(m => ({ part: m.part, kind: kindOf(m.part), edges: m.edges.filter(e => e.b && e.t), faces: m.faces, pts: m.pts })) }));
+    const photos = S.photos.filter(p => p.view !== 'detail').map(p => ({ id: p.id, w: p.w, h: p.h, marks: p.marks.filter(m => (BLOCKISH.includes(kindOf(m.part)) ? m.edges.filter(e => e.b && e.t).length >= 2 : m.pts?.length === 3)).map(m => ({ part: m.part, kind: kindOf(m.part), edges: m.edges.filter(e => e.b && e.t), faces: m.faces, pts: m.pts, occB: !!m.occB || !!S.parts.find(q => q.id === m.part)?.on })) }));
     const st = { parts, photos, known: S.known.filter(k => k.value > 0) };
     let F = fuse(st);
     if (F.parts.length) { try { refine(st, F); } catch (e) { console.warn(e); } }
