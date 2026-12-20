@@ -230,6 +230,7 @@ async function renderTool(id) {
     else if (id === 'viz') { const m = await import('./vz/studio.js'); body.innerHTML = ''; await m.renderViz(body); }
     else if (id === 'remove-watermark') { const m = await import('./pdfclean/ui.js'); body.innerHTML = ''; m.renderWatermark(body); }
     else if (id === 'building-study') { const m = await import('./study/study.js'); body.innerHTML = ''; await m.renderStudy(body); }
+    else if (id === 'panorama') { const m = await import('./pano/pano.js'); body.innerHTML = ''; await m.renderPanorama(body); }
     else if (id === 'massing') { const m = await import('./massing/massing.js'); body.innerHTML = ''; await m.renderMassing(body); }
     else if (id === 'typing') { const m = await import('./typing/typing.js'); body.innerHTML = ''; m.renderTyping(body); }
     else if (id === 'omr') { const m = await import('./omr/omr.js'); body.innerHTML = ''; m.renderOmr(body, t); }

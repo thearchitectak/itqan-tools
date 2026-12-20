@@ -1059,3 +1059,17 @@ iframe.service-frame { width: 100%; min-height: 75vh; border: 1px solid var(--li
 .gx-det summary { cursor:pointer; font-weight:700; padding:4px 0 }
 .gx-sec tr.sum td { font-weight:800 }
 .omr-table tr.on td { background:var(--o-acc-soft) }
+
+/* عارض البانوراما */
+.pano-tool .pv-btn { --pv-btn: var(--card); --pv-fg: var(--ink); }
+.pano-stage { margin-top: 16px; padding: 14px; }
+.pano-modes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 10px; }
+.pano-mode-hint { margin: 0; font-size: 13.5px; flex: 1 1 260px; }
+.pano-hs { display: grid; gap: 8px; }
+.pano-hs-row { display: grid; grid-template-columns: auto minmax(120px, 1fr) minmax(140px, 1.4fr) auto auto; gap: 8px; align-items: center; }
+.pano-hs-type { font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 6px; color: #fff; background: #0f766e; }
+.pano-hs-type.info { background: #db2777; }
+.pano-share { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 6px; }
+.pano-link { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.pano-link > span { flex: 1 1 220px; }
+@media (max-width: 640px) { .pano-hs-row { grid-template-columns: auto 1fr auto auto; } .pano-hs-row > :nth-child(3) { grid-column: 1 / -1; grid-row: 2; } }
