@@ -12,5 +12,6 @@ copy('jszip/dist/jszip.min.js', 'jszip.min.js');
 copy('html2pdf.js/dist/html2pdf.bundle.min.js', 'html2pdf.bundle.min.js');
 copy('xlsx/dist/xlsx.full.min.js', 'xlsx.full.min.js');
 copy('jsbarcode/dist/JsBarcode.all.min.js', 'JsBarcode.all.min.js');
+copy('pptxgenjs/dist/pptxgen.bundle.js', 'pptxgen.bundle.js');
 copy('@fontsource-variable/cairo/files/cairo-arabic-wght-normal.woff2', 'fonts/cairo-arabic-wght-normal.woff2');
 copy('@fontsource-variable/cairo/files/cairo-latin-wght-normal.woff2', 'fonts/cairo-latin-wght-normal.woff2');

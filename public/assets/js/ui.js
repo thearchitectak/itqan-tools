@@ -40,6 +40,7 @@ export const libs = {
   mammoth: () => loadScript('/vendor/mammoth.browser.min.js').then(() => window.mammoth),
   html2pdf: () => loadScript('/vendor/html2pdf.bundle.min.js').then(() => window.html2pdf),
   xlsx: () => loadScript('/vendor/xlsx.full.min.js').then(() => window.XLSX),
+  pptx: () => loadScript('/vendor/pptxgen.bundle.js').then(() => window.PptxGenJS),
   qr: () => loadScript('/vendor/qr-code-styling.js').then(() => window.QRCodeStyling),
   barcode: () => loadScript('/vendor/JsBarcode.all.min.js').then(() => window.JsBarcode),
   async pdfjs() {

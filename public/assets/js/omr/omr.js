@@ -2,6 +2,7 @@
 // لا تستخدم الذكاء الاصطناعي، ولا ترفع أي صورة إلى خادم؛ المحرك في engine.js.
 import { h, libs, loadScript, download } from '../ui.js';
 import { aiPicker, vision } from '../ai-tools.js';
+import { renderGrader } from './services.js';
 
 const AR = ['أ', 'ب', 'ج', 'د', 'هـ'], EN = ['A', 'B', 'C', 'D', 'E'];
 const arNum = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
@@ -41,7 +42,7 @@ function toCanvas(src, sw, sh) {
   const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
   x.drawImage(src, 0, 0, c.width, c.height); return c;
 }
-async function fileToPages(file) {
+export async function fileToPages(file) {
   const base = file.name.replace(/\.[^.]+$/, '');
   if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
     let lib; try { lib = await libs.pdfjs(); } catch (e) { throw new Error('LOAD'); }
@@ -71,7 +72,12 @@ function fileError(e, name) {
 }
 
 /* ---------- الواجهة ---------- */
+// الأداة الموحدة: اختيار الخدمة أولًا، والخدمة الأصلية (تصحيح الأوراق المصورة) كما هي
 export function renderOmr(body) {
+  const readCanvas = (c, opts = 4) => grade(c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height), c.width, c.height, opts, true, null);
+  renderGrader(body, { classic: renderClassic, fileToPages, readCanvas });
+}
+function renderClassic(body) {
   const state = { opts: 4, rtl: true, key: null, sheets: [], sel: -1 };
   const letters = () => (state.rtl ? AR : EN);
   const el = {};
