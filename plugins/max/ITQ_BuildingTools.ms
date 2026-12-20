@@ -32,6 +32,7 @@ rollout ITQ_BX_Rel "Domes, minarets & bells"
 			spinner spDomeD "Diameter (0 = auto):" type:#float range:[0,80,0] fieldwidth:46
 			dropdownlist ddDomeShape "Shape:" items:#("Hemisphere", "Onion", "Pointed", "Ottoman (shallow)", "Glass with a rib net", "Perforated screen", "Gold (calligraphy relief)", "Faceted (deconstructivist)")
 			checkbox chkDomeCrown "Crown of folded gables" tooltip:"A ring of folded triangles round the dome: clerestory light, a modern muqarnas"
+			checkbox chkDomeGold "Gold covering" tooltip:"The dome (and the small domes) covered in gold, whatever its profile"
 			spinner spDrumH "Drum height:" type:#float range:[0,10,1.5] fieldwidth:46
 			spinner spDrumWin "Drum windows:" type:#integer range:[0,48,12] fieldwidth:46
 			dropdownlist ddDomeBase "Round base under the dome:" items:#("Auto (when the dome is bigger than the roof)", "Always", "Never") tooltip:"A round base standing out of the roof carries a dome that does not fit inside the parapet"
@@ -77,7 +78,7 @@ rollout ITQ_BX_Rel "Domes, minarets & bells"
 	fn sync =
 	(
 		local dm = ITQ_BX_Get #bDomeOn false, mn = (ITQ_BX_Get #bMinN 0) > 0, bn = (ITQ_BX_Get #bBellN 0) > 0
-		spDomeN.enabled = dm; spDomeD.enabled = dm; ddDomeShape.enabled = dm; chkDomeCrown.enabled = dm; chkDomeOpen.enabled = dm; ddDomeBase.enabled = dm; spDrumH.enabled = dm; spDrumWin.enabled = dm and (ITQ_BX_Get #bDrumH 0.0) > 0.3; spDome2N.enabled = dm
+		spDomeN.enabled = dm; spDomeD.enabled = dm; ddDomeShape.enabled = dm; chkDomeCrown.enabled = dm; chkDomeGold.enabled = dm; chkDomeOpen.enabled = dm; ddDomeBase.enabled = dm; spDrumH.enabled = dm; spDrumWin.enabled = dm and (ITQ_BX_Get #bDrumH 0.0) > 0.3; spDome2N.enabled = dm
 		spDome2Pct.enabled = dm and (ITQ_BX_Get #bDome2N 0) > 0; ddDome2Pos.enabled = spDome2Pct.enabled
 		spMinH.enabled = mn; ddMinStyle.enabled = mn; spMinBal.enabled = mn; ddMinPos.enabled = mn; spMinOff.enabled = mn
 		spBellH.enabled = bn; ddBellSpire.enabled = bn; ddBellPos.enabled = bn
@@ -89,6 +90,7 @@ rollout ITQ_BX_Rel "Domes, minarets & bells"
 		try (spDomeD.value = ITQ_BX_Get #bDomeD spDomeD.value) catch ()
 		try (ddDomeShape.selection = ITQ_BX_Get #bDomeShape 1) catch ()
 		try (chkDomeCrown.checked = ITQ_BX_Get #bDomeCrown false) catch ()
+		try (chkDomeGold.checked = ITQ_BX_Get #bDomeGold false) catch ()
 		try (chkDomeOpen.checked = ITQ_BX_Get #bDomeOpen true) catch ()
 		try (ddDomeBase.selection = ITQ_BX_Get #bDomeBase 1) catch ()
 		try (ddQibla.selection = ITQ_BX_Get #bQibla 1) catch ()
@@ -129,6 +131,7 @@ rollout ITQ_BX_Rel "Domes, minarets & bells"
 	on spDomeD changed v do (ITQ_BX_Set #bDomeD v; sync())
 	on ddDomeShape selected v do (ITQ_BX_Set #bDomeShape v; sync())
 	on chkDomeCrown changed v do (ITQ_BX_Set #bDomeCrown v; sync())
+	on chkDomeGold changed v do (ITQ_BX_Set #bDomeGold v; sync())
 	on ddQibla selected v do (ITQ_BX_Set #bQibla v; sync())
 	on chkMihrab changed v do (ITQ_BX_Set #bMihrab v; sync())
 	on spDrumH changed v do (ITQ_BX_Set #bDrumH v; sync())
@@ -845,7 +848,8 @@ fn ITQ_BuildFromDesc path pos:undefined =
 	local plans = #(), elF = undefined, elS = undefined, opF = #(), opS = #(), bodies = #(), parts, z, zz, pts, rings, nds = #(), yF, xS, first = true, al, stTxt = ""
 	ITQ_DX_Warn = #()
 	if ITQ_Building == undefined then (messageBox "ITQ_Building.ms is not loaded." title:"ITQ Building description"; return undefined)
-	fs = try (openFile path mode:"r") catch undefined
+	-- read as UTF-8 (an inscription or a name in Arabic stays itself)
+	fs = try (openFile path mode:"r" encoding:#utf8) catch (try (openFile path mode:"r") catch undefined)
 	if fs == undefined then (messageBox ("The file cannot be read:\n" + (path as string)) title:"ITQ Building description"; return undefined)
 	while not (eof fs) do
 	(
@@ -1001,6 +1005,14 @@ fn ITQ_BuildFromDesc path pos:undefined =
 			for a in nds do a.isHidden = true
 			try (nd.material = ITQ_BuildingMaterial lightCol:b.bLightCol lightMult:b.bLightMult screenPat:b.bScreenPat style:b.bStyle sub:b.bSub screenScale:b.bScreenScale) catch ()
 			b.bGenDone = true
+			-- the texts (an inscription band, a sign) are objects of their own on the built building
+			if (try (b.bInscr and b.bInscrText != "") catch (false)) or (try (b.bSign) catch (false)) then
+			(
+				-- the building made (its full build: the band of the inscription is placed by it)
+				try (completeRedraw(); nd.mesh) catch ()
+				try (if b.bInscr and b.bInscrText != "" then b.inscrText()) catch (append ITQ_DX_Warn "The inscription text could not be made")
+				try (if b.bSign then b.signText()) catch (append ITQ_DX_Warn "The sign text could not be made")
+			)
 		)
 	)
 	catch
@@ -1063,7 +1075,7 @@ fn ITQ_WriteDesc nd path =
 	-- a building of the same style and type as it comes: only what differs from it is written
 	try (ref = createInstance ITQ_Building; ref.applyReady b.bStyle b.bSub b.bType (b.readyPreset b.bType)) catch (ref = undefined)
 	if ref != undefined and b.bStyle == 1 and b.bSub == 3 and b.bDecType == 2 and b.bType != 7 then try (ref.bDecType = 2; ref.bGround = 1; ref.bEnt = 1) catch ()
-	fo = try (createFile path) catch undefined
+	fo = try (createFile path encoding:#utf8 writeBOM:false) catch (try (createFile path) catch undefined)
 	if fo == undefined then (messageBox ("The file cannot be written:\n" + (path as string)) title:"ITQ Building description"; return false)
 	format "# ITQAN building description\nitqb = 1\nname = %\n" nd.name to:fo
 	format "style = %\n" ITQ_DX_Styles[b.bStyle] to:fo
@@ -1514,7 +1526,7 @@ fn ITQ_MeshStudy nd knownH:0.0 cutBelow:0.3 stepZ:0.0 =
 	local hT, dz, nS, cs, nx, ny, ox, oy, walls, f, za, zb, zc, q, seg, t, tri, sL, nstep, u, sc, ix, iy
 	local minC, outC, stk, cur, cx, cy, nb, inside, comps, ro, rc, chains, prevC, curC, cand, used, got, ch, cp, ov, tot
 	local txt, ptsZ, segs, s0, ref, okS, n, units2, un, isC, cand2, mm, aF, nest, parts, lastP, rep, cir, pts, cxy, z0, hh
-	local qs, bx0, bx1, w0, d0, w1, d1, oneD, fit, hA, span, qL, kd, ex, pl, mainI, mainA, c0, p, pk, rf, kv, s0
+	local qs, bx0, bx1, w0, d0, w1, d1, oneD, fit, hA, span, qL, kd, ex, pl, mainI, mainA, c0, p, pk, rf, kv, sk
 	if not (canConvertTo nd Mesh) then return "Select a mesh (or any geometry)."
 	m = snapshotAsMesh nd
 	nv = m.numVerts; nf = m.numFaces
@@ -1522,12 +1534,12 @@ fn ITQ_MeshStudy nd knownH:0.0 cutBelow:0.3 stepZ:0.0 =
 	for i = 1 to nv do (v = (getVert m i) / gm; append pP v; zmin = amin #(zmin, v.z); zmax = amax #(zmax, v.z))
 	hT = zmax - zmin
 	-- a real height given: the mesh is brought to it first (a generated model has no real size)
-	s0 = 1.0
+	sk = 1.0
 	if knownH > 0.1 then
 	(
-		s0 = knownH / (amax #(1e-6, hT))
-		for i = 1 to nv do pP[i] *= s0
-		zmin *= s0; zmax *= s0; hT = zmax - zmin
+		sk = knownH / (amax #(1e-6, hT))
+		for i = 1 to nv do pP[i] *= sk
+		zmin *= sk; zmax *= sk; hT = zmax - zmin
 	)
 	else if hT < 2.5 then return "The mesh is only " + (ITQ_MS_Num hT) + " m high: enter its real height (a generated or imported model often has no real size)."
 	-- the turn of the plan, from the outline of everything above the ground cut
@@ -1795,7 +1807,7 @@ fn ITQ_MeshStudy nd knownH:0.0 cutBelow:0.3 stepZ:0.0 =
 		txt += "\n"
 	)
 	-- the pivot: the middle of the main part, turned back to the world
-	#(txt, th, ([c0.x * c - c0.y * sn, c0.x * sn + c0.y * c, 0] + [0, 0, zmin]) / s0 * gm, parts.count)
+	#(txt, th, ([c0.x * c - c0.y * sn, c0.x * sn + c0.y * c, 0] + [0, 0, zmin]) / sk * gm, parts.count)
 )
 -- a mesh file (glb, gltf, obj, fbx, stl ...) imported into one mesh (its pieces attached); returns the node or why not
 fn ITQ_MS_Import f =
@@ -1879,7 +1891,7 @@ fn ITQ_MeshToBuilding nd knownH:0.0 cutBelow:0.3 stepZ:0.0 sty:"Modern" typ:"Gen
 	local r = ITQ_MeshStudy nd knownH:knownH cutBelow:cutBelow stepZ:stepZ, f, fo, bn, gm = units.decodeValue "1m"
 	if classOf r == String then (messageBox r title:"ITQ Building from a mesh"; return undefined)
 	f = (getDir #temp) + "\\itq_mesh_study.itqb"
-	fo = createFile f
+	fo = try (createFile f encoding:#utf8 writeBOM:false) catch (createFile f)
 	format "itqb = 1\nname = %_study\nstyle = %\ntype = %\nbDomeOn = false\nbMinN = 0\n" nd.name sty typ to:fo
 	for ln in (filterString r[1] "\n") do format "part = %\n" ln to:fo
 	close fo

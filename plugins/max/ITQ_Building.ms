@@ -697,6 +697,7 @@ plugin simpleObject ITQ_Building
 		bDomeN type:#integer default:1
 		bDomeD type:#float default:0.0
 		bDomeShape type:#integer default:1
+		bDomeGold type:#boolean default:false
 		bDrumH type:#float default:1.5
 		bDrumWin type:#integer default:12
 		bDome2N type:#integer default:0
@@ -1505,6 +1506,8 @@ plugin simpleObject ITQ_Building
 		)
 		o
 	)
+	-- a tower mass of towers on a podium: every floor of it is a tower floor (the plan of the tower above the podium)
+	local gTwrM = false
 	fn massXf rs =
 	(
 		local out = #(), r, p, nr, a, b, m = gMass
@@ -2201,7 +2204,7 @@ plugin simpleObject ITQ_Building
 	fn floorPlan f =
 	(
 		local shp = bShape, w = (if gMW != undefined then gMW else bW), d = (if gMD != undefined then gMD else bD), rings, pcs, k, dz, ymax, ymin, s, rot, tt, nF = gNF, orgDone = false, sv, sx, sy, dep, drot, dxs, dys, rr
-		local isTower = bPodium > 0 and f > bPodium
+		local isTower = (bPodium > 0 and f > bPodium) or gTwrM
 		if isTower then (shp = if bTowerShape == 2 then 7 else 1; w = w * bTowerW / 100.0; d = d * bTowerD / 100.0)
 		rings = #()
 		-- organic plan: a soft rounded outline instead of a rectangle / circle
@@ -5479,7 +5482,10 @@ plugin simpleObject ITQ_Building
 		if bSkinFlare > 0 and z < bGroundH then (fl = 1.0 - z / bGroundH; s += (bSkinFlare / (amax #(1.0, (amin #(bW, bD)) / 2.0))) * fl * fl)
 		rot = bTwist * (xfProf tt bTwF0 bTwF1 bTwCurve bTwAfter)
 		sv = leanVec tt
-		ptsZ (ptsXY (xfPts pts s rot) 1.0 1.0 sv.x sv.y) z
+		pts = ptsXY (xfPts pts s rot) 1.0 1.0 sv.x sv.y
+		-- one of several masses (twin towers, split, staggered blocks): the skin of that mass, like its floors
+		if gMass != undefined then pts = (massXf #(pts))[1]
+		ptsZ pts z
 	)
 	-- outward normal at every point of a ring
 	fn ringVN r =
@@ -6277,7 +6283,8 @@ plugin simpleObject ITQ_Building
 		-- 5 glass with a rib net, 6 perforated screen, 7 gold (calligraphy relief): a hemisphere in that material
 		prof = domeProf (if shp >= 5 then 1 else shp) R
 		-- 6 perforated: an inner dome (white) and an outer net of real ribs (meridians, rings and both spirals) on it
-		revolve (if shp == 5 then 2 else if shp == 6 then (if bPatMethod == 1 then 13 else 16) else if shp == 7 then 5 else 8) (c + [0, 0, zc + 0.16]) prof 24
+		-- a gold covering (any profile of the four) takes the gold of shape 7
+		revolve (if shp == 5 then 2 else if shp == 6 then (if bPatMethod == 1 then 13 else 16) else if shp == 7 or (bDomeGold and shp <= 4) then 5 else 8) (c + [0, 0, zc + 0.16]) prof 24
 		-- the inside of the dome (plaster), seen from the hall through the opening in the roof
 		if gDomeIn then
 		(
@@ -6666,6 +6673,15 @@ plugin simpleObject ITQ_Building
 			dc = [0, 0, 0]; okD = false; tries = 0
 			local perp = [-along.y, along.x, 0], offs = #([0, 0, 0]), q
 			for q = 1 to 8 do (append offs (along * (q * R * 0.5)); append offs (along * (-q * R * 0.5)); append offs (perp * (q * R * 0.5)); append offs (perp * (-q * R * 0.5)))
+			-- a pitched roof (a church, a palace with a gable or hip roof): the dome stands at the crossing, in the middle,
+			-- on a round base (a lantern tower) rising from the eaves through the roof to over its ridge
+			local pitched = gRoof >= 4, rise = 0.0
+			if pitched then
+			(
+				rise = (amin #(w, d)) / 2.0 * (tan (amin #(60.0, pitchV()))) * (if gRoof == 6 then 2.0 else 1.0)
+				rise = amin #(rise, Hb)
+				okD = true; rr = #(c.x - half, c.y - half, c.x + half, c.y + half)
+			)
 			for q in offs while not okD do
 			(
 				-- the dome's real size: its crown of gables, the faceted form, a margin (nothing on the roof touches it)
@@ -6683,12 +6699,18 @@ plugin simpleObject ITQ_Building
 				else
 				(
 					-- the roof under the dome is open: the dome is seen from the hall and its drum windows light it
-					gDomeIn = bDomeOpen and not cover and gRoofFR.count > 0 and bDrumH > 0.3
+					gDomeIn = bDomeOpen and not cover and gRoofFR.count > 0 and bDrumH > 0.3 and not pitched
 					local dcn = c + along * (step * (k - (nd + 1) / 2.0)), zDm = yr, hpB
 					if gDomeIn then domeOpenRoof dcn (R - 0.3) (yr - bSlabT - 0.02) yr
+					if pitched then
+					(
+						domeBase dcn (R + 0.6) (yr - bSlabT) (yr + rise + 0.5) 0.0
+						zDm = yr + rise + 0.5
+						if k == 1 then gDomeTop += rise + 0.5
+					)
 					-- a dome bigger than the roof (or than the room inside the parapet) stands on a round base that
 					-- stands out of the roof (Auto), always, or never
-					if not cover and (bDomeBase == 2 or (bDomeBase == 1 and not (circIn topR dcn (R + 0.8)))) then
+					if not pitched and not cover and (bDomeBase == 2 or (bDomeBase == 1 and not (circIn topR dcn (R + 0.8)))) then
 					(
 						hpB = if gRoof <= 3 and bParapet > 0.01 then (parH()) + 0.15 else 0.45
 						domeBase dcn (R + 0.6) (yr - bSlabT) (yr + hpB) (if gDomeIn then R - 0.3 else 0.0)
@@ -6918,7 +6940,9 @@ plugin simpleObject ITQ_Building
 					tx.pivot = (bb[1] + bb[2]) / 2.0
 					tx.transform = tm * nd.transform
 					tx.parent = nd
-					tx.wirecolor = color 240 230 200
+					tx.wirecolor = color 200 160 60
+					-- the letters in the building's gold (material 5), so they read on any wall
+					try (tx.material = nd.material; addModifier tx (Materialmodifier materialID:5)) catch ()
 				)
 				else try (delete tx) catch ()
 			)
@@ -7504,6 +7528,54 @@ plugin simpleObject ITQ_Building
 			default: out = R
 		)
 		out
+	)
+	-- how far from c, in the direction of angle a, the ring's outline is (its farthest crossing; 0 if none)
+	fn ringReach ring c a =
+	(
+		local dv = [cos a, sin a, 0], best = 0.0, i, j, p, q, ev, den, t, u
+		for i = 1 to ring.count do
+		(
+			j = if i == ring.count then 1 else i + 1
+			p = ring[i]; q = ring[j]; ev = q - p
+			den = dv.x * ev.y - dv.y * ev.x
+			if (abs den) > 1e-9 then
+			(
+				t = ((p.x - c.x) * ev.y - (p.y - c.y) * ev.x) / den
+				u = ((p.x - c.x) * dv.y - (p.y - c.y) * dv.x) / den
+				if t > 0.0 and u >= -1e-6 and u <= 1.0 + 1e-6 then best = amax #(best, t)
+			)
+		)
+		best
+	)
+	-- the helix: the slab out past the facade climbs round the building, one floor a turn (a spiral ribbon from floor
+	-- f at y0 to the next at y1), its start at the same side on every floor so the turns join
+	fn helixRib rings y0 y1 mid =
+	(
+		local base = rings[1], d = amax #(0.3, bFloatOut), c = [0, 0, 0], p, n = 96, k, a, ri, ro, inn = #(), out = #(), z, t = bSlabT, k1, nrm, qA, qB, qC, qD
+		for p in base do c += p
+		c /= base.count; c.z = 0.0
+		for k = 0 to n do
+		(
+			a = -90.0 + 360.0 * k / n
+			ri = ringReach base c a
+			if ri < 0.1 then return false
+			-- 5 cm into the facade (no gap), d out of it
+			z = y0 + (y1 - y0) * k / n
+			append inn (c + [(ri - 0.05) * (cos a), (ri - 0.05) * (sin a), z])
+			append out (c + [(ri + d) * (cos a), (ri + d) * (sin a), z])
+		)
+		for k = 1 to n do
+		(
+			k1 = k + 1
+			qA = inn[k]; qB = out[k]; qC = out[k1]; qD = inn[k1]
+			nrm = normalize (cross (qC - qA) (qB - qA)); if nrm.z < 0 then nrm = -nrm
+			addQuad qA qB qC qD [0, k, 0] [1, k, 0] [1, k1, 0] [0, k1, 0] mid nrm
+			addQuad (qA - [0, 0, t]) (qB - [0, 0, t]) (qC - [0, 0, t]) (qD - [0, 0, t]) [0, k, 0] [1, k, 0] [1, k1, 0] [0, k1, 0] mid (-nrm)
+			-- the outer edge of the ribbon
+			nrm = (qB + qC) / 2.0 - c; nrm.z = 0.0; nrm = normalize nrm
+			addQuad qB qC (qC - [0, 0, t]) (qB - [0, 0, t]) [0, 0, 0] [1, 0, 0] [1, 1, 0] [0, 1, 0] mid nrm
+		)
+		true
 	)
 	-- the floating slab: 2 mm inside the real slab (no flicker where they overlap); railing only where it is out of the floor
 	fn floatSlab rings f y mid =
@@ -11198,7 +11270,9 @@ plugin simpleObject ITQ_Building
 			for p in gElF do ztop = amax #(ztop, p.y)
 			for p in gElS do ztop = amax #(ztop, p.y)
 			gNF = 200; calcLevels(); n = 0
-			for f = 1 to 199 do if (levelOf f) + (heightOf f) <= ztop + 0.3 then n = f
+			-- under a sloped top (a gable, a pointed front) a floor counts while a metre of it stands under the top: the slope
+			-- cuts what rises above it, so the space under the apex is built, not left open
+			for f = 1 to 199 do if (if gElCaps.count > 0 then (levelOf f) <= ztop - 1.0 else (levelOf f) + (heightOf f) <= ztop + 0.3) then n = f
 			gNF = amax #(1, n); calcLevels()
 		)
 		-- the plans: each closed spline is the plan from the floor at its height up (until the next one)
@@ -11331,7 +11405,12 @@ plugin simpleObject ITQ_Building
 					if f > 1 and bDomeOn and bDomeOpen then append gSlabFR #(sf0 + 1, gF.count, y + bSlabT)
 				)
 				-- floating slabs (organic floors too: they take the place of the wavy balconies)
-				if gSafe == 0 and f > 1 and bFloatSlab > 1 then floatSlab rings f y 4
+				if gSafe == 0 and f > 1 and bFloatSlab > 1 then
+				(
+					-- the helix climbs from this floor to the next (the roof over the last)
+					if bFloatSlab == 6 then helixRib rings y (if f < gNF then levelOf (f + 1) else (levelOf gNF) + (heightOf gNF)) 4
+					else floatSlab rings f y 4
+				)
 				-- courtyard: the court facade stands behind the corridor (courtRings); the slab still reaches the court
 				local frings = facadeRings (courtRings rings)
 				edges = edgesOf frings
@@ -11451,7 +11530,7 @@ plugin simpleObject ITQ_Building
 				gCrtM = undefined; gCrtZ = yr
 				for k = 2 to gPlans[gNF][1].count do crtCover gPlans[gNF][1][k]
 			)
-			if gSafe == 0 and bFloatSlab > 1 then floatSlab gPlans[gNF][1] (gNF + 1) yr 7
+			if gSafe == 0 and bFloatSlab > 1 and bFloatSlab != 6 then floatSlab gPlans[gNF][1] (gNF + 1) yr 7
 			-- radical with a tilted roof: no parapet, no roof items
 			local radRf = gFormOn and gFormTilt
 			if not radRf then
@@ -11949,9 +12028,13 @@ plugin simpleObject ITQ_Building
 	fn massList =
 	(
 		local res = #(), r1, p, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, L, crossL, cx, cy, along, g, n, i, lb, sA, sC, a, c, rot, fl, md = bMassMode
+		-- towers on a podium: the podium stays one mass; the tower above it is split (twin towers, staggered towers)
+		local pod = bPodium > 0 and bPodium < bFloors, zPod = 0.0, nT = bFloors
 		gNF = bFloors; gMass = undefined
 		calcLevels(); floorStyle 1; loadFloor 1
+		if pod then (zPod = levelOf (bPodium + 1); nT = bFloors - bPodium; gTwrM = true)
 		r1 = (floorPlan 1)[1][1]
+		gTwrM = false
 		for p in r1 do (x0 = amin #(x0, p.x); x1 = amax #(x1, p.x); y0 = amin #(y0, p.y); y1 = amax #(y1, p.y))
 		cx = (x0 + x1) / 2.0; cy = (y0 + y1) / 2.0
 		along = (x1 - x0) >= (y1 - y0)
@@ -11965,10 +12048,10 @@ plugin simpleObject ITQ_Building
 			sA = lb / L; sC = 1.0; rot = 0.0
 			a = -L / 2.0 + lb / 2.0 + i * (lb + g); c = 0.0
 			-- the first mass keeps all the floors; the others are lower by up to the variation
-			fl = if i == 0 then bFloors else amax #(1, (bFloors * (1.0 - bMassVar / 100.0 * (hsh (i * 1.0) 9.0 3.0)) + 0.5) as integer)
+			fl = if i == 0 then nT else amax #(1, (nT * (1.0 - bMassVar / 100.0 * (hsh (i * 1.0) 9.0 3.0)) + 0.5) as integer)
 			case md of
 			(
-				2: fl = if i == 0 then bFloors else amax #(1, (bFloors * bMassH2 / 100.0 + 0.5) as integer)
+				2: fl = if i == 0 then nT else amax #(1, (nT * bMassH2 / 100.0 + 0.5) as integer)
 				3: (sC = bMassCross / 100.0; c = (if (mod i 2) == 0 then -1.0 else 1.0) * bMassStag)
 				4:
 				(
@@ -11979,8 +12062,10 @@ plugin simpleObject ITQ_Building
 					rot = ((hsh (i * 1.0) 8.0 5.0) - 0.5) * 2.0 * bMassRot
 				)
 			)
-			append res #(cx, cy, (if along then sA else sC), (if along then sC else sA), rot, (if along then a else c), (if along then c else a), fl, a, c, L * sA / 2.0, crossL * sC / 2.0, along)
+			append res #(cx, cy, (if along then sA else sC), (if along then sC else sA), rot, (if along then a else c), (if along then c else a), fl, a, c, L * sA / 2.0, crossL * sC / 2.0, along, zPod, false)
 		)
+		-- the podium first (the entrance, the type's parts and the sign are on it), whole
+		if pod then insertItem #(cx, cy, 1.0, 1.0, 0.0, 0.0, 0.0, bPodium, 0.0, 0.0, L / 2.0, crossL / 2.0, along, 0.0, true) res 1
 		res
 	)
 	-- glass bridges across the gaps (split / staggered), every N floors
@@ -11988,6 +12073,8 @@ plugin simpleObject ITQ_Building
 	(
 		local i, k, A, B, a0, a1, c0, hw = 1.6, z, h, poly, nf, pt, q
 		if bMassMode != 2 and bMassMode != 3 then return false
+		-- towers on a podium: the bridges join the towers (their floors from the podium up)
+		if ms.count > 0 and ms[1].count >= 15 and ms[1][15] then ms = for i = 2 to ms.count collect ms[i]
 		for i = 1 to ms.count - 1 do
 		(
 			A = ms[i]; B = ms[i + 1]
@@ -12412,7 +12499,7 @@ plugin simpleObject ITQ_Building
 		gV = #(); gF = #(); gI = #(); gUV = #(); gSG = #(); gCurSG = 0; gGfa = 0.0; gH = 0.0; gArea = 0.0
 		gM = units.decodeValue "1m"
 		gDecColK = 0
-		gNF = bFloors; gMass = undefined; gMassI = 1; gBB = undefined; gEntPt = undefined; gGround = #(); gFront1 = undefined
+		gNF = bFloors; gMass = undefined; gMassI = 1; gBB = undefined; gEntPt = undefined; gGround = #(); gFront1 = undefined; gTwrM = false
 		gMW = undefined; gMD = undefined; gMPts = undefined; gMSty = undefined; gMFac = undefined
 		-- street mode: the whole row of buildings along the spline, in this one object
 		if bStrOn and bStrNode != undefined then
@@ -12434,6 +12521,8 @@ plugin simpleObject ITQ_Building
 			for i = 1 to ms.count do
 			(
 				gMassI = i; gMass = ms[i]; gNF = ms[i][8]
+				-- towers on a podium: a tower starts on the podium's roof, all its floors tower floors (no ground floor)
+				if ms[i].count >= 15 and not ms[i][15] and ms[i][14] > 0.001 then (gTwrM = true; gMZ0 = ms[i][14]; gMGH = bFloorH) else (gTwrM = false; gMZ0 = 0.0; gMGH = undefined)
 				genMass()
 				tA += gArea; tH = amax #(tH, gH)
 			)
@@ -12441,6 +12530,7 @@ plugin simpleObject ITQ_Building
 			gNF = bFloors; gMass = undefined; gMassI = 1
 			calcLevels()
 			if bMassBridge > 0 then massBridges ms
+			gTwrM = false; gMZ0 = 0.0; gMGH = undefined
 		)
 		if gSafe == 0 then siteParts()
 	)
@@ -12878,7 +12968,7 @@ plugin simpleObject ITQ_Building
 		)
 		group "Floating slabs"
 		(
-			dropdownlist ddFloatSlab "Slabs out past the facade:" items:#("Off", "Even all around", "Shifting (stacked)", "Drifting (turned)", "Waves") tooltip:"Upper slabs and the roof run out as open balconies, any style"
+			dropdownlist ddFloatSlab "Slabs out past the facade:" items:#("Off", "Even all around", "Shifting (stacked)", "Drifting (turned)", "Waves", "Helix (spiral ribbon)") tooltip:"Upper slabs and the roof run out as open balconies, any style"
 			spinner spFloatOut "Overhang (m):" type:#float range:[0.2,8,1.5] fieldwidth:40
 			checkbox chkFloatRail "Railing on the slab edge" checked:true
 		)
