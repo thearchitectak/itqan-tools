@@ -1106,3 +1106,5 @@ iframe.service-frame { width: 100%; min-height: 75vh; border: 1px solid var(--li
 .gx-solside { display:flex; flex-direction:column; gap:8px }
 .gx-sollist { display:flex; flex-wrap:wrap; gap:4px }
 .gx-help .gx-helpbody p { margin:6px 0; font-size:14px; line-height:1.8 }
+.pano-login { display: grid; gap: 8px; max-width: 420px; margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.pano-login[hidden] { display: none; }

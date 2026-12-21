@@ -260,9 +260,29 @@ function renderEditor(body) {
     const status = h('p', { class: 'muted', role: 'status' });
     const create = h('button', { class: 'btn', type: 'button' }, ico('link', 18), 'مشاركة رابط');
     const listBox = h('div');
-    create.onclick = async () => {
-      if (!confirm('سيحفظ الموقع نسخة من صور هذه الجولة، ويستطيع أي شخص يملك الرابط مشاهدتها دون حساب. هل تريد المتابعة؟')) return;
-      create.disabled = true;
+    // نموذج دخول مختصر يظهر فقط إذا لم يكن هذا الجهاز مسجّلًا في لوحة التحكم
+    const login = h('form', { class: 'pano-login', hidden: true, autocomplete: 'on' });
+    const user = h('input', { class: 'input', name: 'username', autocomplete: 'username', placeholder: 'اسم المستخدم (إن وُجد)', dir: 'auto' });
+    const pass = h('input', { class: 'input', name: 'password', type: 'password', autocomplete: 'current-password', placeholder: 'كلمة مرور لوحة التحكم', required: true });
+    const remember = h('input', { type: 'checkbox', checked: true });
+    const lbtn = h('button', { class: 'btn', type: 'submit' }, 'دخول وإنشاء الرابط');
+    const lmsg = h('p', { class: 'muted', role: 'status' });
+    login.append(h('p', { style: { margin: '0 0 8px' } }, h('b', {}, 'سجّل الدخول مرة واحدة على هذا الجهاز لإنشاء الروابط:')), user, pass,
+      h('label', { class: 'check' }, remember, 'تذكّرني على هذا الجهاز ٣٠ يومًا'), h('div', { class: 'row' }, lbtn), lmsg);
+    login.onsubmit = async (e) => {
+      e.preventDefault(); lbtn.disabled = true; lmsg.textContent = 'جارٍ الدخول…';
+      try {
+        const r = await fetch('/api/admin/login', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: user.value, password: pass.value, remember: remember.checked }) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) { lmsg.textContent = d.error || 'تعذّر الدخول.'; lbtn.disabled = false; return; }
+        try { localStorage.setItem('itq-admin', '1'); } catch { }
+        pass.value = ''; login.hidden = true; lmsg.textContent = ''; lbtn.disabled = false;
+        share();
+      } catch { lmsg.textContent = 'تعذّر الاتصال. تحقق من الإنترنت.'; lbtn.disabled = false; }
+    };
+    create.onclick = () => share();
+    async function share() {
+      create.disabled = true; login.hidden = true;
       try {
         status.textContent = 'جارٍ تجهيز الصور…';
         const jpgs = [];
@@ -270,12 +290,8 @@ function renderEditor(body) {
         const meta = tour.scenes.map(s => ({ name: s.name, view: s.view, hotspots: s.hotspots }));
         const post = (b) => fetch(API, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
         let r = await post({ op: 'begin', title: tour.title, start: tour.start, scenes: meta, sizes: jpgs.map(b => b.size) });
-        let d = await r.json();
-        if (r.status === 401) {
-          status.innerHTML = '';
-          status.append('إنشاء روابط المشاركة متاح لصاحب الموقع. ', h('a', { href: '/admin/', target: '_blank', rel: 'noopener' }, 'سجّل الدخول إلى لوحة التحكم'), ' على هذا الجهاز ثم ارجع واضغط «مشاركة رابط» مرة أخرى (تبقى الجولة كما هي في هذه الصفحة).');
-          create.disabled = false; return;
-        }
+        let d = await r.json().catch(() => ({}));
+        if (r.status === 401) { status.textContent = ''; login.hidden = false; (user.value ? pass : user).focus(); create.disabled = false; return; }
         if (!r.ok) throw new Error(d.error);
         const id = d.id;
         for (let i = 0; i < jpgs.length; i++) {
@@ -289,11 +305,11 @@ function renderEditor(body) {
         const copy = h('button', { class: 'btn sm', type: 'button' }, ico('copy', 16), 'نسخ الرابط');
         copy.onclick = async () => { try { await navigator.clipboard.writeText(url); toast('نُسخ الرابط.'); } catch { prompt('انسخ الرابط:', url); } };
         status.append(h('b', {}, 'الرابط جاهز ويفتح على أي جهاز مباشرة: '), h('a', { href: url, target: '_blank', rel: 'noopener', dir: 'ltr', class: 'pano-url' }, url), h('div', { class: 'row', style: { marginTop: '8px' } }, copy, shareBtn(url, tour.title)));
-        try { await navigator.clipboard.writeText(url); toast('أُنشئ الرابط ونُسخ.'); } catch { toast('أُنشئ الرابط.'); }
+        try { await navigator.clipboard.writeText(url); toast('أُنشئ الرابط ونُسخ.'); } catch { toast('أُنشئ الرابط. اضغط «نسخ الرابط».'); }
         isOwner = true; loadList();
       } catch (e) { status.textContent = 'لم يكتمل إنشاء الرابط: ' + (e.message || 'تحقق من الاتصال.'); }
       create.disabled = false;
-    };
+    }
     async function loadList() {
       listBox.innerHTML = '';
       try {
@@ -318,7 +334,7 @@ function renderEditor(body) {
       } catch { }
     }
     box.append(h('p', { class: 'muted' }, 'رابط تنسخه وترسله، فيفتح الجولة مباشرة على أي جوال أو حاسب دون تحميل أو حساب، بملء الشاشة. لمسة واحدة على الشاشة تُظهر سهم التحكم. ويمكنك إيقاف أي رابط لاحقًا من القائمة أدناه.'),
-      h('div', { class: 'row' }, create), status, listBox);
+      h('div', { class: 'row' }, create), login, status, listBox);
     if (isOwner) loadList();
     return box;
   }

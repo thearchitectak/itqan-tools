@@ -15,7 +15,8 @@ export async function onRequestPost({ request, env }) {
     return err('بيانات الدخول غير صحيحة.', 401);
   }
   if (env.ITQAN_KV && fails) await env.ITQAN_KV.delete(key);
-  const hours = 12;
+  // «تذكّرني على هذا الجهاز»: جلسة ٣٠ يومًا بدل ١٢ ساعة
+  const hours = body.remember === true ? 24 * 30 : 12;
   const token = await signToken(env, { role: 'admin', exp: Date.now() + hours * 3600e3 });
   return json({ ok: true }, 200, { 'set-cookie': `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${hours * 3600}` });
 }
