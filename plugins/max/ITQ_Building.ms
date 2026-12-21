@@ -6886,6 +6886,50 @@ plugin simpleObject ITQ_Building
 		if bSoffit then ebox 12 eg t0 t1 (zs - 0.04) zs 0.02 (D - 0.02)
 		if bCarportCol then for k in #(t0 + 0.3, t1 - 0.3) do ebox 3 #(ept eg k 0 (D - 0.3), eg[2], eg[3]) (-0.12) 0.12 0.0 zs (-0.12) 0.12
 	)
+	-- inscription band: a panel high on the front facade; its text (a Text object) is placed by inscrText
+	local gInscr = undefined
+	-- where the band is: #(edge, t0, t1, zb, zt) on the front facade of the top floor, or undefined
+	fn inscrZone =
+	(
+		local eg = frontOf gNF, w, c, zt
+		if eg == undefined or not bInscr then return undefined
+		w = eg[4] * bInscrW / 100.0; c = eg[4] / 2.0
+		zt = (levelOf gNF) + (heightOf gNF) - (topGap gNF) - 0.05
+		#(eg, c - w / 2.0, c + w / 2.0, zt - bInscrH - 0.2, zt)
+	)
+	-- a vertical part (fin, pier, strip) at tF on the facade eg: the height it must stop at so it never crosses the
+	-- band, or undefined when it does not meet it
+	fn inscrStop eg tF =
+	(
+		local Z = inscrZone(), P, t
+		if Z == undefined then return undefined
+		if (dot eg[3] Z[1][3]) < 0.99 or (abs (dot (eg[1] - Z[1][1]) Z[1][3])) > 0.1 then return undefined
+		P = ept eg tF 0 0.0
+		t = dot (P - Z[1][1]) Z[1][2]
+		if t > Z[2] - 0.15 and t < Z[3] + 0.15 then Z[4] else undefined
+	)
+	fn inscrBand =
+	(
+		local Z = inscrZone(), eg, o = 0.0, px = 0.0
+		gInscr = undefined
+		-- (on the front facade of the top floor, where it really is)
+		if Z == undefined then return false
+		eg = Z[1]
+		if vFacade == 3 then o = 0.15
+		-- the band stands in front of every part that runs the full height through it (frame piers, screen,
+		-- facets): it becomes a solid band out to their face. Fins stop under it (inscrStop), so they never
+		-- run through the letters
+		if bFrameOn then px = amax #(px, bFrameD)
+		if bScreen then px = amax #(px, bScreenOut + 0.1)
+		if bFacet then px = amax #(px, bFacetD)
+		if px > o then
+		(
+			o = px + 0.02
+			ebox 13 eg Z[2] Z[3] Z[4] Z[5] 0.0 (o + 0.04)
+		)
+		else ebox 13 eg Z[2] Z[3] Z[4] Z[5] o (o + 0.04)
+		gInscr = #(ept eg ((Z[2] + Z[3]) / 2.0) ((Z[4] + Z[5]) / 2.0) (o + 0.04), eg[3], Z[3] - Z[2] - 0.3, bInscrH)
+	)
 	-- glowing LED strips running up the front facade on the piers between the bays
 	fn ledStrips =
 	(
@@ -6898,23 +6942,11 @@ plugin simpleObject ITQ_Building
 			tk = gGridM + (floor (bays * k / (bLedN + 1.0) + 0.5)) * bwd
 			-- the strip runs up only as far as the facade it lies on goes (never past a set-back into the air)
 			z1 = colTop eg (tk - 0.05) (tk + 0.05)
+			-- under the inscription band, never across its letters
+			local zS = inscrStop eg tk
+			if zS != undefined and z1 > zS then z1 = zS
 			if not (inEntZone eg (tk - 0.3) (tk + 0.3)) then ebox 14 eg (tk - 0.03) (tk + 0.03) (bPlinth + 0.1) z1 0.0 0.02
 		)
-	)
-	-- inscription band: a panel high on the front facade; its text (a Text object) is placed by inscrText
-	local gInscr = undefined
-	fn inscrBand =
-	(
-		local eg = frontOf gNF, w, c, zt, zb, o = 0.0
-		gInscr = undefined
-		-- (on the front facade of the top floor, where it really is)
-		if eg == undefined or not bInscr then return false
-		w = eg[4] * bInscrW / 100.0; c = eg[4] / 2.0
-		zt = (levelOf gNF) + (heightOf gNF) - (topGap gNF) - 0.05
-		zb = zt - bInscrH - 0.2
-		if vFacade == 3 then o = 0.15
-		ebox 13 eg (c - w / 2.0) (c + w / 2.0) zb zt o (o + 0.04)
-		gInscr = #(ept eg c ((zb + zt) / 2.0) (o + 0.04), eg[3], w - 0.3, bInscrH)
 	)
 	fn inscrText =
 	(
@@ -11448,13 +11480,16 @@ plugin simpleObject ITQ_Building
 						-- parametric: the fin depth follows a wave along the facade and up the building
 						dd = if isPar() then fd * (0.25 + 0.75 * (abs (sin ((tF / eg[4]) * 180.0 + f * 9.0)))) else fd
 						fmid = if vFinMat == 2 then 12 else if vFinMat == 3 then 1 else 9
-						case vFinShape of
+						-- the inscription band: the fin ends under it
+						local fTop = y + fh, zS = if f == gNF then inscrStop eg tF else undefined
+						if zS != undefined then fTop = amin #(fTop, zS)
+						if fTop > y + 0.3 then case vFinShape of
 						(
-							2: planPrism fmid #(ept eg (tF - 0.12) 0 0.0, ept eg (tF + 0.12) 0 0.0, ept eg (tF + 0.03) 0 dd, ept eg (tF - 0.03) 0 dd) y (y + fh)
-							3: (rT = amin #(0.2, amax #(0.05, dd / 2.0)); planPrism fmid (finCirc eg tF rT) y (y + fh))
-							4: bladeAt fmid eg tF y (y + fh) dd vFinAng 0.08
-							5: bladeAt fmid eg tF y (y + fh) dd (if (mod b 2) == 0 then vFinAng else -vFinAng) 0.08
-							default: ebox fmid eg (tF - 0.08) (tF + 0.08) y (y + fh) 0 dd
+							2: planPrism fmid #(ept eg (tF - 0.12) 0 0.0, ept eg (tF + 0.12) 0 0.0, ept eg (tF + 0.03) 0 dd, ept eg (tF - 0.03) 0 dd) y fTop
+							3: (rT = amin #(0.2, amax #(0.05, dd / 2.0)); planPrism fmid (finCirc eg tF rT) y fTop)
+							4: bladeAt fmid eg tF y fTop dd vFinAng 0.08
+							5: bladeAt fmid eg tF y fTop dd (if (mod b 2) == 0 then vFinAng else -vFinAng) 0.08
+							default: ebox fmid eg (tF - 0.08) (tF + 0.08) y fTop 0 dd
 						)
 						)
 					)

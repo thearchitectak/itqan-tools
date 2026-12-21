@@ -165,3 +165,8 @@ function db() { return new Promise((res, rej) => { const r = indexedDB.open(DB, 
 export async function saveTemplate(T) { const d = await db(); const { _bg, ...t } = T; await new Promise((res, rej) => { const tx = d.transaction(ST, 'readwrite'); tx.objectStore(ST).put(t); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
 export async function listTemplates() { try { const d = await db(); return await new Promise((res, rej) => { const q = d.transaction(ST).objectStore(ST).getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => rej(q.error); }); } catch { return []; } }
 export async function deleteTemplate(id) { const d = await db(); await new Promise(res => { const tx = d.transaction(ST, 'readwrite'); tx.objectStore(ST).delete(id); tx.oncomplete = res; }); }
+
+// بنوك الاختبارات (الأسئلة والشروح والصور المقتطعة) على هذا الجهاز
+export async function saveBank(b) { const d = await db(); b.updated = Date.now(); await new Promise((res, rej) => { const tx = d.transaction('banks', 'readwrite'); tx.objectStore('banks').put(b); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
+export async function listBanks() { try { const d = await db(); return await new Promise((res, rej) => { const q = d.transaction('banks').objectStore('banks').getAll(); q.onsuccess = () => res((q.result || []).sort((a, b) => (b.updated || 0) - (a.updated || 0))); q.onerror = () => rej(q.error); }); } catch { return []; } }
+export async function deleteBank(id) { const d = await db(); await new Promise(res => { const tx = d.transaction('banks', 'readwrite'); tx.objectStore('banks').delete(id); tx.oncomplete = res; }); }

@@ -75,7 +75,7 @@ function renderEditor(body) {
   const outPanel = h('div', { class: 'panel', hidden: true });
   body.append(intro, h('div', { style: { marginTop: '14px' } }, dz), stageWrap, scenePanel, outPanel);
 
-  fetch(API + '?list=1', { credentials: 'same-origin' }).then(r => { isOwner = r.ok; if (tour.scenes.length) renderOut(); }).catch(() => { });
+  try { if (localStorage.getItem('itq-admin') === '1') fetch(API + '?list=1', { credentials: 'same-origin' }).then(r => { isOwner = r.ok; if (tour.scenes.length) renderOut(); }).catch(() => { }); } catch { }
 
   function updateModeHint() {
     modeHint.textContent = {

@@ -86,3 +86,19 @@ export async function vision(task, canvas, { provider, params, maxSide } = {}) {
   }
   return d;
 }
+
+// إرسال عدة صور معًا لمهمة واحدة (صفحات ورقة الطالب، أو صفحتا الاختبار)
+export async function visionMulti(task, canvases, { provider, params, maxSide = 1800 } = {}) {
+  const images = [];
+  for (const c of canvases) images.push(await canvasToPayload(c, maxSide, 0.85));
+  let r;
+  try {
+    r = await fetch('/api/vision', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task, provider, params, image: images[0], images }) });
+  } catch (e) { throw new AiError('تعذّر الاتصال بالخادم. تحقّق من الإنترنت.'); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    if (d.unavailable || d.limit) aiStatus(true);
+    throw new AiError(d.error || 'تعذّرت القراءة بالذكاء الاصطناعي.', { unavailable: d.unavailable, limit: d.limit });
+  }
+  return d;
+}

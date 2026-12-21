@@ -106,6 +106,17 @@ function mockVision(prompt) {
     const n = Number((prompt.match(/عدد الأسئلة: (\d+)/) || [])[1]) || 0;
     return { text: JSON.stringify({ name: 'طالب تجريبي', id: '1001', answers: Array.from({ length: n }, (_, i) => ({ q: i + 1, a: i === 2 ? 'blank' : 'أ' })) }), sources: [] };
   }
+  if (prompt.includes('[ANSWERS]')) {
+    const n = Number((prompt.match(/عدد الأسئلة: (\d+)/) || [])[1]) || 0, L = ['أ', 'ب', 'ج', 'د'], answers = {};
+    for (let q = 1; q <= n; q++) answers[q] = q === 5 ? null : L[(q * 7) % 4];
+    const rows = []; for (let q = 1; q <= 24; q++) rows.push(q === 12 ? null : L[((q < 12 ? q : q - 1) * 7) % 4]); rows.push(L[(24 * 7) % 4]);
+    return { text: JSON.stringify({ name: 'طالب تجريبي', answers, doubts: [{ q: 7, reason: 'تظليل مزدوج دون شطب' }, { q: 12, reason: 'صف فارغ في القسم ١ وصف زائد مظلل في آخره: ربما أزاح الطالب إجاباته صفًّا' }], sections: [{ section: 1, rows }] }), sources: [] };
+  }
+  if (prompt.includes('[EXTRACT]')) return { text: JSON.stringify({ passages: [{ id: 'p1', text: 'يعدّ التعلم الذاتي من أهم مهارات العصر، إذ يمكّن المتعلم من مواكبة التغير السريع في المعارف.' }], questions: [
+    { q: 1, text: 'إذا كان \\frac{س}{4} = 3 فما قيمة س^{2}؟', options: ['12', '144', '9', '16'], section: 'quant', type: 'جبر', figure: null, comparison: null, passage: null, answer: 'ب', explain: 'نضرب الطرفين في 4 فتكون س = 12.\nإذن س^{2} = 144.', tip: 'تنبيه: المطلوب س^{2} لا س.', check: 'ok', note: '' },
+    { q: 2, text: 'قارن بين القيمتين:', options: ['الأولى أكبر', 'الثانية أكبر', 'متساويتان', 'المعطيات غير كافية'], section: 'quant', type: 'مقارنة', figure: [0.1, 0.4, 0.5, 0.15], comparison: { a: '\\sqrt{49}', b: '2^{3}' }, passage: null, answer: 'ب', explain: '\\sqrt{49} = 7 و 2^{3} = 8.\nإذن الثانية أكبر.', tip: 'تنبيه: لا تخلط بين الجذر والقسمة على 2.', check: 'key', note: 'المفتاح يذكر (أ) والحل يعطي (ب).' },
+    { q: 17, text: 'ما الفكرة الرئيسة للنص؟', options: ['أهمية التعلم الذاتي', 'صعوبة التعلم', 'تاريخ التعليم', 'دور المعلم'], section: 'verbal', type: 'استيعاب المقروء', figure: null, comparison: null, passage: 'p1', answer: 'أ', explain: 'يدور النص كله حول التعلم الذاتي وأثره.', tip: 'تنبيه: الفكرة الرئيسة تشمل النص كله لا جزءًا منه.', check: 'ok', note: '' }] }), sources: [] };
+  if (prompt.includes('[SOLVED]')) return { text: JSON.stringify({ items: [{ q: 1, kind: 'question', box: [0.05, 0.05, 0.9, 0.2] }, { q: 1, kind: 'solution', box: [0.05, 0.27, 0.9, 0.18] }, { q: 2, kind: 'question', box: [0.05, 0.5, 0.9, 0.2] }, { q: 2, kind: 'solution', box: [0.05, 0.72, 0.9, 0.2] }] }), sources: [] };
   if (prompt.includes('[SHOT]')) return { text: JSON.stringify({ shot: { type: 'interior', time: 'day', lighting_ar: 'إضاءة نهارية ناعمة من نافذة جانبية كبيرة.', hdri_keywords: ['clear sky', 'midday'] }, materials: [
     { name_ar: 'رخام أبيض مصقول بعروق رمادية', where_ar: 'الأرضية', category: 'marble', keywords: ['white', 'marble', 'polished'], color: 'white', finish: 'glossy', metal: false, tile_m: 0.6, box: [0.3, 0.8, 0.25, 0.12] },
     { name_ar: 'باركيه خشب بلوط فاتح', where_ar: 'أرضية غرفة المعيشة', category: 'floor_wood', keywords: ['oak', 'wood', 'floor', 'planks'], color: 'light brown', finish: 'satin', metal: false, tile_m: 0.2 },

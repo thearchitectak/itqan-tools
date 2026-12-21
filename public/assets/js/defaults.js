@@ -250,6 +250,12 @@ export const DEFAULT_CONFIG = {
     dailyImagesPerIp: 60,       // عدد الصور (الأوراق أو الصفحات) المسموح به لكل مستخدم يوميًا، وتوليد الخامة يُحسب 3 صور
     imageModel: '',             // نموذج توليد صور الخامات (فارغ = gemini-2.5-flash-image)
   },
+  // أداة تصحيح الاختبارات: الخدمات الظاهرة، وأوضاع الذكاء الاصطناعي المتاحة فيها، والحد الأقصى للصور في المرة الواحدة
+  grader: {
+    services: { classic: true, sheet: true, explain: true, solved: true },
+    modes: { gemini: true, anthropic: true },
+    maxAiPerRun: 40,
+  },
   // الاشتراك في الأدوات الاحترافية المدفوعة (تُحدَّد من تبويب «الأدوات» بخيار «مدفوعة»)
   subs: {
     enabled: true,

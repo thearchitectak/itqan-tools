@@ -479,13 +479,24 @@ function aitools(m) {
     catch { Object.values(cells).forEach(c => { c.textContent = 'تعذّر الفحص'; c.className = 'no-t'; }); }
   })();
   m.append(h('div', { class: 'panel' }, h('h2', { style: { marginTop: 0 } }, 'الذكاء الاصطناعي في الأدوات'),
-    h('p', { class: 'muted' }, 'يظهر في الأدوات التالية خيار ثانٍ بجانب المعالجة على الجهاز: مصحح ورق التظليل (قارئ ثانٍ يؤكد القراءة ويقرأ اسم الطالب ورقمه)، وتحويل PDF إلى Word وإلى Excel (للملفات الممسوحة ضوئيًا). يستخدم مفاتيح Claude و Gemini نفسها المضبوطة لدراسة الجدوى، والمعالجة على الجهاز تبقى متاحة ومجانية دائمًا.'),
+    h('p', { class: 'muted' }, 'يظهر في الأدوات التالية خيار ثانٍ بجانب المعالجة على الجهاز: أداة تصحيح الاختبارات (قراءة أوراق التظليل وإجابات الطلاب بأي شكل، واستخراج أسئلة الاختبار وشرحها، وتقسيم الاختبار المحلول)، وتحويل PDF إلى Word وإلى Excel (للملفات الممسوحة ضوئيًا). يستخدم مفاتيح Claude و Gemini نفسها المضبوطة لدراسة الجدوى، والمعالجة على الجهاز تبقى متاحة ومجانية دائمًا.'),
     h('div', { class: 'opts' },
       h('label', { class: 'check' }, bind(h('input', { type: 'checkbox' }), a, 'enabled', 'bool'), 'إظهار خيار الذكاء الاصطناعي في الأدوات'),
       h('label', { class: 'check' }, bind(h('input', { type: 'checkbox' }), a, 'autoFallback', 'bool'), 'الانتقال تلقائيًا إلى المزوّد الآخر إذا تعذّر المختار'),
       field('الحد اليومي لكل مستخدم (عدد الصور أو الصفحات)', bind(inp({ type: 'number', min: 0 }), a, 'dailyImagesPerIp', 'num'), 'صفر = بلا حد. كل ورقة طالب أو صفحة PDF تُحسب صورة واحدة'))),
     h('div', { class: 'panel' }, h('h2', { style: { marginTop: 0 } }, 'المزوّدون'), h('p', { class: 'muted' }, 'المزوّد الذي ينفد رصيده أو تنتهي حصته يظهر للمستخدم رماديًا ولا يمكن اختياره، ثم يُعاد فحصه تلقائيًا.'), ...rows),
-    vizSettings());
+    graderSettings(), vizSettings());
+}
+function graderSettings() {
+  const G = cfg.grader;
+  const svc = [['classic', 'تصحيح أوراق التظليل المصورة'], ['sheet', 'إنشاء ورقة تظليل من إجابات الطالب'], ['explain', 'التصحيح مع الشرح'], ['solved', 'التصحيح من اختبار محلول']];
+  return h('div', { class: 'panel' }, h('h2', { style: { marginTop: 0 } }, 'أداة تصحيح الاختبارات'),
+    h('p', { class: 'muted' }, 'الخدمات الظاهرة في الأداة، وأوضاع الذكاء الاصطناعي المتاحة فيها. الوضع المحلي يبقى متاحًا ومجانيًا دائمًا. وتظهر للمستخدم تكلفة تقريبية قبل كل تشغيل.'),
+    h('div', { class: 'opts' }, ...svc.map(([id, t]) => h('label', { class: 'check' }, bind(h('input', { type: 'checkbox' }), G.services, id, 'bool'), t))),
+    h('div', { class: 'opts' },
+      h('label', { class: 'check' }, bind(h('input', { type: 'checkbox' }), G.modes, 'gemini', 'bool'), 'وضع Gemini في المصحح'),
+      h('label', { class: 'check' }, bind(h('input', { type: 'checkbox' }), G.modes, 'anthropic', 'bool'), 'وضع Claude في المصحح'),
+      field('الحد الأقصى للصور أو الصفحات في المرة الواحدة', bind(inp({ type: 'number', min: 1 }), G, 'maxAiPerRun', 'num'), 'يمنع إرسال دفعة كبيرة بالخطأ. والحد اليومي لكل مستخدم أعلاه يسري أيضًا')));
 }
 function vizSettings() {
   const V = cfg.viz;

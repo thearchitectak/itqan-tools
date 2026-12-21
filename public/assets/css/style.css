@@ -1073,3 +1073,33 @@ iframe.service-frame { width: 100%; min-height: 75vh; border: 1px solid var(--li
 .pano-link { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .pano-link > span { flex: 1 1 220px; }
 @media (max-width: 640px) { .pano-hs-row { grid-template-columns: auto 1fr auto auto; } .pano-hs-row > :nth-child(3) { grid-column: 1 / -1; grid-row: 2; } }
+/* المصحح: المراجعة وبنك الاختبار والاختبار المحلول */
+.gx-row.doubt { background:#fff1e0 !important; outline:1.5px solid #f59e0b }
+.gx-review { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; align-items:start; border:1px solid var(--o-line); border-radius:12px; padding:12px; background:var(--card) }
+@media (max-width:900px) { .gx-review { grid-template-columns:1fr } }
+.gx-revimgwrap { display:flex; flex-direction:column; gap:6px }
+.gx-revimg { width:100%; max-height:560px; object-fit:contain; border:1px solid var(--o-line); border-radius:8px; background:#fff }
+.gx-doubts ul { margin:6px 0; padding-inline-start:18px; font-size:14px }
+.gx-aibox { border:1px dashed var(--tool-color); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:8px; background:color-mix(in srgb,var(--tool-color) 4%,var(--card)) }
+.gx-nums { display:flex; flex-wrap:wrap; gap:4px; direction:rtl }
+.gx-num { width:34px; height:30px; border-radius:7px; border:1px solid var(--o-line); background:var(--card); font-family:inherit; font-weight:700; font-size:12.5px; cursor:pointer; color:var(--ink) }
+.gx-num.done { background:#e7f6ec; border-color:#1E8449; color:#14532d }
+.gx-num.part { background:#eef2f8 }
+.gx-num.flag { background:#fff1e0; border-color:#f59e0b; color:#92400e }
+.gx-num.nokey { opacity:.55 }
+.gx-num.on { outline:2.5px solid var(--tool-color) }
+.gx-editor { display:flex; flex-direction:column; gap:8px; border:1px solid var(--o-line); border-radius:12px; padding:12px; background:var(--card) }
+.gx-opts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+@media (max-width:700px) { .gx-opts { grid-template-columns:1fr } }
+.gx-mfield { display:flex; flex-direction:column; gap:4px }
+.gx-mbar { display:flex; flex-wrap:wrap; gap:4px }
+.gx-mbtn { border:1px solid var(--o-line); background:var(--card); border-radius:6px; padding:2px 8px; font-family:inherit; font-size:13px; cursor:pointer; color:var(--ink) }
+.gx-mbtn:hover { border-color:var(--tool-color) }
+.gx-mprev { min-height:26px; padding:6px 10px; border-radius:8px; background:var(--o-stripe); font-size:16px; line-height:2.1 }
+.gx-fig { max-width:360px; max-height:220px; border:1px solid var(--o-line); border-radius:8px; background:#fff }
+.gx-solwrap { display:grid; grid-template-columns:minmax(0,1fr) 230px; gap:12px; align-items:start }
+@media (max-width:900px) { .gx-solwrap { grid-template-columns:1fr } }
+.gx-solcv { width:100%; max-width:760px; height:auto; border:1px solid var(--o-line); border-radius:8px; touch-action:none; cursor:crosshair; background:#fff }
+.gx-solside { display:flex; flex-direction:column; gap:8px }
+.gx-sollist { display:flex; flex-wrap:wrap; gap:4px }
+.gx-help .gx-helpbody p { margin:6px 0; font-size:14px; line-height:1.8 }
