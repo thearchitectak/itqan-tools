@@ -425,10 +425,29 @@ export function mountPlayer(host, tour, opts = {}) {
   const bPlanet = btn(ICON.planet, 'كوكب صغير', () => v.setMode(v.mode === 'planet' ? 'normal' : 'planet'));
   const bVR = btn(ICON.vr, 'نظارة الواقع الافتراضي', async () => {
     const on = !v.vr; v.setVR(on); bVR.setAttribute('aria-pressed', on);
-    if (on) { try { await wrap.requestFullscreen?.(); await screen.orientation?.lock?.('landscape'); } catch { } if (v.sensor !== 'active') v.toggleMotion(); }
-    else if (document.fullscreenElement) document.exitFullscreen?.();
+    if (on) { await enterFull(); try { await screen.orientation?.lock?.('landscape'); } catch { } if (v.sensor !== 'active') v.toggleMotion(); }
+    else exitFull();
   });
-  btn(ICON.full, 'ملء الشاشة', () => { if (document.fullscreenElement) document.exitFullscreen(); else (wrap.requestFullscreen || wrap.webkitRequestFullscreen)?.call(wrap); });
+  // ملء الشاشة: واجهة المتصفح إن توفرت، وإلا (مثل iPhone الذي لا يدعمها إلا للفيديو) يملأ العارض الشاشة بنفسه
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const isFull = () => fsEl() === wrap || wrap.classList.contains('pv-pseudo');
+  const setPseudo = (on) => {
+    wrap.classList.toggle('pv-pseudo', on); wrap.classList.toggle('pv-fs', on);
+    document.documentElement.classList.toggle('pv-lock', on);
+    bFull.setAttribute('aria-pressed', on); bFull.title = on ? 'الخروج من ملء الشاشة' : 'ملء الشاشة'; bFull.setAttribute('aria-label', bFull.title);
+    v.draw();
+  };
+  async function enterFull() {
+    const req = wrap.requestFullscreen || wrap.webkitRequestFullscreen;
+    if (req) { try { await req.call(wrap); if (fsEl() === wrap) return; } catch { } }
+    setPseudo(true);
+  }
+  function exitFull() {
+    if (wrap.classList.contains('pv-pseudo')) setPseudo(false);
+    if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
+  }
+  const bFull = btn(ICON.full, 'ملء الشاشة', () => { if (isFull()) exitFull(); else enterFull(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && wrap.classList.contains('pv-pseudo')) { setPseudo(false); if (v.vr) { v.setVR(false); bVR.setAttribute('aria-pressed', false); } } });
   if (opts.snapshot !== false) btn(ICON.camera, 'حفظ لقطة من العرض الحالي', async () => {
     try {
       const blob = await v.snapshot(3840, 2160);
@@ -441,7 +460,14 @@ export function mountPlayer(host, tour, opts = {}) {
   v.on('mode', m => bPlanet.setAttribute('aria-pressed', m === 'planet'));
   v.on('motion', s => { bMotion.setAttribute('aria-pressed', ['request', 'waiting', 'active'].includes(s)); hint.textContent = MOTION_TEXT[s] || MOTION_TEXT.off; });
   v.on('fallback', () => { bar.hidden = true; hint.textContent = 'العرض التفاعلي غير متاح في هذا المتصفح، وهذه الصورة بشكلها المسطّح.'; });
-  document.addEventListener('fullscreenchange', () => { wrap.classList.toggle('pv-fs', document.fullscreenElement === wrap); if (!document.fullscreenElement && v.vr) { v.setVR(false); bVR.setAttribute('aria-pressed', false); } v.draw(); });
+  const onFs = () => {
+    const on = fsEl() === wrap;
+    wrap.classList.toggle('pv-fs', on || wrap.classList.contains('pv-pseudo'));
+    bFull.setAttribute('aria-pressed', on || wrap.classList.contains('pv-pseudo'));
+    if (!on && !wrap.classList.contains('pv-pseudo') && v.vr) { v.setVR(false); bVR.setAttribute('aria-pressed', false); }
+    v.draw();
+  };
+  document.addEventListener('fullscreenchange', onFs); document.addEventListener('webkitfullscreenchange', onFs);
 
   v.on('hotspot', (hs, i, b) => {
     if (opts.onHotspot && opts.onHotspot(hs, i, b) === false) return;
@@ -491,7 +517,7 @@ function injectCss() {
 .pv-note{position:absolute;inset-block-end:12px;inset-inline:12px;max-inline-size:440px;background:rgba(18,20,24,.92);color:#fff;border-radius:10px;padding:12px 14px;font:14px/1.6 system-ui,sans-serif}.pv-note p{margin:4px 0 0;white-space:pre-wrap}.pv-x{float:left;border:0;background:none;color:#fff;font-size:22px;cursor:pointer;line-height:1}
 .pv-bar{display:flex;flex-wrap:wrap;gap:6px}.pv-btn{min-inline-size:44px;min-block-size:44px;border-radius:10px;border:1px solid rgba(127,127,127,.35);background:var(--pv-btn,#1f2328);color:var(--pv-fg,#f4f2ec);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}.pv-btn[aria-pressed=true]{background:#0f766e;border-color:#0f766e;color:#fff}.pv-btn:focus-visible{outline:2px solid #14b8a6;outline-offset:2px}
 .pv-hint{margin:0;font:13px/1.5 system-ui,sans-serif;opacity:.75}.pv-scenes{display:flex;gap:8px;overflow-x:auto;padding-block-end:4px}.pv-scene{flex:0 0 auto;display:grid;gap:4px;inline-size:132px;padding:4px;border-radius:10px;border:2px solid transparent;background:rgba(127,127,127,.12);color:inherit;cursor:pointer;font:13px system-ui,sans-serif;text-align:center}.pv-scene.on{border-color:#0f766e}.pv-scene img{inline-size:100%;aspect-ratio:2/1;object-fit:cover;border-radius:6px;display:block}.pv-scene span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pv-fade .pv-canvas{opacity:.35;transition:opacity .2s}.pv-player.pv-fs{background:#000;padding:8px;grid-template-rows:1fr auto}.pv-fs .pv-box{block-size:auto;min-block-size:0}.pv-fs .pv-hint,.pv-fs .pv-scenes{display:none}.pv-fs .pv-bar{justify-content:center}
+.pv-fade .pv-canvas{opacity:.35;transition:opacity .2s}.pv-player.pv-fs{background:#000;padding:8px;grid-template-rows:1fr auto}.pv-fs .pv-box{block-size:auto;min-block-size:0}.pv-fs .pv-hint,.pv-fs .pv-scenes{display:none}.pv-fs .pv-bar{justify-content:center}.pv-player.pv-pseudo{position:fixed;inset:0;z-index:2147483000;inline-size:100vw;block-size:100vh;block-size:100dvh;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));box-sizing:border-box}.pv-player.pv-fs{display:grid}html.pv-lock,html.pv-lock body{overflow:hidden!important;overscroll-behavior:none}
 @media (max-width:599px){.pv-box{block-size:clamp(240px,52dvh,520px)}.pv-lab{max-inline-size:140px}}`;
   document.head.append(s);
 }
