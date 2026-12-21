@@ -389,7 +389,6 @@ export const ICON = {
   info: svg('<circle cx="12" cy="12" r="10"/><path d="M12 16v-5M12 8h.01"/>'),
   go: svg('<circle cx="12" cy="12" r="10"/><path d="M8 13l4-4 4 4"/>'),
   list: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6"/>'),
-  chev: svg('<path d="M15 6l-6 6 6 6"/>'),
 };
 const MOTION_TEXT = {
   off: 'اسحب الصورة للدوران، وقرّب بإصبعين أو بعجلة الفأرة أو بزرّي التكبير.',
@@ -415,25 +414,6 @@ export function mountPlayer(host, tour, opts = {}) {
   host.append(wrap);
   const v = new PanoViewer(box, opts);
   box.append(title, note);
-  // وضع العرض الكامل: تختفي الأزرار، ولمسة واحدة دون سحب تُظهر سهمًا صغيرًا على الجانب يفتحها
-  const handle = el('button', 'pv-handle'); handle.type = 'button'; handle.innerHTML = ICON.chev;
-  handle.setAttribute('aria-label', 'إظهار أزرار التحكم'); handle.setAttribute('aria-expanded', 'false');
-  wrap.append(handle);
-  let hideT = 0;
-  const imm = () => wrap.classList.contains('pv-fs');
-  function showHandle(ms = 3500) {
-    wrap.classList.add('pv-hshow'); clearTimeout(hideT);
-    hideT = setTimeout(() => { if (!wrap.classList.contains('pv-ui')) wrap.classList.remove('pv-hshow'); }, ms);
-  }
-  function openUi(on) {
-    wrap.classList.toggle('pv-ui', on); handle.setAttribute('aria-expanded', String(on));
-    handle.setAttribute('aria-label', on ? 'إخفاء أزرار التحكم' : 'إظهار أزرار التحكم');
-    if (on) clearTimeout(hideT); else wrap.classList.remove('pv-hshow');
-    v.draw();
-  }
-  handle.onclick = (e) => { e.stopPropagation(); openUi(!wrap.classList.contains('pv-ui')); };
-  handle.onpointerdown = (e) => e.stopPropagation();
-  v.on('tap', () => { if (!imm()) return; if (wrap.classList.contains('pv-ui')) openUi(false); else showHandle(); });
   let cur = -1;
 
   const btn = (icon, label, fn, cls = '') => { const b = el('button', 'pv-btn ' + cls); b.type = 'button'; b.innerHTML = icon; b.title = label; b.setAttribute('aria-label', label); b.onclick = fn; bar.append(b); return b; };
@@ -445,7 +425,7 @@ export function mountPlayer(host, tour, opts = {}) {
   const bPlanet = btn(ICON.planet, 'كوكب صغير', () => v.setMode(v.mode === 'planet' ? 'normal' : 'planet'));
   const bVR = btn(ICON.vr, 'نظارة الواقع الافتراضي', async () => {
     const on = !v.vr; v.setVR(on); bVR.setAttribute('aria-pressed', on);
-    if (on) { await enterFull(); openUi(false); try { await screen.orientation?.lock?.('landscape'); } catch { } if (v.sensor !== 'active') v.toggleMotion(); }
+    if (on) { await enterFull(); try { await screen.orientation?.lock?.('landscape'); } catch { } if (v.sensor !== 'active') v.toggleMotion(); }
     else exitFull();
   });
   // ملء الشاشة: واجهة المتصفح إن توفرت، وإلا (مثل iPhone الذي لا يدعمها إلا للفيديو) يملأ العارض الشاشة بنفسه
@@ -453,7 +433,6 @@ export function mountPlayer(host, tour, opts = {}) {
   const isFull = () => fsEl() === wrap || wrap.classList.contains('pv-pseudo');
   const setPseudo = (on) => {
     wrap.classList.toggle('pv-pseudo', on); wrap.classList.toggle('pv-fs', on);
-    openUi(false); if (on) showHandle(2500);
     document.documentElement.classList.toggle('pv-lock', on);
     bFull.setAttribute('aria-pressed', on); bFull.title = on ? 'الخروج من ملء الشاشة' : 'ملء الشاشة'; bFull.setAttribute('aria-label', bFull.title);
     v.draw();
@@ -483,9 +462,7 @@ export function mountPlayer(host, tour, opts = {}) {
   v.on('fallback', () => { bar.hidden = true; hint.textContent = 'العرض التفاعلي غير متاح في هذا المتصفح، وهذه الصورة بشكلها المسطّح.'; });
   const onFs = () => {
     const on = fsEl() === wrap;
-    const was = imm();
     wrap.classList.toggle('pv-fs', on || wrap.classList.contains('pv-pseudo'));
-    if (imm() !== was) { openUi(false); if (imm()) showHandle(2500); }
     bFull.setAttribute('aria-pressed', on || wrap.classList.contains('pv-pseudo'));
     if (!on && !wrap.classList.contains('pv-pseudo') && v.vr) { v.setVR(false); bVR.setAttribute('aria-pressed', false); }
     v.draw();
@@ -524,7 +501,6 @@ export function mountPlayer(host, tour, opts = {}) {
     opts.onScene?.(i, s);
   }
   renderScenes();
-  if (opts.immersive) setPseudo(true);
   return { viewer: v, go, refresh() { renderScenes(); v.setHotspots(tour.scenes[cur]?.hotspots || []); }, get index() { return cur; }, el: wrap, tour, destroy() { v.destroy(); wrap.remove(); } };
 }
 
@@ -541,19 +517,7 @@ function injectCss() {
 .pv-note{position:absolute;inset-block-end:12px;inset-inline:12px;max-inline-size:440px;background:rgba(18,20,24,.92);color:#fff;border-radius:10px;padding:12px 14px;font:14px/1.6 system-ui,sans-serif}.pv-note p{margin:4px 0 0;white-space:pre-wrap}.pv-x{float:left;border:0;background:none;color:#fff;font-size:22px;cursor:pointer;line-height:1}
 .pv-bar{display:flex;flex-wrap:wrap;gap:6px}.pv-btn{min-inline-size:44px;min-block-size:44px;border-radius:10px;border:1px solid rgba(127,127,127,.35);background:var(--pv-btn,#1f2328);color:var(--pv-fg,#f4f2ec);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}.pv-btn[aria-pressed=true]{background:#0f766e;border-color:#0f766e;color:#fff}.pv-btn:focus-visible{outline:2px solid #14b8a6;outline-offset:2px}
 .pv-hint{margin:0;font:13px/1.5 system-ui,sans-serif;opacity:.75}.pv-scenes{display:flex;gap:8px;overflow-x:auto;padding-block-end:4px}.pv-scene{flex:0 0 auto;display:grid;gap:4px;inline-size:132px;padding:4px;border-radius:10px;border:2px solid transparent;background:rgba(127,127,127,.12);color:inherit;cursor:pointer;font:13px system-ui,sans-serif;text-align:center}.pv-scene.on{border-color:#0f766e}.pv-scene img{inline-size:100%;aspect-ratio:2/1;object-fit:cover;border-radius:6px;display:block}.pv-scene span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pv-fade .pv-canvas{opacity:.35;transition:opacity .2s}
-.pv-player{position:relative}.pv-handle{display:none}
-.pv-player.pv-fs{display:block;background:#000;padding:0}.pv-fs .pv-box{position:absolute;inset:0;block-size:auto!important;min-block-size:0;border-radius:0}
-.pv-player.pv-pseudo{position:fixed;inset:0;z-index:2147483000;inline-size:100vw;block-size:100vh;block-size:100dvh}
-.pv-fs .pv-hint{display:none}.pv-fs:not(.pv-ui) .pv-bar,.pv-fs:not(.pv-ui) .pv-scenes,.pv-fs:not(.pv-ui) .pv-title{display:none}
-.pv-fs .pv-bar{position:absolute;z-index:6;inset-inline:0;inset-block-end:max(12px,env(safe-area-inset-bottom));justify-content:center;padding:0 60px}
-.pv-fs .pv-btn{--pv-btn:rgba(20,22,26,.72);--pv-fg:#fff;border-color:rgba(255,255,255,.25);backdrop-filter:blur(6px)}
-.pv-fs .pv-scenes{position:absolute;z-index:6;inset-inline:12px 56px;inset-block-start:calc(max(10px,env(safe-area-inset-top)) + 40px);background:rgba(15,17,20,.72);border-radius:12px;padding:6px;color:#fff}
-.pv-fs .pv-title{inset-block-start:max(10px,env(safe-area-inset-top))}
-.pv-fs.pv-hshow .pv-handle,.pv-fs.pv-ui .pv-handle{display:flex}
-.pv-handle{position:absolute;z-index:7;top:50%;right:max(6px,env(safe-area-inset-right));transform:translateY(-50%);inline-size:34px;block-size:64px;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.3);border-radius:12px;background:rgba(15,17,20,.6);color:#fff;cursor:pointer;backdrop-filter:blur(6px);animation:pvIn .2s ease}
-.pv-ui .pv-handle svg{transform:scaleX(-1)}@keyframes pvIn{from{opacity:0}to{opacity:1}}
-html.pv-lock,html.pv-lock body{overflow:hidden!important;overscroll-behavior:none}
+.pv-fade .pv-canvas{opacity:.35;transition:opacity .2s}.pv-player.pv-fs{background:#000;padding:8px;grid-template-rows:1fr auto}.pv-fs .pv-box{block-size:auto;min-block-size:0}.pv-fs .pv-hint,.pv-fs .pv-scenes{display:none}.pv-fs .pv-bar{justify-content:center}.pv-player.pv-pseudo{position:fixed;inset:0;z-index:2147483000;inline-size:100vw;block-size:100vh;block-size:100dvh;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));box-sizing:border-box}.pv-player.pv-fs{display:grid}html.pv-lock,html.pv-lock body{overflow:hidden!important;overscroll-behavior:none}
 @media (max-width:599px){.pv-box{block-size:clamp(240px,52dvh,520px)}.pv-lab{max-inline-size:140px}}`;
   document.head.append(s);
 }
