@@ -41,7 +41,8 @@ async function renderShared(body, id) {
   msg.remove();
   const holder = h('div', { class: 'panel pano-stage' });
   body.append(holder, h('div', { class: 'row', style: { marginTop: '12px' } }, own, shareBtn(shareUrl(id), tour.title)));
-  const pl = mountPlayer(holder, tour, { onError: () => toast('تعذّر تحميل صورة هذا المشهد. ربما أوقف صاحبها الرابط.', true) });
+  // يفتح الرابط مباشرة بملء الشاشة دون أزرار؛ لمسة على الشاشة تُظهر سهم التحكم
+  const pl = mountPlayer(holder, tour, { immersive: true, onError: () => toast('تعذّر تحميل صورة هذا المشهد. ربما أوقف صاحبها الرابط.', true) });
   pl.go(tour.start);
 }
 
@@ -245,17 +246,19 @@ function renderEditor(body) {
       } catch (e) { console.error(e); prog.set(0, 'تعذّر إنشاء الملف: ' + e.message); }
       exp.disabled = false;
     };
-    outPanel.append(h('h3', { style: { marginTop: 0 } }, 'حفظ الجولة ومشاركتها'),
-      h('div', { class: 'opts', style: { marginTop: 0 } }, field('عنوان الجولة', title), field('دقة الصور في الملف', res)),
-      h('div', { class: 'row', style: { marginTop: '12px' } }, exp),
-      h('p', { class: 'muted' }, 'ملف واحد يحتوي الصور والعارض ونقاط الانتقال، يعمل على الجوال والحاسب دون إنترنت ودون رفع على أي موقع.'), prog.el);
-    if (isOwner) outPanel.append(ownerShare());
+    outPanel.append(h('h3', { style: { marginTop: 0 } }, 'مشاركة الجولة'),
+      h('div', { class: 'opts', style: { marginTop: 0 } }, field('عنوان الجولة', title)),
+      ownerShare(),
+      h('details', { class: 'pano-offline' }, h('summary', {}, 'نسخة تعمل دون إنترنت (ملف HTML)'),
+        h('div', { class: 'opts' }, field('دقة الصور في الملف', res)),
+        h('div', { class: 'row', style: { marginTop: '12px' } }, exp),
+        h('p', { class: 'muted' }, 'ملف واحد يحتوي الصور والعارض، يُفتح من الحاسب في أي متصفح دون إنترنت. على الجوال يُفضَّل رابط المشاركة لأن كثيرًا من الجوالات لا تفتح ملفات HTML المرسلة.'), prog.el));
   }
 
   function ownerShare() {
     const box = h('div', { class: 'pano-share' });
     const status = h('p', { class: 'muted', role: 'status' });
-    const create = h('button', { class: 'btn', type: 'button' }, ico('link', 18), 'إنشاء رابط مشاركة');
+    const create = h('button', { class: 'btn', type: 'button' }, ico('link', 18), 'مشاركة رابط');
     const listBox = h('div');
     create.onclick = async () => {
       if (!confirm('سيحفظ الموقع نسخة من صور هذه الجولة، ويستطيع أي شخص يملك الرابط مشاهدتها دون حساب. هل تريد المتابعة؟')) return;
@@ -267,7 +270,13 @@ function renderEditor(body) {
         const meta = tour.scenes.map(s => ({ name: s.name, view: s.view, hotspots: s.hotspots }));
         const post = (b) => fetch(API, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
         let r = await post({ op: 'begin', title: tour.title, start: tour.start, scenes: meta, sizes: jpgs.map(b => b.size) });
-        let d = await r.json(); if (!r.ok) throw new Error(d.error);
+        let d = await r.json();
+        if (r.status === 401) {
+          status.innerHTML = '';
+          status.append('إنشاء روابط المشاركة متاح لصاحب الموقع. ', h('a', { href: '/admin/', target: '_blank', rel: 'noopener' }, 'سجّل الدخول إلى لوحة التحكم'), ' على هذا الجهاز ثم ارجع واضغط «مشاركة رابط» مرة أخرى (تبقى الجولة كما هي في هذه الصفحة).');
+          create.disabled = false; return;
+        }
+        if (!r.ok) throw new Error(d.error);
         const id = d.id;
         for (let i = 0; i < jpgs.length; i++) {
           status.textContent = `جارٍ رفع المشهد ${i + 1} من ${jpgs.length}…`;
@@ -277,9 +286,11 @@ function renderEditor(body) {
         r = await post({ op: 'commit', t: id }); d = await r.json(); if (!r.ok) throw new Error(d.error);
         const url = shareUrl(id);
         status.innerHTML = '';
-        status.append(h('b', {}, 'الرابط جاهز: '), h('a', { href: url, target: '_blank', rel: 'noopener', dir: 'ltr' }, url));
+        const copy = h('button', { class: 'btn sm', type: 'button' }, ico('copy', 16), 'نسخ الرابط');
+        copy.onclick = async () => { try { await navigator.clipboard.writeText(url); toast('نُسخ الرابط.'); } catch { prompt('انسخ الرابط:', url); } };
+        status.append(h('b', {}, 'الرابط جاهز ويفتح على أي جهاز مباشرة: '), h('a', { href: url, target: '_blank', rel: 'noopener', dir: 'ltr', class: 'pano-url' }, url), h('div', { class: 'row', style: { marginTop: '8px' } }, copy, shareBtn(url, tour.title)));
         try { await navigator.clipboard.writeText(url); toast('أُنشئ الرابط ونُسخ.'); } catch { toast('أُنشئ الرابط.'); }
-        loadList();
+        isOwner = true; loadList();
       } catch (e) { status.textContent = 'لم يكتمل إنشاء الرابط: ' + (e.message || 'تحقق من الاتصال.'); }
       create.disabled = false;
     };
@@ -306,10 +317,9 @@ function renderEditor(body) {
         }
       } catch { }
     }
-    box.append(h('h4', {}, 'رابط مشاركة (لمالك الموقع)'),
-      h('p', { class: 'muted' }, 'يفتح الرابط الجولة مباشرة لأي شخص دون حساب أو رفع. يمكنك إيقافه في أي وقت من القائمة أدناه.'),
+    box.append(h('p', { class: 'muted' }, 'رابط تنسخه وترسله، فيفتح الجولة مباشرة على أي جوال أو حاسب دون تحميل أو حساب، بملء الشاشة. لمسة واحدة على الشاشة تُظهر سهم التحكم. ويمكنك إيقاف أي رابط لاحقًا من القائمة أدناه.'),
       h('div', { class: 'row' }, create), status, listBox);
-    loadList();
+    if (isOwner) loadList();
     return box;
   }
 }

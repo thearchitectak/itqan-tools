@@ -26,7 +26,7 @@ export async function exportTourHtml(tour, { maxW = 6144, quality = 0.88, onProg
 <script type="module">
 ${code}
 const tour=JSON.parse(document.getElementById('tour-data').textContent);
-const p=mountPlayer(document.getElementById('tour'),tour,{});
+const p=mountPlayer(document.getElementById('tour'),tour,{immersive:true});
 p.go(tour.start||0);
 </script></body></html>`;
   return new Blob([html], { type: 'text/html;charset=utf-8' });

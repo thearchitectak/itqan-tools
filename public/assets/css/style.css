@@ -1069,7 +1069,10 @@ iframe.service-frame { width: 100%; min-height: 75vh; border: 1px solid var(--li
 .pano-hs-row { display: grid; grid-template-columns: auto minmax(120px, 1fr) minmax(140px, 1.4fr) auto auto; gap: 8px; align-items: center; }
 .pano-hs-type { font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 6px; color: #fff; background: #0f766e; }
 .pano-hs-type.info { background: #db2777; }
-.pano-share { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 6px; }
+.pano-share { margin-top: 6px; }
+.pano-url { word-break: break-all; }
+.pano-offline { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 10px; }
+.pano-offline summary { cursor: pointer; font-weight: 700; }
 .pano-link { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .pano-link > span { flex: 1 1 220px; }
 @media (max-width: 640px) { .pano-hs-row { grid-template-columns: auto 1fr auto auto; } .pano-hs-row > :nth-child(3) { grid-column: 1 / -1; grid-row: 2; } }
