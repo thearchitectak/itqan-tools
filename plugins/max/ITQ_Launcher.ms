@@ -51,6 +51,8 @@ global ITQ_NewTerrain
 global ITQ_NewWater
 global ITQ_NewHorizon
 if ITQ_Version == undefined then ITQ_Version = "1.0"
+global ITQ_PlanBuildOpen
+global ITQ_DrawingsOpen
 
 -- every ITQAN window opens as a floater: drag its edges to make it bigger or smaller, it scrolls when it is
 -- shorter than its content (mouse wheel or drag the empty part up and down)
@@ -150,6 +152,8 @@ rollout ITQ_Launcher "ITQAN Tools" width:220
 	button bDesc "Building from a description file" width:190 height:26 tooltip:"Build from an .itqb description file (the base of the building-from-pictures tool), or save a building to one"
 	button bScat "Buildings along Spline" width:190 height:26
 	button bInt "Interior (rooms, CAD plans)" width:190 height:26 tooltip:"Divide the floors of an ITQ Building or a CAD plan into rooms"
+	button bPlan "Building from CAD plans (DXF)" width:190 height:26 tooltip:"A whole building (walls, openings, slabs, stairs, classic or modern facade) from plans drawn on the ITQ layers and saved as DXF"
+	button bDrw "2D Elevations & Sections" width:190 height:26 tooltip:"Hidden-line elevations and hatched sections of the model, as splines and DXF for the shop drawings"
 	group "For a picked ITQ Building"
 	(
 		button bSiteT "Site & landscape" width:190 height:24 tooltip:"Plot, garden, pool, fence, trees, sloping ground, models"
@@ -181,6 +185,8 @@ rollout ITQ_Launcher "ITQAN Tools" width:220
 	on bDesc pressed do (if ITQ_EnsureBuilding() and ITQ_DescOpen != undefined then ITQ_DescOpen() else messageBox "ITQ_BuildingTools.ms is not loaded." title:"ITQAN Tools")
 	on bScat pressed do (if ITQ_EnsureBuilding() then ITQ_BuildingScatterOpen())
 	on bInt pressed do (if ITQ_EnsureInterior() then ITQ_InteriorOpen())
+	on bPlan pressed do (if ITQ_PlanBuildOpen != undefined then ITQ_PlanBuildOpen() else messageBox "ITQ_PlanBuild.ms is not loaded." title:"ITQAN Tools")
+	on bDrw pressed do (if ITQ_DrawingsOpen != undefined then ITQ_DrawingsOpen() else messageBox "ITQ_Drawings.ms is not loaded." title:"ITQAN Tools")
 	on bSiteT pressed do (if ITQ_SiteOpen != undefined then ITQ_SiteOpen() else messageBox "ITQ_BuildingTools.ms is not loaded." title:"ITQAN Tools")
 	on bIntT pressed do (if ITQ_BuildingInteriorOpen != undefined then ITQ_BuildingInteriorOpen() else messageBox "ITQ_BuildingTools.ms is not loaded." title:"ITQAN Tools")
 	on bExtT pressed do (if ITQ_ExtrasOpen != undefined then ITQ_ExtrasOpen() else messageBox "ITQ_BuildingTools.ms is not loaded." title:"ITQAN Tools")
@@ -238,4 +244,13 @@ macroScript ITQ_BldInterior_MS category:"ITQAN Tools" buttonText:"Bld Interior" 
 macroScript ITQ_Extras_MS category:"ITQAN Tools" buttonText:"Extras" tooltip:"Sign, domes, minarets and bells of the selected ITQ Building"
 (
 	on execute do (if ITQ_ExtrasOpen != undefined then ITQ_ExtrasOpen())
+)
+
+macroScript ITQ_Drawings_MS category:"ITQAN Tools" buttonText:"2D Draw" tooltip:"ITQ: 2D elevations and sections from the model"
+(
+	on execute do (if ITQ_DrawingsOpen != undefined then ITQ_DrawingsOpen())
+)
+macroScript ITQ_PlanBuild_MS category:"ITQAN Tools" buttonText:"CAD Build" tooltip:"ITQ: a building from CAD plans (DXF)"
+(
+	on execute do (if ITQ_PlanBuildOpen != undefined then ITQ_PlanBuildOpen())
 )
