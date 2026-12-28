@@ -46,6 +46,30 @@ const vpDir = (v, K) => finite(v, K.W) ? V.norm([(v[0] / v[2] - K.px) / K.f, (v[
 const rayOf = (u, K) => [(u[0] - K.px) / K.f, (u[1] - K.py) / K.f, 1];
 
 
+
+/* حافة كتلة وُضعت فوق حافة كتلة أخرى تمامًا (أسفلها وأعلاها نقطتا الكتلة الأخرى): الحد بينهما مشترك في الصورة، لكن
+   القدم والأعلى للكتلة الأخرى. للكتلة غير الرئيسية يبقى موضع الحافة، ويؤخذ أسفلها وأعلاها من امتداد خطَّي أسفلها
+   وأعلاها هي (من حافتيها الأخريين)، وإلا قيست كتلة أرضها وسقفها من جارتها. */
+export function unshareEdges(marks, ph, mainId) {
+  const tol = 0.008 * Math.max(ph.w, ph.h), same = (a, b) => a && b && Math.abs(a[0] - b[0]) < tol && Math.abs(a[1] - b[1]) < tol;
+  const ext = (p0, p1, x) => (p1[0] === p0[0] ? p1[1] : p0[1] + (p1[1] - p0[1]) * (x - p0[0]) / (p1[0] - p0[0]));
+  for (const A of marks) {
+    if (A.part === mainId || !A.edges || A.edges.length < 3) continue;
+    for (const B of marks) {
+      if (B === A || !B.edges) continue;
+      A.edges.forEach((e, i) => {
+        if (!B.edges.some(E => same(e.b, E.b) && same(e.t, E.t))) return;
+        const o = A.edges.filter((_, j) => j !== i); if (o.length < 2) return;
+        const [p, q] = i === 0 ? [o[0], o[1]] : [o[o.length - 2], o[o.length - 1]];
+        if (!p.b || !q.b || !p.t || !q.t) return;
+        const x = e.b[0];
+        A.edges[i] = { b: [x, ext(p.b, q.b, x)], t: [e.t[0], ext(p.t, q.t, e.t[0])], shared: true };
+      });
+    }
+  }
+  return marks;
+}
+
 /* وجهان متجاوران في علامة واحدة لكنهما مستوى واحد (واجهة طويلة على شارع تبتعد عن الكاميرا فيُظن جزؤها البعيد
    وجهًا جانبيًا، أو جزء أقصر من الواجهة نفسها): أقدام الحواف الثلاث على الأرض على خط واحد في الصورة، والمنظور لا يغيّر
    استقامة النقاط، فهي على خط واحد في الواقع أيضًا. يُدمجان في وجه واحد وتُحذف الحافة بينهما، وإلا قيس «عمق» الكتلة من
@@ -285,6 +309,15 @@ export function fuse(study) {
     const e = p.est || {}, src = {};
     const pick = (arr, est, k) => { const v = med(arr); src[k] = v != null ? 'قيس' : (est != null ? 'تقدير' : 'ناقص'); return v ?? est ?? null; };
     res[p.id] = { id: p.id, kind: p.kind || 'block', w: pick(W, e.w, 'w'), d: pick(D, e.d, 'd'), h: pick(H, e.h, 'h'), r: pick(R, e.r, 'r'), src, nPh: P.filter(x => x.meas[p.id]).length };
+    // قياس غير معقول (بُعد أكبر من ثلاثة أضعاف تقديره أو أصغر من ثلثه، أو كتلة أرقّ من 4٪ من ارتفاعها): الغالب
+    // أن أسماء أوجهها أو أركانها في الصورة خاطئة، فيُستخدم التقدير ويُطلب مراجعتها بدل إخراج كتلة مستحيلة
+    { const rr = res[p.id]; let bad = false;
+      for (const k of ['w', 'd', 'h']) {
+        const v = rr[k], ev = e[k]; if (src[k] !== 'قيس' || !(v > 0)) continue;
+        const thin = k !== 'h' && rr.h > 0 && v < 0.04 * rr.h;
+        if ((ev > 0 && (v / ev > 3 || v / ev < 1 / 3)) || thin) { rr[k] = ev > 0 ? ev : rr[k]; src[k] = 'تقدير'; bad = true; }
+      }
+      if (bad) { rr.implausible = true; notes.push({ part: p.id, msg: 'قياس «' + (p.name || p.id) + '» من الصور غير معقول، فاستُخدم التقدير: راجع أسماء أوجهها وأركانها في «تحديد الأركان».', need: 'marks' }); } }
   }
   // ٤) المواقع بالنسبة لمركز الكتلة الرئيسية
   const mr = res[main.id];
@@ -305,6 +338,11 @@ export function fuse(study) {
     r.cx = p.id === main.id ? 0 : med(X) ?? p.est?.cx ?? null;
     r.cy = p.id === main.id ? 0 : med(Y) ?? p.est?.cy ?? null;
     r.src.pos = p.id === main.id || X.length ? 'قيس' : (p.est?.cx != null ? 'تقدير' : 'ناقص');
+    // موقع بعيد جدًا عن الكتلة الرئيسية، أو لكتلة قياسها غير معقول: الموقع من التقدير بالنسبة للكتلة الرئيسية
+    { const ext = Math.max(mr.w || 0, mr.d || 0, mr.h || 0, 1), ec = p.est || {}, me = main.est || {};
+      if (p.id !== main.id && (r.implausible || Math.hypot(r.cx || 0, r.cy || 0) > 3 * ext) && ec.cx != null) {
+        r.cx = ec.cx - (me.cx || 0); r.cy = (ec.cy || 0) - (me.cy || 0); r.src.pos = 'تقدير';
+      } }
     // a ground mass whose foot was found on a neighbour's edge starts where it was measured
     const Z0 = P.filter(x => x.meas[p.id] && x.s && x.meas[p.id].z0 > 0).map(x => x.meas[p.id].z0 * x.s);
     r.z0 = p.on && res[p.on] ? (res[p.on].z0 || 0) + (res[p.on].h || 0) : (Z0.length ? med(Z0) : (p.est?.z0 || 0));
