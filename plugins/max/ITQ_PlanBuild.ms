@@ -408,7 +408,7 @@ fn itqpbBandRing w h ar bw =
 -- parse "TAG KIND A=.. T=.. E=.."
 fn itqpbOpenInfo s =
 (
-	local w = filterString s " ", info = #("", "win", 0.0, 0.0, "0", "", false, false, 0.0, 0.0, 0.0, false), t
+	local w = filterString s " ", info = #("", "win", 0.0, 0.0, "0", "", false, false, 0.0, 0.0, 0.0, false, -999.0), t
 	if w.count >= 1 then info[1] = w[1]
 	if w.count >= 2 then info[2] = toLower w[2]
 	for t in w do
@@ -423,6 +423,8 @@ fn itqpbOpenInfo s =
 		if matchPattern t pattern:"DH=*" then info[10] = itqpbNum (substring t 4 (-1))
 		if matchPattern t pattern:"ZT=*" then info[11] = itqpbNum (substring t 4 (-1))
 		if t == "S=2" then info[12] = true
+		-- D=deg: the direction of the wall through the opening (walls at any angle; a panel narrower than its wall)
+		if matchPattern t pattern:"D=*" then info[13] = itqpbNum (substring t 3 (-1))
 	)
 	info
 )
@@ -2206,19 +2208,31 @@ fn ITQ_PlanBuild_Run path cutOpen:true frames:true style:#auto =
 		rings = p[4]
 		bb = #(amin (for q in rings collect q.x), amin (for q in rings collect q.y), amax (for q in rings collect q.x), amax (for q in rings collect q.y))
 		ctr = [(bb[1] + bb[3]) / 2.0, (bb[2] + bb[4]) / 2.0]
-		info = #("", "win", 0.0, 0.0, "0", "", false, false, 0.0, 0.0, 0.0, false)
+		info = #("", "win", 0.0, 0.0, "0", "", false, false, 0.0, 0.0, 0.0, false, -999.0)
 		-- the text inside the rectangle; with openings stacked over each other, the one written at the sill level
 		hit = false
 		for tx in ITQPB_Texts where matchPattern tx[1] pattern:"*ITQ*OPEN*" do
 			if tx[2].x >= bb[1] - 0.05 and tx[2].x <= bb[3] + 0.05 and tx[2].y >= bb[2] - 0.05 and tx[2].y <= bb[4] + 0.05 then
 				if not hit or abs (tx[4] - p[2]) < 0.02 then (info = itqpbOpenInfo tx[3]; if abs (tx[4] - p[2]) < 0.02 then hit = true)
 		kind = info[2]; ar = info[3]
-		al = (bb[3] - bb[1]) >= (bb[4] - bb[2])
-		w = if al then bb[3] - bb[1] else bb[4] - bb[2]
-		t = if al then bb[4] - bb[2] else bb[3] - bb[1]
+		-- the opening's own axes come from its rectangle (a wall at any angle): the edge along the wall gives the width,
+		-- the edge across it the depth. Along the wall = the D= direction when the text gives one, else the longer edge
+		local e1 = [rings[2].x - rings[1].x, rings[2].y - rings[1].y, 0.0], e2 = [rings[3].x - rings[2].x, rings[3].y - rings[2].y, 0.0]
+		local l1 = length e1, l2 = length e2, ea = 1, av
+		if info[13] > -998.0 then
+		(
+			local dv = [cos info[13], sin info[13], 0.0]
+			ea = if abs (dot (normalize e1) dv) >= abs (dot (normalize e2) dv) then 1 else 2
+		)
+		else ea = if l1 >= l2 then 1 else 2
+		av = if ea == 1 then normalize e1 else normalize e2
+		w = if ea == 1 then l1 else l2
+		t = if ea == 1 then l2 else l1
 		h = p[3]
-		-- normal towards the exterior (E=+ / -); "0" = inside wall, any side
-		nrm = if al then [0, 1, 0] else [1, 0, 0]
+		-- normal towards the exterior (E=+ / -); "0" = inside wall, any side. An orthogonal wall keeps the old
+		-- convention (+y for a wall along x, +x for a wall along y)
+		nrm = normalize (cross av [0, 0, 1])
+		if (abs av.x >= abs av.y and nrm.y < 0) or (abs av.x < abs av.y and nrm.x < 0) then nrm = -nrm
 		if info[5] == "-" then nrm = -nrm
 		u = cross [0, 0, 1] nrm
 		org = [ctr.x, ctr.y, p[2]] - u * (w / 2.0)
@@ -3078,6 +3092,48 @@ fn ITQ_PlanBuild_Run path cutOpen:true frames:true style:#auto =
 )
 
 /* ================= panel ================= */
+/* ================= Revit plans -> ITQ layers ================= */
+-- Revit (or any CAD on the AIA layers: A-WALL, I-WALL, A-DOOR, A-GLAZ, A-GLAZ-CURT, A-COLS) exports every floor plan view
+-- to its own DXF. The reader (ITQ_RevitCore, C#, next to these scripts) turns them into one DXF on the ITQ layers:
+-- walls from the pairs of facing wall lines, doors / windows / curtain panels from the blocks, columns, a slab under
+-- every storey and a roof on top. The plans carry no levels: every storey gets its level and height from the list.
+global ITQPB_RvtOK = false, ITQPB_RvtErr = ""
+fn itqpbRvtLoad =
+(
+	if ITQPB_RvtOK then return true
+	local dll = (getDir #userScripts) + "\\ITQAN\\ITQ_RevitCore_3.dll"
+	if not (doesFileExist dll) then (ITQPB_RvtErr = "ITQ_RevitCore_3.dll is missing from the ITQAN scripts folder (reinstall ITQAN Tools)."; return false)
+	try (dotNet.loadAssembly dll; ITQPB_RvtOK = true) catch (ITQPB_RvtErr = getCurrentException())
+	ITQPB_RvtOK
+)
+-- the list of storeys: one line a storey - "file | level | height" (meters); plans sorted by name, 3.0 m storeys
+fn itqpbRvtList files =
+(
+	local s = "", z = 0.0, f
+	sort files
+	for f in files do (s += f + " | " + (z as string) + " | 3.0\r\n"; z += 3.0)
+	s
+)
+fn itqpbRvtConvert listText outPath =
+(
+	if not (itqpbRvtLoad()) then return ("error: " + ITQPB_RvtErr)
+	local spec = "", ln, a, n = 0
+	for ln in (filterString listText "\r\n") do
+	(
+		a = filterString ln "|"
+		if a.count >= 3 then
+		(
+			local f = trimLeft (trimRight a[1]), z = (trimLeft (trimRight a[2])) as float, h = (trimLeft (trimRight a[3])) as float
+			if z == undefined or h == undefined or h <= 0.0 then return ("error: level / height is not a number in: " + ln)
+			if not (doesFileExist f) then return ("error: file not found: " + f)
+			spec += f + "|" + (formattedPrint z format:".4f") + "|" + (formattedPrint h format:".4f") + "\n"
+			n += 1
+		)
+	)
+	if n == 0 then return "error: the list has no storeys (file | level | height)."
+	try ((dotNetClass "ITQRevit3.Reader").Convert spec outPath) catch ("error: " + (getCurrentException()))
+)
+
 rollout ITQ_PlanBuild "ITQ Plan Build" width:300
 (
 	label l1 "A building from CAD plans (DXF on the ITQ layers)" align:#left
@@ -3090,6 +3146,41 @@ rollout ITQ_PlanBuild "ITQ Plan Build" width:300
 	button btnGo "Build" width:270 height:30
 	label lInfo "" align:#left height:44
 	button btnHelp "Layers and texts (help)" width:270
+	group "From Revit plans (each floor plan exported as DXF)"
+	(
+		button btnRvt "Plans..." width:70 across:2 align:#left
+		label lRvt "file | level | height (m), one storey a line" align:#left offset:[-60, 3]
+		edittext etRvt "" height:90 width:270
+		button btnRvtGo "Read the plans and build" width:270 height:26
+	)
+	on btnRvt pressed do
+	(
+		local dlg = dotNetObject "System.Windows.Forms.OpenFileDialog"
+		dlg.Filter = "DXF (*.dxf)|*.dxf"
+		dlg.Multiselect = true
+		dlg.Title = "Revit floor plans (DXF, one file a storey)"
+		if (dlg.ShowDialog()).ToString() == "OK" then etRvt.text = itqpbRvtList (for f in dlg.FileNames collect f)
+	)
+	on btnRvtGo pressed do
+	(
+		local ls = filterString etRvt.text "\r\n", first = undefined, a
+		for l in ls while first == undefined do (a = filterString l "|"; if a.count >= 3 then first = trimLeft (trimRight a[1]))
+		if first == undefined then (messageBox "Pick the plans first (Plans...)." title:"ITQ Plan Build")
+		else
+		(
+			local outP = (getFilenamePath first) + (getFilenameFile first) + "_ITQ.dxf"
+			local res = itqpbRvtConvert etRvt.text outP
+			if matchPattern res pattern:"error*" then (messageBox res title:"ITQ Plan Build")
+			else
+			(
+				etPath.text = outP
+				local r = undefined
+				undo "ITQ Plan Build" on (r = ITQ_PlanBuild_Run outP cutOpen:chkCut.checked frames:chkFr.checked style:(#(#auto, #modern, #classic)[ddStyle.selection]))
+				lInfo.text = if ITQPB_Log.count > 0 then ITQPB_Log[ITQPB_Log.count] else ""
+				if r != undefined then (max zoomext sel all)
+			)
+		)
+	)
 	on btnPick pressed do
 	(
 		local f = getOpenFileName caption:"CAD plans (DXF)" types:"DXF (*.dxf)|*.dxf|All|*.*|"
@@ -3106,7 +3197,7 @@ rollout ITQ_PlanBuild "ITQ Plan Build" width:300
 			if r != undefined then (max zoomext sel all)
 		)
 	)
-	on btnHelp pressed do messageBox "Layers (names with ITQ and the word, e.g. ITQ-WALL; other layers are ignored):\n  ITQ-WALL, ITQ-PARAPET: wall solids as closed polylines (holes allowed).\n  ITQ-SLAB: slabs / landings / terraces; voids = rings inside.\n  ITQ-OPEN: a rectangle across the wall + a text inside it:\n     TAG KIND A=arch-radius T=surround E=+|-|0\n     KIND = win, door, door2, slide, pass\n  ITQ-STAIR: one flight, the first edge is the first step.\nEvery polyline: Elevation = base level, Thickness = height (meters).\nOpenings: elevation = sill, thickness = height (without the arch). Draw them as GAPS in the wall.\n  ITQ-OUTLINE: exterior face of each storey (closed): cornices, string courses, plinth and quoins follow it.\n  ITQ-INFO text \"STYLE classic\" = classic facade." title:"ITQ Plan Build"
+	on btnHelp pressed do messageBox "Layers (names with ITQ and the word, e.g. ITQ-WALL; other layers are ignored):\n  ITQ-WALL, ITQ-PARAPET: wall solids as closed polylines (holes allowed).\n  ITQ-SLAB: slabs / landings / terraces; voids = rings inside.\n  ITQ-OPEN: a rectangle across the wall + a text inside it:\n     TAG KIND A=arch-radius T=surround E=+|-|0 D=wall-direction-deg\n     KIND = win, door, door2, slide, pass\n  ITQ-STAIR: one flight, the first edge is the first step.\nEvery polyline: Elevation = base level, Thickness = height (meters).\nOpenings: elevation = sill, thickness = height (without the arch). Draw them as GAPS in the wall.\n  ITQ-OUTLINE: exterior face of each storey (closed): cornices, string courses, plinth and quoins follow it.\n  ITQ-INFO text \"STYLE classic\" = classic facade.\n\nFrom Revit: export each floor plan view to DXF (File > Export > CAD > DXF), pick them with Plans..., write the level and height of every storey, then Read the plans and build." title:"ITQ Plan Build"
 )
 global ITQ_PlanBuildOpen
 fn ITQ_PlanBuildOpen = (try (destroyDialog ITQ_PlanBuild) catch (); createDialog ITQ_PlanBuild)

@@ -9,7 +9,7 @@ import { lintMaxScript } from './lint-maxscript.mjs';
 // أي خطأ MAXScript معروف يوقف البناء قبل أن يصل إلى المستخدم
 const lint = lintMaxScript(['plugins/max', 'plugins/max-pm']);
 if (lint.length) { console.error(lint.join('\n')); console.error(`\nتوقف البناء: ${lint.length} مشكلة في MAXScript`); process.exit(1); }
-const BIN = ['.png', '.ico'];
+const BIN = ['.png', '.ico', '.dll'];
 function collect(dir, exts) {
   const out = {};
   const walk = (d) => { for (const f of readdirSync(d).sort()) { const p = join(d, f); if (statSync(p).isDirectory()) { if (f !== '__pycache__') walk(p); } else if (exts.some(e => f.endsWith(e))) {
@@ -20,7 +20,7 @@ function collect(dir, exts) {
   walk(dir); return out;
 }
 const ver = (d) => JSON.parse(readFileSync(`${d}/version.json`, 'utf8')).version;
-const max = collect('plugins/max', ['.ms', '.png']), pm = collect('plugins/max-pm', ['.ms', '.py']), rvt = collect('plugins/revit', ['.py', '.yaml', '.png', '.bat', '.txt']);
+const max = collect('plugins/max', ['.ms', '.png', '.dll']), pm = collect('plugins/max-pm', ['.ms', '.py']), rvt = collect('plugins/revit', ['.py', '.yaml', '.png', '.bat', '.txt']);
 writeFileSync('functions/_lib/maxplugins.js', `// ملف مولَّد تلقائيًا من plugins/ — لا تعدّله يدويًا (scripts/build-max-plugins.mjs)
 export const MAX_PLUGINS_VERSION = ${JSON.stringify(ver('plugins/max'))};
 export const MAX_PLUGIN_FILES = ${JSON.stringify(max)};
