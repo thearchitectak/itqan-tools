@@ -22,10 +22,11 @@ const TASKS = {
   building: {
     maxTokens: 9000,
     multi: 6,
-    valid: (p) => { const n = +p?.n; return n >= 1 && n <= 6 && (!p.views || (Array.isArray(p.views) && p.views.length <= 6)); },
+    valid: (p) => { const n = +p?.n; return n >= 1 && n <= 6 && (!p.views || (Array.isArray(p.views) && p.views.length <= 6)) && (!p.targets || (Array.isArray(p.targets) && p.targets.length <= 6 && p.targets.every(t => t === null || (Array.isArray(t) && t.length === 2 && t.every(v => Number.isFinite(+v) && +v >= 0 && +v <= 1000))))); },
     prompt: (p) => {
       const views = (p.views || []).map((v, i) => `الصورة ${i}: ${VIEW_AR[v] || 'غير محددة'}`).join('، ');
-      return `[BUILDING]\n${views ? 'زوايا الصور كما حددها المستخدم (قد تحتاج تصحيحًا): ' + views + '\n\n' : ''}` + STUDY_PROMPT;
+      const tg = (p.targets || []).map((t, i) => t ? `في الصورة ${i} المبنى المطلوب هو الذي يقع عليه الموضع [${Math.round(+t[0])}, ${Math.round(+t[1])}]` : null).filter(Boolean).join('، ');
+      return `[BUILDING]\n${views ? 'زوايا الصور كما حددها المستخدم (قد تحتاج تصحيحًا): ' + views + '\n' : ''}${tg ? tg + '.\n' : ''}\n` + STUDY_PROMPT;
     },
   },
   omr: {

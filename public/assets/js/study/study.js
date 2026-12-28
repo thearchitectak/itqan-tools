@@ -64,7 +64,12 @@ export async function renderStudy(root) {
     for (const p of S.photos) {
       const v = select(VIEWS, p.view); v.onchange = () => { p.view = v.value; for (const m of p.marks) if (kindOf(m.part) === 'block') m.faces = facesFor(p, m.edges.length); };
       const det = h('input', { class: 'input', placeholder: 'تفصيلة ماذا؟ (المدخل، النوافذ، القبة…)', value: p.detail || '' }); det.oninput = () => p.detail = det.value;
-      grid.append(h('div', { class: 'bs-ph' }, h('img', { src: p.url }), h('div', { class: 'bs-ph-ctl' }, v, p.view === 'detail' ? det : null,
+      // المبنى المطلوب: نقرة على الصورة تحدده، فيُستبعد ما حوله من مبانٍ متلاصقة
+      const pic = h('div', { class: 'bs-ph-pic', title: 'اضغط على المبنى المطلوب' }, h('img', { src: p.url }));
+      if (p.target) pic.append(h('span', { class: 'bs-ph-tg', style: `left:${p.target[0] / p.w * 100}%;top:${p.target[1] / p.h * 100}%` }));
+      pic.onclick = (e) => { const r = pic.getBoundingClientRect(), im = pic.querySelector('img'); const k = Math.max(r.width / p.w, r.height / p.h), ox = (r.width - p.w * k) / 2, oy = (r.height - p.h * k) / 2; p.target = [Math.round((e.clientX - r.left - ox) / k), Math.round((e.clientY - r.top - oy) / k)]; save(); paint(); };
+      grid.append(h('div', { class: 'bs-ph' }, pic, h('div', { class: 'bs-ph-ctl' }, v, p.view === 'detail' ? det : null,
+        h('small', { class: 'muted' }, p.target ? 'حُدد المبنى المطلوب ✓ (انقر لتغييره)' : 'اختياري: انقر على المبنى المطلوب إن كان بجواره مبانٍ أخرى'),
         h('small', { class: 'muted' }, `${p.w}×${p.h} · ${p.marks.reduce((s, m) => s + m.edges.length, 0)} ركنًا محددًا`),
         h('button', { class: 'btn ghost sm', onclick: () => { S.photos = S.photos.filter(x => x !== p); paint(); } }, ico('trash-2', 14), 'حذف'))));
     }
@@ -94,7 +99,7 @@ export async function renderStudy(root) {
     const p = { id: nid('p'), url, img, w: img.naturalWidth, h: img.naturalHeight, view: S.photos.length ? 'front-left' : 'front-right', marks: [], name: file.name };
     // صورة من دراسة محفوظة: تعود إليها زاويتها وعلاماتها
     const pd = S.pending?.find(q => q.name === file.name);
-    if (pd) { p.view = pd.view; p.detail = pd.detail; const k = p.w / (pd.w || p.w); p.marks = (pd.marks || []).map(m => ({ ...m, edges: (m.edges || []).map(e => ({ b: e.b && [e.b[0] * k, e.b[1] * k], t: e.t && [e.t[0] * k, e.t[1] * k] })), pts: (m.pts || []).map(q => [q[0] * k, q[1] * k]) })); S.pending = S.pending.filter(q => q !== pd); }
+    if (pd) { p.view = pd.view; p.detail = pd.detail; if (pd.target) p.target = [pd.target[0] * p.w / (pd.w || p.w), pd.target[1] * p.w / (pd.w || p.w)]; if (pd.extent) p.extent = pd.extent.map(x => x * p.w / (pd.w || p.w)); const k = p.w / (pd.w || p.w); p.marks = (pd.marks || []).map(m => ({ ...m, edges: (m.edges || []).map(e => ({ b: e.b && [e.b[0] * k, e.b[1] * k], t: e.t && [e.t[0] * k, e.t[1] * k] })), pts: (m.pts || []).map(q => [q[0] * k, q[1] * k]) })); S.pending = S.pending.filter(q => q !== pd); }
     S.photos.push(p);
   }
 
@@ -105,7 +110,7 @@ export async function renderStudy(root) {
     try {
       const images = [];
       for (const p of S.photos.slice(0, 6)) { const c = document.createElement('canvas'); c.width = p.w; c.height = p.h; c.getContext('2d').drawImage(p.img, 0, 0); images.push(await canvasToPayload(c, 1400, 0.82)); }
-      const r = await fetch('/api/vision', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'building', provider: picker.value, params: { n: images.length, views: S.photos.slice(0, 6).map(p => p.view) }, image: images[0], images }) });
+      const r = await fetch('/api/vision', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: 'building', provider: picker.value, params: { n: images.length, views: S.photos.slice(0, 6).map(p => p.view), targets: S.photos.slice(0, 6).map(p => p.target ? [Math.round(p.target[0] / p.w * 1000), Math.round(p.target[1] / p.h * 1000)] : null) }, image: images[0], images }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { if (d.unavailable || d.limit) aiStatus(true); throw new AiError(d.error || 'تعذّر التحليل.'); }
       applyAi(d.data || {});
@@ -192,6 +197,21 @@ export async function renderStudy(root) {
     mergeCoplanar(mk, ph);
     return mk;
   }
+  /* حافة خارج حدود المبنى المطلوب (دخل فيها مبنى مجاور): تُنقل إلى حد المبنى على خطّي أسفل الوجه وأعلاه، وتُحذف حافة
+     صارت مكررة. هكذا لا يُقاس المبنى بعرض جيرانه. */
+  function clampToExtent(mk, ext) {
+    const [x0, x1] = ext, tol = 0.01 * (x1 - x0);
+    const at = (a, b, x) => (b[0] === a[0] ? a[1] : a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]));
+    const E = mk.edges;
+    for (let i = 0; i < E.length; i++) {
+      const e = E[i], x = e.b[0];
+      if (x >= x0 - tol && x <= x1 + tol) continue;
+      const lim = x < x0 ? x0 : x1, n = E[i + (i + 1 < E.length ? 1 : -1)]; if (!n) continue;
+      E[i] = { b: [lim, at(e.b, n.b, lim)], t: [lim, at(e.t, n.t, lim)] };
+    }
+    for (let i = E.length - 1; i > 0; i--) if (Math.abs(E[i].b[0] - E[i - 1].b[0]) < tol) { E.splice(i, 1); if (mk.faces?.length) mk.faces.splice(Math.min(i - 1, mk.faces.length - 1), 1); }
+    return mk;
+  }
   function applyAi(a) {
     S.ai = a;
     const pickName = (list, v) => { if (!v) return null; const t = String(v).toLowerCase(); const m = list.find(([k, ar]) => k.toLowerCase() === t || ar === v) || list.find(([k]) => k.toLowerCase().startsWith(t) || t.startsWith(k.toLowerCase().split(' ')[0])); return m ? m[0] : null; };
@@ -207,6 +227,7 @@ export async function renderStudy(root) {
     for (const ph of a.photos || []) {
       const p = S.photos[ph.index]; if (!p) continue;
       if (VIEWS.some(v => v[0] === ph.view)) p.view = ph.view;
+      p.extent = Array.isArray(ph.extent) && ph.extent.length === 2 && +ph.extent[1] > +ph.extent[0] ? [ph.extent[0] / 1000 * p.w, ph.extent[1] / 1000 * p.w] : null;
       p.marks = [];
       for (const m of ph.marks || []) {
         const pid = idMap[m.part]; if (!pid) continue;
@@ -216,6 +237,7 @@ export async function renderStudy(root) {
           const edges = (m.edges || []).map(e => ({ b: sc(e.b), t: sc(e.t) })).filter(e => e.b && e.t);
           if (edges.length) {
             const mk = { part: pid, edges, faces: k === 'block' ? (m.faces || []).filter(f => FACE_AR[f]) : [] };
+            if (k === 'block' && p.extent) clampToExtent(mk, p.extent);
             if (k === 'block') sanitizeMark(mk, p); else mk.edges = mk.edges.slice(0, 2);
             p.marks.push(mk);
           }
@@ -760,7 +782,7 @@ export async function renderStudy(root) {
         h('button', { class: 'btn light', onclick: () => { navigator.clipboard?.writeText(itqb()); toast('نُسخ'); } }, ico('copy', 16), 'انسخ النص'),
         h('button', { class: 'btn light', onclick: () => download(JSON.stringify(dump(), null, 1), (S.name || 'study') + '.itqstudy.json', 'application/json') }, ico('save', 16), 'احفظ الدراسة لإكمالها لاحقًا'))), pre);
   }
-  const dump = () => ({ v: 1, style: S.style, type: S.type, sub: S.sub, name: S.name, settings: S.settings, known: S.known, parts: S.parts, zones: S.zones, photos: S.photos.map(p => ({ name: p.name, w: p.w, h: p.h, view: p.view, detail: p.detail, marks: p.marks })) });
+  const dump = () => ({ v: 1, style: S.style, type: S.type, sub: S.sub, name: S.name, settings: S.settings, known: S.known, parts: S.parts, zones: S.zones, photos: S.photos.map(p => ({ name: p.name, w: p.w, h: p.h, view: p.view, detail: p.detail, target: p.target, extent: p.extent, marks: p.marks })) });
   function loadDump(d) {
     if (!d || !Array.isArray(d.parts)) throw new Error('bad');
     Object.assign(S, { style: d.style || S.style, type: d.type || S.type, sub: d.sub || '', name: d.name, settings: d.settings || {}, known: d.known || [], parts: d.parts, zones: d.zones || {}, pending: d.photos || [] });
