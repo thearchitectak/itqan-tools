@@ -2,7 +2,7 @@
 // وتعرض نسبة التطابق وما ينقصها من صور، ثم تُخرج ملف ‎.itqb‎ يبنيه ITQ Building داخل 3ds Max من أول مرة.
 import { h, ico, toast, download, trackUse, field, select } from '../ui.js';
 import { aiPicker, canvasToPayload, AiError, aiStatus } from '../ai-tools.js';
-import { fuse, refine, projectModel, cornerNames } from './geom.js';
+import { fuse, refine, projectModel, cornerNames, mergeCoplanar } from './geom.js';
 import { STUDY_PROMPT } from './prompt.js';
 import { estimateDepth, analyzeDepth } from './depth.js';
 import { rectify, faceAreaPx, detectZones, detectRhythm, sameColor } from './facade.js';
@@ -188,6 +188,8 @@ export async function renderStudy(root) {
     mk.faces = f;
     // الحافة: الأعلى فوق الأسفل
     for (const e of mk.edges) if (e.b && e.t && e.t[1] > e.b[1]) { const q = e.b; e.b = e.t; e.t = q; }
+    // وجهان على خط أقدام واحد هما واجهة واحدة، لا ركن
+    mergeCoplanar(mk, ph);
     return mk;
   }
   function applyAi(a) {
@@ -459,7 +461,7 @@ export async function renderStudy(root) {
   /* ---------- ٤) النتيجة ---------- */
   function compute() {
     const parts = S.parts.map(p => ({ id: p.id, kind: p.kind, main: p.main, on: p.on || null, est: { ...p.est } }));
-    const photos = S.photos.filter(p => p.view !== 'detail').map(p => ({ id: p.id, w: p.w, h: p.h, marks: p.marks.filter(m => (BLOCKISH.includes(kindOf(m.part)) ? m.edges.filter(e => e.b && e.t).length >= 2 : m.pts?.length === 3)).map(m => ({ part: m.part, kind: kindOf(m.part), edges: m.edges.filter(e => e.b && e.t), faces: m.faces, pts: m.pts, occB: !!m.occB || !!S.parts.find(q => q.id === m.part)?.on })) }));
+    const photos = S.photos.filter(p => p.view !== 'detail').map(p => ({ id: p.id, w: p.w, h: p.h, marks: p.marks.filter(m => (BLOCKISH.includes(kindOf(m.part)) ? m.edges.filter(e => e.b && e.t).length >= 2 : m.pts?.length === 3)).map(m => mergeCoplanar({ part: m.part, kind: kindOf(m.part), edges: m.edges.filter(e => e.b && e.t), faces: (m.faces || []).slice(), pts: m.pts, occB: !!m.occB || !!S.parts.find(q => q.id === m.part)?.on }, p)) }));
     // (a size of a mass no longer in the study does not count)
     const st = { parts, photos, known: S.known.filter(k => k.value > 0 && S.parts.some(p => p.id === k.part)) };
     let F = fuse(st);

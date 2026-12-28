@@ -45,6 +45,27 @@ const finite = (v, W) => v && Math.abs(v[2]) > 1e-9 && Math.hypot(v[0] / v[2], v
 const vpDir = (v, K) => finite(v, K.W) ? V.norm([(v[0] / v[2] - K.px) / K.f, (v[1] / v[2] - K.py) / K.f, 1]) : V.norm([v[0], v[1], 0]);
 const rayOf = (u, K) => [(u[0] - K.px) / K.f, (u[1] - K.py) / K.f, 1];
 
+
+/* وجهان متجاوران في علامة واحدة لكنهما مستوى واحد (واجهة طويلة على شارع تبتعد عن الكاميرا فيُظن جزؤها البعيد
+   وجهًا جانبيًا، أو جزء أقصر من الواجهة نفسها): أقدام الحواف الثلاث على الأرض على خط واحد في الصورة، والمنظور لا يغيّر
+   استقامة النقاط، فهي على خط واحد في الواقع أيضًا. يُدمجان في وجه واحد وتُحذف الحافة بينهما، وإلا قيس «عمق» الكتلة من
+   جزء من واجهتها (عمق شبه صفري ومكان بعيد). ركن حقيقي يكسر خط الأقدام بوضوح. */
+export function mergeCoplanar(mk, ph, maxDeg = 4) {
+  if (!mk.faces || mk.faces.length < 2 || !mk.edges || mk.edges.length < 3 || mk.occB) return mk;
+  const ang = (p, q) => Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI;
+  for (let i = 0; i + 1 < mk.faces.length; i++) {
+    const e0 = mk.edges[i], e1 = mk.edges[i + 1], e2 = mk.edges[i + 2];
+    if (!e0?.b || !e1?.b || !e2?.b) continue;
+    let d = Math.abs(ang(e0.b, e1.b) - ang(e1.b, e2.b)); if (d > 180) d = 360 - d;
+    if (d < maxDeg) {
+      mk.edges = mk.edges.slice(0, i + 1).concat(mk.edges.slice(i + 2));
+      mk.faces = mk.faces.slice(0, i + 1).concat(mk.faces.slice(i + 2));
+      mk.merged = (mk.merged || 0) + 1; i--;
+    }
+  }
+  return mk;
+}
+
 const CORNERS = { front: ['FL', 'FR'], right: ['FR', 'BR'], back: ['BR', 'BL'], left: ['BL', 'FL'] };
 // أسماء أركان الحواف من أسماء الأوجه بينها
 export function cornerNames(faces, nEdges) {
@@ -169,6 +190,19 @@ export function centerFrom(c, w, d) {
    يعيد { parts: [{ id, kind, w, d, h, r, cx, cy, z0, src: { w: 'قيس'|'تقدير', ... } }], photos: [{ cam, s, flip, c0, err }], notes } */
 const med = (a) => { const b = a.filter(x => x != null && isFinite(x)).sort((x, y) => x - y); if (!b.length) return null; const m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
 
+
+// كتلة تقف على أخرى تبقى فوقها: مركزها داخل مسقط الكتلة التحتية (مطروحًا منه نصف عرضها أو نصف قطرها)
+function seatOn(parts, study) {
+  const byId = Object.fromEntries(study.parts.map(p => [p.id, p]));
+  for (const p of parts) {
+    const sp = byId[p.id]; if (!sp?.on) continue;
+    const par = parts.find(q => q.id === sp.on); if (!par || !(par.w > 0)) continue;
+    const hx = Math.max(0, par.w / 2 - (p.r || (p.w || 0) / 2)), hy = Math.max(0, (par.d || 0) / 2 - (p.r || (p.d || 0) / 2));
+    const cx = Math.min(par.cx + hx, Math.max(par.cx - hx, p.cx || 0)), cy = Math.min(par.cy + hy, Math.max(par.cy - hy, p.cy || 0));
+    if (cx !== p.cx || cy !== p.cy) { p.cx = cx; p.cy = cy; if (p.src) p.src.pos = 'مضبوط على ما تحته'; }
+  }
+}
+
 export function fuse(study) {
   const parts = study.parts, byId = Object.fromEntries(parts.map(p => [p.id, p]));
   const main = parts.find(p => p.main) || parts[0];
@@ -188,6 +222,23 @@ export function fuse(study) {
       let z0 = 0;
       if (p.on) { if (hU[p.on] == null) continue; z0 = hU[p.on] + (meas[p.on]?.z0 || 0); }
       else if (p.z0 && p.id !== main.id) continue;   // مرتفعة ولا نعرف ما تحتها في هذه الصورة
+      else if (p.id !== main.id) {
+        // كتلة بجوار كتلة قيست، تشترك معها في حافة رأسية في الصورة: تقف حيث تقف تلك الحافة. قدمها على تلك الحافة
+        // يعطي منسوب بدايتها (كتلة مرفوعة فوق دور زجاجي أو بروز علوي)، بدل افتراض أنها على الأرض فتُقاس بعيدة جدًا
+        const zs = [], tol = 0.012 * Math.max(ph.w, ph.h);
+        for (const m0 of mk) for (const e of m0.edges || []) {
+          if (!e.b) continue;
+          for (const q of order) {
+            if (q === p || !meas[q.id] || q.kind === 'dome' || q.kind === 'cone') continue;
+            for (const mq of ph.marks.filter(x => x.part === q.id)) for (const E of mq.edges || []) {
+              if (!E.b || Math.abs(E.b[0] - e.b[0]) > tol) continue;
+              const zq = meas[q.id].z0 || 0, XbE = onPlane(E.b, cam, zq); if (!XbE) continue;
+              const dzv = heightAbove(XbE, e.b, cam); if (dzv != null && isFinite(dzv)) zs.push(zq + dzv);
+            }
+          }
+        }
+        if (zs.length) { const zm = med(zs); if (zm > 0.05) z0 = zm; }
+      }
       const m = measurePhoto({ ...ph, marks: mk }, cam, () => z0)[p.id];
       if (!m) continue;
       meas[p.id] = m;
@@ -254,7 +305,9 @@ export function fuse(study) {
     r.cx = p.id === main.id ? 0 : med(X) ?? p.est?.cx ?? null;
     r.cy = p.id === main.id ? 0 : med(Y) ?? p.est?.cy ?? null;
     r.src.pos = p.id === main.id || X.length ? 'قيس' : (p.est?.cx != null ? 'تقدير' : 'ناقص');
-    r.z0 = p.on && res[p.on] ? (res[p.on].z0 || 0) + (res[p.on].h || 0) : (p.est?.z0 || 0);
+    // a ground mass whose foot was found on a neighbour's edge starts where it was measured
+    const Z0 = P.filter(x => x.meas[p.id] && x.s && x.meas[p.id].z0 > 0).map(x => x.meas[p.id].z0 * x.s);
+    r.z0 = p.on && res[p.on] ? (res[p.on].z0 || 0) + (res[p.on].h || 0) : (Z0.length ? med(Z0) : (p.est?.z0 || 0));
   }
   // ٥) دقة المطابقة: إسقاط النموذج المدمج على كل صورة ومقارنته بالعلامات
   let errS = 0, errN = 0;
@@ -280,7 +333,8 @@ export function fuse(study) {
     if (n && ext) { errS += (e / n) / ext; errN++; }
   }
   const acc = errN ? Math.max(0, Math.min(100, 100 * (1 - 4 * errS / errN))) : null;
-  return { parts: order.map(p => res[p.id]), photos: P, notes, accuracy: acc, mainId: main.id };
+  const outParts = order.map(p => res[p.id]); seatOn(outParts, study);
+  return { parts: outParts, photos: P, notes, accuracy: acc, mainId: main.id };
 }
 function cornerNamesSafe(mk) { return cornerNames(mk.faces || [], mk.edges.length); }
 
@@ -319,7 +373,9 @@ export function refine(study, F, iters = 25) {
   if (obs.length < 8) return F;
   const mainI = bi[F.mainId];
   // ارتفاع قاعدة الكتلة من الكتل التي تحتها (حلقة خاطئة في «تقف على» لا تُدخل في دوران بلا نهاية)
-  const zOf = (x, id, dep = 0) => { const p = byId[id]; if (dep > 12 || !p?.on || bi[p.on] == null) return 0; return zOf(x, p.on, dep + 1) + x[bi[p.on] * 5 + 2]; };
+  // a mass on the ground starts at its measured base (a mass raised over a glazed ground floor keeps its height)
+  const base0 = Object.fromEntries(F.parts.map(p => [p.id, byId[p.id]?.on ? 0 : (p.z0 || 0)]));
+  const zOf = (x, id, dep = 0) => { const p = byId[id]; if (dep > 12 || !p?.on || bi[p.on] == null) return base0[id] || 0; return zOf(x, p.on, dep + 1) + x[bi[p.on] * 5 + 2]; };
   const ids = blocks.map(p => p.id);
   const resid = (x) => {
     const r = [];
@@ -336,6 +392,8 @@ export function refine(study, F, iters = 25) {
     }
     // الأبعاد موجبة دائمًا (نقاط متناقضة لا تقلب الكتلة)
     for (let i = 0; i < blocks.length; i++) for (let j = 0; j < 3; j++) { const v = x[i * 5 + j]; if (v < 0.5) r.push((0.5 - v) * 1000); }
+    // بُعد لم تُظهره الصور (عمق كتلة لا يُرى إلا وجهها) يبقى قريبًا من تقديره، فلا ينكمش إلى الصفر لأن النقاط لا تحدده
+    blocks.forEach((p, i) => ['w', 'd', 'h'].forEach((k, j) => { if (p.src?.[k] === 'تقدير' && p[k] > 0) r.push((x[i * 5 + j] - p[k]) * 20); }));
     // المقاسات المعروفة تثبّت المقياس
     for (const k of study.known || []) { const i = bi[k.part], j = { w: 0, d: 1, h: 2 }[k.what]; if (i != null && j != null && k.value > 0) r.push((x[i * 5 + j] - k.value) * 200); }
     // صورة بلا مقاس معروف لا تغيّر مقياسها كثيرًا عن البداية
@@ -365,6 +423,7 @@ export function refine(study, F, iters = 25) {
   if (bad) { F.refined = false; F.notes.push({ msg: 'نقاط بعض الكتل متناقضة فلم يكتمل التحسين الشامل: راجع النقاط المظللة بالأحمر في «تحديد الأركان».' }); return F; }
   blocks.forEach((p, i) => { p.w = x[i * 5]; p.d = x[i * 5 + 1]; p.h = x[i * 5 + 2]; if (p.id !== F.mainId) { p.cx = x[i * 5 + 3]; p.cy = x[i * 5 + 4]; } });
   for (let pass = 0; pass < 4; pass++) for (const p of F.parts) { const sp = byId[p.id]; if (sp?.on && sp.on !== p.id) { const par = F.parts.find(q => q.id === sp.on); if (par) p.z0 = (par.z0 || 0) + (par.h || 0); } }
+  seatOn(F.parts, study);
   const rr = resid(x).slice(0, obs.length * 2);
   F.rmsPx = Math.sqrt(rr.reduce((s, v) => s + v * v, 0) / Math.max(1, rr.length / 2));
   F.refined = true;
