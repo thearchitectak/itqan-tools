@@ -682,6 +682,21 @@ fn ITQ_DrwWriteObj fpath objs =
 	wOk and ini != ""
 )
 
+-- a quick signature of the objects (names, boxes, face counts, materials, transforms): when it has not changed
+-- since the last drawing the model is not exported again (a second elevation / section takes seconds)
+global ITQ_DrwLastSig = ""
+fn ITQ_DrwSig objs =
+(
+	local ss = "", o, pc
+	for o in objs do
+	(
+		pc = try (getPolygonCount o) catch (#(0, 0))
+		local mnm = if o.material != undefined then o.material.name else ""
+		ss += o.name + "|" + (o.min as string) + "|" + (o.max as string) + "|" + (pc as string) + "|" + mnm + ";"
+	)
+	ss
+)
+
 fn ITQ_DrwJoin arr sep = (local s = "", i; for i = 1 to arr.count do s += (if i > 1 then sep else "") + arr[i]; s)
 
 -- reads the core's records and makes the splines (flat on the ground at org, u -> X, v -> Y)
@@ -738,6 +753,63 @@ fn ITQ_DrwBuild txtPath org nm =
 
 fn ITQ_DrwShapeFilt o = superClassOf o == shape
 
+-- the mark of a section or an elevation on the plan (flat on the model's floor, seen from the Top view):
+-- a section: the cut line (dash - dot) across the building, a solid arrow at each end toward the side seen and a
+-- bubble with its letter; an elevation: a bubble with its number and a solid arrow toward the facade it draws
+fn ITQ_DrwMark objs isSec d cutV lbl um =
+(
+	local mn = objs[1].min, mx = objs[1].max, o, r = [d.y, -d.x, 0], ctr, z, ext, a, b, c, L, t, s, sh, i, pts, dm, tx
+	for o in objs do (mn = [amin mn.x o.min.x, amin mn.y o.min.y, amin mn.z o.min.z]; mx = [amax mx.x o.max.x, amax mx.y o.max.y, amax mx.z o.max.z])
+	z = mn.z; ctr = [(mn.x + mx.x) / 2.0, (mn.y + mx.y) / 2.0, z]
+	ext = (length [mx.x - mn.x, mx.y - mn.y, 0]) / 2.0
+	dm = Dummy name:(uniqueName ("ITQ_Mark_" + lbl + "_")) pos:ctr boxsize:([0.3, 0.3, 0.3] * um)
+	sh = SplineShape name:(dm.name + "_Lines") wirecolor:(color 200 0 0)
+	fn tri sh p q w =
+	(
+		local i = addNewSpline sh, n = normalize (q - p), m = [n.y, -n.x, 0]
+		addKnot sh i #corner #line (q); addKnot sh i #corner #line (p + m * w); addKnot sh i #corner #line (p - m * w)
+		close sh i
+	)
+	fn circ sh c rr =
+	(
+		local i = addNewSpline sh, k
+		for k = 0 to 23 do addKnot sh i #corner #line (c + [cos (k * 15.0), sin (k * 15.0), 0] * rr)
+		close sh i
+	)
+	if isSec then
+	(
+		-- the cut line across the whole building, 2 m beyond it at each end
+		local p0 = ctr + d * (cutV - (dot d ctr))
+		a = p0 - r * (ext + 2.0 * um); b = p0 + r * (ext + 2.0 * um)
+		L = length (b - a); t = 0.0
+		local pat = #(1.2, 0.2, 0.15, 0.2), k = 0
+		while t < L do
+		(
+			s = amin L (t + pat[1 + ((mod k 4) as integer)] * um)
+			if (mod k 2) == 0 then (i = addNewSpline sh; addKnot sh i #corner #line (a + (b - a) * (t / L)); addKnot sh i #corner #line (a + (b - a) * (s / L)))
+			t = s; k += 1
+		)
+		for c in #(a, b) do
+		(
+			tri sh c (c + d * 0.9 * um) (0.25 * um)
+			circ sh (c + d * 1.45 * um) (0.45 * um)
+			tx = text text:lbl size:(0.4 * um) pos:(c + d * 1.45 * um - [0, 0.2 * um, 0]) wirecolor:(color 200 0 0)
+			try (tx.alignment = 2) catch (); tx.parent = dm
+		)
+	)
+	else
+	(
+		-- the bubble outside the facade the view looks at, its arrow toward it
+		c = ctr - d * (ext + 3.0 * um)
+		circ sh c (0.55 * um)
+		tri sh (c + d * 0.45 * um) (c + d * 1.05 * um) (0.42 * um)
+		tx = text text:lbl size:(0.45 * um) pos:(c - [0, 0.22 * um, 0]) wirecolor:(color 200 0 0)
+		try (tx.alignment = 2) catch (); tx.parent = dm
+	)
+	updateShape sh; sh.parent = dm
+	dm
+)
+
 rollout ITQ_DrwRoll "2D Elevations & Sections" width:260
 (
 	radioButtons rbKind "" labels:#("Elevation", "Section") columns:2
@@ -766,6 +838,11 @@ rollout ITQ_DrwRoll "2D Elevations & Sections" width:260
 		checkBox chkDxf "Save DXF" checked:true
 		dropDownList ddUnit "DXF units" items:#("meters", "centimeters", "millimeters") selection:1
 		button bDxf "DXF file..." width:220
+	)
+	group "Mark on the plan"
+	(
+		editText etMark "Label" text:"A" tooltip:"A, B ... for sections; 1, 2 ... for elevations"
+		button bMark "Draw the mark on the plan" width:220 tooltip:"The section line (or the elevation bubble) of the current settings, laid on the plan in the scene"
 	)
 	button bGo "Create drawing" width:220 height:30
 	label lInfo "" align:#left
@@ -817,6 +894,16 @@ rollout ITQ_DrwRoll "2D Elevations & Sections" width:260
 			spCut.value = -spCut.value
 		)
 	)
+	on bMark pressed do
+	(
+		local objs, um, dm
+		objs = for obj in (if rbObj.state == 1 then (selection as array) else (objects as array)) where superClassOf obj == GeometryClass and not obj.isHidden and classOf obj != TargetObject and not (matchPattern obj.name pattern:"ITQ_Drw*") and (chkFurn.checked or not (ITQ_DrwIsFurn obj)) collect obj
+		if objs.count == 0 then (messageBox "No geometry to mark." title:"ITQAN Tools"; return ())
+		um = units.decodeValue "1m"
+		undo "ITQ plan mark" on (dm = ITQ_DrwMark objs (rbKind.state == 2) (viewDir()) (spCut.value * um) etMark.text um)
+		completeRedraw()
+		lInfo.text = "mark drawn: " + dm.name
+	)
 	on bDxf pressed do
 	(
 		local fp = getSaveFileName caption:"DXF file" types:"DXF (*.dxf)|*.dxf"
@@ -824,7 +911,7 @@ rollout ITQ_DrwRoll "2D Elevations & Sections" width:260
 	)
 	on bGo pressed do
 	(
-		local objs, um, tmp, info, res, d, mats, org, bb, bmin, nm, sc, t0, lv, nL, fp, gpath, gflags
+		local objs, um, tmp, info, res, d, mats, org, bb, bmin, nm, sc, t0, lv, nL, fp, gpath, gflags, sig, same, wrote
 		if not (ITQ_DrwLoadCore()) then (messageBox ("The drawing core could not be loaded:\n" + ITQ_DrwCoreErr) title:"ITQAN Tools"; return ())
 		objs = for obj in (if rbObj.state == 1 then (selection as array) else (objects as array)) where superClassOf obj == GeometryClass and not obj.isHidden and classOf obj != TargetObject and (chkFurn.checked or not (ITQ_DrwIsFurn obj)) collect obj
 		if objs.count == 0 then (messageBox "No geometry to draw." title:"ITQAN Tools"; return ())
@@ -839,7 +926,11 @@ rollout ITQ_DrwRoll "2D Elevations & Sections" width:260
 		tmp = (getDir #temp) + "\\ITQ_drw_"
 		lInfo.text = "reading the model ..."
 		gpath = tmp + "geo.obj"; gflags = "Y"
-		if not (ITQ_DrwWriteObj gpath objs) then
+		sig = ITQ_DrwSig objs; same = (sig == ITQ_DrwLastSig) and (doesFileExist gpath)
+		if same then lInfo.text = "model unchanged: drawing ..."
+		wrote = same or (ITQ_DrwWriteObj gpath objs)
+		if wrote then ITQ_DrwLastSig = sig else ITQ_DrwLastSig = ""
+		if not wrote then
 		(
 			gpath = tmp + "geo.bin"
 			info = ITQ_DrwWriteGeo gpath objs
@@ -875,5 +966,5 @@ rollout ITQ_DrwRoll "2D Elevations & Sections" width:260
 fn ITQ_DrawingsOpen =
 (
 	try (destroyDialog ITQ_DrwRoll) catch ()
-	createDialog ITQ_DrwRoll 260 560
+	createDialog ITQ_DrwRoll 260 640
 )
