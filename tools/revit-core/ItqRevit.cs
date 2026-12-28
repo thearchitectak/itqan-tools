@@ -15,11 +15,12 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Clipper2Lib;
 
-namespace ITQRevit3
+namespace ITQRevit4
 {
     public class Seg { public double X0, Y0, X1, Y1; public string Layer; public int Src; public Seg(double a, double b, double c, double d, string l, int src = 0) { X0 = a; Y0 = b; X1 = c; Y1 = d; Layer = l; Src = src; } }
     public class Ins { public string Name, Layer; public double X, Y, Sx = 1, Sy = 1, Rot; }
     public class Circ { public double X, Y, R; public string Layer; }
+    public class Txt { public double X, Y; public string Text, Layer; }
     public class Block { public string Name; public double Bx, By; public List<Seg> Segs = new List<Seg>(); public List<Ins> Inserts = new List<Ins>(); public List<Circ> Circles = new List<Circ>(); }
 
     public class Dxf
@@ -28,6 +29,7 @@ namespace ITQRevit3
         public List<Seg> Segs = new List<Seg>();
         public List<Ins> Inserts = new List<Ins>();
         public List<Circ> Circles = new List<Circ>();
+        public List<Txt> Texts = new List<Txt>();
         public Dictionary<string, Block> Blocks = new Dictionary<string, Block>(StringComparer.OrdinalIgnoreCase);
 
         static double N(string s) { double v; return double.TryParse(s.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out v) ? v : 0.0; }
@@ -60,6 +62,12 @@ namespace ITQRevit3
                     }
                 }
                 else if (ent == "CIRCLE") circ.Add(new Circ { X = G(10), Y = G(20), R = G(40), Layer = lay });
+                else if ((ent == "TEXT" || ent == "MTEXT") && blk == null)
+                {
+                    string t; g.TryGetValue(1, out t); t = t ?? "";
+                    int k = t.LastIndexOf(';'); if (k >= 0 && t.StartsWith("\\")) t = t.Substring(k + 1);
+                    d.Texts.Add(new Txt { X = G(10), Y = G(20), Text = t.Replace("{", "").Replace("}", "").Trim(), Layer = lay });
+                }
                 else if (ent == "LWPOLYLINE")
                 {
                     bool closed = (((int)G(70)) & 1) == 1;
@@ -211,7 +219,8 @@ namespace ITQRevit3
         }
     }
 
-    public class Floor { public string Name; public double Z, H; public PathsD W; public List<Opening> Ops; public PathsD Cols; }
+    public class Flight { public double[][] Rect; public int K; public PathD LandingAfter; }
+    public class Floor { public string Name; public double Z, H; public PathsD W; public List<Opening> Ops; public PathsD Cols; public List<List<Flight>> Stairs = new List<List<Flight>>(); }
 
     public static class Reader
     {
@@ -276,6 +285,164 @@ namespace ITQRevit3
             return res;
         }
 
+
+        // ---------- stairs: Revit draws a flight as its riser lines (S-STRS) crossed by the walking path (S-STRS-ANNO)
+        // that starts at the UP text. Walking the path from UP gives the flights in order (the riser where the path enters
+        // is the bottom edge) and the landings between them; DN stairs belong to the storey below and are skipped.
+        static double[] Cross(double ax, double ay, double bx, double by, Seg l)
+        {
+            double dx = bx - ax, dy = by - ay, ex = l.X1 - l.X0, ey = l.Y1 - l.Y0, den = dx * ey - dy * ex;
+            if (Math.Abs(den) < 1e-12) return null;
+            double fx = l.X0 - ax, fy = l.Y0 - ay, t = (fx * ey - fy * ex) / den, s = (fx * dy - fy * dx) / den;
+            if (t < -1e-6 || t > 1 + 1e-6 || s < -0.02 || s > 1.02) return null;
+            return new[] { t, ax + dx * t, ay + dy * t };
+        }
+        static PathD Hull(List<double[]> pts)
+        {
+            var p = pts.OrderBy(q => q[0]).ThenBy(q => q[1]).ToList();
+            if (p.Count < 3) return null;
+            Func<double[], double[], double[], double> cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+            var h = new List<double[]>();
+            for (int pass = 0; pass < 2; pass++)
+            {
+                int st = h.Count;
+                foreach (var q in p) { while (h.Count >= st + 2 && cr(h[h.Count - 2], h[h.Count - 1], q) <= 1e-9) h.RemoveAt(h.Count - 1); h.Add(q); }
+                h.RemoveAt(h.Count - 1); p.Reverse();
+            }
+            var r = new PathD(); foreach (var q in h) r.Add(new PointD(q[0], q[1])); return r.Count >= 3 ? r : null;
+        }
+        static List<List<Flight>> ReadStairs(Dxf d, PathsD W)
+        {
+            double K = d.K; var res = new List<List<Flight>>();
+            Func<Seg, Seg> sc = s => new Seg(s.X0 * K, s.Y0 * K, s.X1 * K, s.Y1 * K, s.Layer, s.Src);
+            Func<Seg, double> len = s => Math.Sqrt((s.X1 - s.X0) * (s.X1 - s.X0) + (s.Y1 - s.Y0) * (s.Y1 - s.Y0));
+            var treads = new List<Seg>();
+            foreach (var s0 in d.Segs.Where(s => s.Layer == "S-STRS" && s.Src == 0))
+            {
+                var s = sc(s0); double l = len(s); if (l < 0.5 || l > 3.0) continue;
+                double mx = (s.X0 + s.X1) / 2, my = (s.Y0 + s.Y1) / 2;
+                // the nosing line drawn beside every riser is the same step
+                if (treads.Any(t => Math.Abs(((t.X1 - t.X0) * (s.Y1 - s.Y0) - (t.Y1 - t.Y0) * (s.X1 - s.X0)) / (len(t) * l)) < 0.02 &&
+                                    Geo.SegDist(mx, my, t.X0, t.Y0, t.X1, t.Y1) < 0.045)) continue;
+                treads.Add(s);
+            }
+            var path = d.Segs.Where(s => s.Layer == "S-STRS-ANNO" && s.Src == 0).Select(sc).Where(s => len(s) > 0.05).ToList();
+            foreach (var tx in d.Texts.Where(t => t.Layer.StartsWith("S-STRS") && t.Text.Trim().ToUpperInvariant() == "UP"))
+            {
+                double ux0 = tx.X * K, uy0 = tx.Y * K;
+                // the path end nearest the UP text
+                int bi = -1; bool rev = false; double bd = 1.2;
+                for (int i = 0; i < path.Count; i++)
+                {
+                    double d0 = Math.Sqrt((path[i].X0 - ux0) * (path[i].X0 - ux0) + (path[i].Y0 - uy0) * (path[i].Y0 - uy0));
+                    double d1 = Math.Sqrt((path[i].X1 - ux0) * (path[i].X1 - ux0) + (path[i].Y1 - uy0) * (path[i].Y1 - uy0));
+                    if (d0 < bd) { bd = d0; bi = i; rev = false; }
+                    if (d1 < bd) { bd = d1; bi = i; rev = true; }
+                }
+                if (bi < 0) continue;
+                // follow the path piece by piece (Revit draws it in short pieces): the straightest way on, never back
+                // (the arrow head at its end turns back); pieces in one line make one leg
+                var used = new HashSet<int>(); var legs = new List<double[]>();
+                int cur = bi; bool r = rev;
+                while (cur >= 0)
+                {
+                    used.Add(cur); var s = path[cur];
+                    double ax = r ? s.X1 : s.X0, ay = r ? s.Y1 : s.Y0, bx = r ? s.X0 : s.X1, by = r ? s.Y0 : s.Y1;
+                    double dl = Math.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay)), dx = (bx - ax) / dl, dy = (by - ay) / dl;
+                    if (legs.Count > 0)
+                    {
+                        var lg = legs[legs.Count - 1]; double px = lg[2] - lg[0], py = lg[3] - lg[1], pl = Math.Sqrt(px * px + py * py);
+                        if (Math.Abs((px * dy - py * dx) / pl) < 0.03 && (px * dx + py * dy) > 0) { lg[2] = bx; lg[3] = by; }
+                        else legs.Add(new[] { ax, ay, bx, by });
+                    }
+                    else legs.Add(new[] { ax, ay, bx, by });
+                    cur = -1; double best = -0.1;
+                    for (int i = 0; i < path.Count; i++)
+                    {
+                        if (used.Contains(i)) continue;
+                        bool r2; double ox, oy;
+                        if (Math.Abs(path[i].X0 - bx) < 0.03 && Math.Abs(path[i].Y0 - by) < 0.03) { r2 = false; ox = path[i].X1; oy = path[i].Y1; }
+                        else if (Math.Abs(path[i].X1 - bx) < 0.03 && Math.Abs(path[i].Y1 - by) < 0.03) { r2 = true; ox = path[i].X0; oy = path[i].Y0; }
+                        else continue;
+                        double ol = Math.Sqrt((ox - bx) * (ox - bx) + (oy - by) * (oy - by)); if (ol < 1e-6) continue;
+                        double dot = ((ox - bx) * dx + (oy - by) * dy) / ol;
+                        if (dot > best) { best = dot; cur = i; r = r2; }
+                    }
+                    if (cur < 0)
+                    {
+                        // the path broken by the cut-plane mark: it goes on straight ahead after a short gap
+                        double bestG = 1.0;
+                        for (int i = 0; i < path.Count; i++)
+                        {
+                            if (used.Contains(i)) continue;
+                            for (int e2 = 0; e2 < 2; e2++)
+                            {
+                                double qx = e2 == 0 ? path[i].X0 : path[i].X1, qy = e2 == 0 ? path[i].Y0 : path[i].Y1;
+                                double ox = e2 == 0 ? path[i].X1 : path[i].X0, oy = e2 == 0 ? path[i].Y1 : path[i].Y0;
+                                double along = (qx - bx) * dx + (qy - by) * dy, side = Math.Abs(-(qx - bx) * dy + (qy - by) * dx);
+                                double odir = (ox - qx) * dx + (oy - qy) * dy;
+                                if (along > 0.01 && along < bestG && side < 0.05 && odir > 0) { bestG = along; cur = i; r = e2 == 1; }
+                            }
+                        }
+                    }
+                }
+                var flights = new List<Flight>();
+                foreach (var g in legs)
+                {
+                    double lx = g[2] - g[0], ly = g[3] - g[1], ll = Math.Sqrt(lx * lx + ly * ly); double ux = lx / ll, uy = ly / ll;
+                    var hits = new List<Tuple<double, double, double, Seg>>();
+                    foreach (var t in treads)
+                    {
+                        double tl = len(t); if (Math.Abs(((t.X1 - t.X0) * ux + (t.Y1 - t.Y0) * uy) / tl) > 0.5) continue;   // across the path
+                        var c = Cross(g[0], g[1], g[2], g[3], t); if (c == null) continue;
+                        hits.Add(Tuple.Create(c[0] * ll, c[1], c[2], t));
+                    }
+                    hits = hits.OrderBy(h => h.Item1).ToList();
+                    if (hits.Count < 2) continue;
+                    // a gap much wider than a tread splits the leg into two flights with a landing between them
+                    var spans = new List<double>(); for (int i = 1; i < hits.Count; i++) spans.Add(hits[i].Item1 - hits[i - 1].Item1);
+                    var srt = spans.OrderBy(v => v).ToList(); double med = srt[srt.Count / 2];
+                    int start = 0;
+                    for (int i = 1; i <= hits.Count; i++)
+                    {
+                        if (i < hits.Count && hits[i].Item1 - hits[i - 1].Item1 < Math.Max(0.45, med * 2.2)) continue;
+                        if (i - start >= 2)
+                        {
+                            var h0 = hits[start]; var hn = hits[i - 1]; var t0 = h0.Item4;
+                            double vx = -uy, vy = ux;
+                            double s0 = (t0.X0 - h0.Item2) * vx + (t0.Y0 - h0.Item3) * vy, s1 = (t0.X1 - h0.Item2) * vx + (t0.Y1 - h0.Item3) * vy;
+                            double a = Math.Min(s0, s1), b = Math.Max(s0, s1);
+                            flights.Add(new Flight { K = i - start, Rect = new[] {
+                                new[] { h0.Item2 + vx * a, h0.Item3 + vy * a }, new[] { h0.Item2 + vx * b, h0.Item3 + vy * b },
+                                new[] { hn.Item2 + vx * b, hn.Item3 + vy * b }, new[] { hn.Item2 + vx * a, hn.Item3 + vy * a } } });
+                        }
+                        start = i;
+                    }
+                }
+                if (flights.Count == 0) continue;
+                // landings: between two flights, from the end of one to the start of the next, out to the wall ahead
+                for (int i = 0; i + 1 < flights.Count; i++)
+                {
+                    var f = flights[i].Rect; var n = flights[i + 1].Rect;
+                    double ux = f[3][0] - f[0][0], uy = f[3][1] - f[0][1], ul = Math.Sqrt(ux * ux + uy * uy); ux /= ul; uy /= ul;
+                    var pts = new List<double[]> { f[2], f[3], n[0], n[1] };
+                    double nu = Math.Max((n[0][0] - f[3][0]) * ux + (n[0][1] - f[3][1]) * uy, (n[1][0] - f[3][0]) * ux + (n[1][1] - f[3][1]) * uy);
+                    if (nu < 0.3)
+                    {
+                        // the next flight turns back beside this one (a U stair): the landing runs on to the wall ahead
+                        double mx = (f[2][0] + f[3][0] + n[0][0] + n[1][0]) / 4, my = (f[2][1] + f[3][1] + n[0][1] + n[1][1]) / 4;
+                        var hit = Geo.Inside(W, mx + ux * 0.02, my + uy * 0.02, mx + ux * 3.0, my + uy * 3.0);
+                        double dd = hit.Count > 0 ? hit[0][0] + 0.02 : Math.Sqrt((f[1][0] - f[0][0]) * (f[1][0] - f[0][0]) + (f[1][1] - f[0][1]) * (f[1][1] - f[0][1]));
+                        double dl = dd + (mx - f[3][0]) * ux + (my - f[3][1]) * uy;
+                        foreach (var q in new[] { f[2], f[3], n[0], n[1] }) pts.Add(new[] { q[0] + ux * dl, q[1] + uy * dl });
+                    }
+                    flights[i].LandingAfter = Hull(pts);
+                }
+                res.Add(flights);
+            }
+            return res;
+        }
+
         public static Floor ReadFloor(string path, StringBuilder log)
         {
             var d = Dxf.Read(path); double K = d.K;
@@ -319,7 +486,10 @@ namespace ITQRevit3
             cols = Geo.Union(cols);
             cols = new PathsD(cols.Where(p => Clipper.Area(p) > 0));
             log.AppendLine(Path.GetFileName(path) + ": " + ls.Count + " wall lines, " + ops.Count + " openings, " + cols.Count + " columns");
-            return new Floor { W = W, Ops = ops, Cols = cols };
+            var fl = new Floor { W = W, Ops = ops, Cols = cols };
+            fl.Stairs = ReadStairs(d, W);
+            log.AppendLine("   stairs " + fl.Stairs.Count + " (flights " + fl.Stairs.Sum(x => x.Count) + ")");
+            return fl;
         }
 
         // across the wall at the opening: the wall pieces beside it give its depth; never wider than the gap it stands in
@@ -376,6 +546,7 @@ namespace ITQRevit3
             return new[] { new[] { cx - ux * hw + nx * t0, cy - uy * hw + ny * t0 }, new[] { cx + ux * hw + nx * t0, cy + uy * hw + ny * t0 },
                            new[] { cx + ux * hw + nx * t1, cy + uy * hw + ny * t1 }, new[] { cx - ux * hw + nx * t1, cy - uy * hw + ny * t1 } };
         }
+        static PathD Reversed(PathD p) { var q = new PathD(p); q.Reverse(); return q; }
         static PathD ToPath(double[][] r) { var p = new PathD(); foreach (var q in r) p.Add(new PointD(q[0], q[1])); return p; }
 
         // every written ring is a simple ring: no self-touching, no slivers, no near-duplicate vertices
@@ -423,8 +594,8 @@ namespace ITQRevit3
                 floors.Add(f);
             }
             var w = new DxfOut();
-            PathsD prevSlab = null;
-            int nOpen = 0, nJamb = 0;
+            PathsD prevSlab = null, prevVoid = null;
+            int nOpen = 0, nJamb = 0, nFlight = 0, nPart = 0;
             foreach (var fl in floors)
             {
                 double z = fl.Z, h = fl.H; var W = fl.W; var ops = fl.Ops;
@@ -494,8 +665,31 @@ namespace ITQRevit3
                 var slab = Geo.Union(new PathsD(Outers(whole).Where(p => Geo.Area(p) > 4.0)));
                 // the floor of this storey is also the roof of the part of the storey below that sticks out
                 var under = prevSlab != null ? Geo.Union(prevSlab, slab) : slab;
+                // the stairwell of the storey below goes through this floor
+                if (prevVoid != null && prevVoid.Count > 0) under = Geo.Diff(under, prevVoid);
                 foreach (var r in Rings(under)) w.Poly("ITQ-SLAB", r, z - 0.25, 0.25);
                 prevSlab = slab;
+                // stairs of this storey: the storey height shared by the flights as their risers, a landing between flights
+                prevVoid = new PathsD();
+                foreach (var st in fl.Stairs)
+                {
+                    // a stair whose risers reach the next floor shares the storey height among them; one cut by the plan's
+                    // cut plane (the rest not drawn) keeps standard risers for the part drawn
+                    int tot = st.Sum(f => f.K); double zc = z;
+                    double rStd = h / Math.Max(1, Math.Round(h / 0.175));
+                    bool full = tot * rStd >= h * 0.9;
+                    if (!full) nPart++;
+                    foreach (var f in st)
+                    {
+                        double rise = full ? h * f.K / tot : f.K * rStd;
+                        w.Poly("ITQ-STAIR", ToPath(f.Rect), zc, rise);
+                        prevVoid.Add(ToPath(f.Rect));
+                        zc += rise;
+                        if (f.LandingAfter != null) { w.Poly("ITQ-SLAB", f.LandingAfter, zc - 0.2, 0.2); prevVoid.Add(f.LandingAfter); }
+                        nFlight++;
+                    }
+                }
+                prevVoid = prevVoid.Count > 0 ? Geo.Off(Geo.Union(new PathsD(prevVoid.Select(q => Clipper.Area(q) < 0 ? Reversed(q) : q))), 0.02) : prevVoid;
                 foreach (var p in Outers(slab)) foreach (var r in Rings(new PathsD { p })) w.Poly("ITQ-OUTLINE", r, z, h);
                 log.AppendLine(fl.Name + ": z " + z.ToString(CultureInfo.InvariantCulture) + ", wall rings " + Rings(Wg).Count + ", openings " + ops.Count + ", slab " + Math.Round(slab.Sum(p => Clipper.Area(p)), 1).ToString(CultureInfo.InvariantCulture) + " m2");
             }
@@ -505,7 +699,7 @@ namespace ITQRevit3
                 foreach (var r in Rings(prevSlab)) w.Poly("ITQ-SLAB", r, top.Z + top.H, 0.3);
             }
             w.Save(outPath);
-            log.AppendLine("openings " + nOpen + ", jambs / mullions added " + nJamb);
+            log.AppendLine("openings " + nOpen + ", jambs / mullions added " + nJamb + ", stair flights " + nFlight + (nPart > 0 ? " (" + nPart + " stairs go on above the plan's cut plane: only the drawn part is built)" : ""));
             return log.ToString();
         }
     }

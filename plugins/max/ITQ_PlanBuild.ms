@@ -3101,8 +3101,8 @@ global ITQPB_RvtOK = false, ITQPB_RvtErr = ""
 fn itqpbRvtLoad =
 (
 	if ITQPB_RvtOK then return true
-	local dll = (getDir #userScripts) + "\\ITQAN\\ITQ_RevitCore_3.dll"
-	if not (doesFileExist dll) then (ITQPB_RvtErr = "ITQ_RevitCore_3.dll is missing from the ITQAN scripts folder (reinstall ITQAN Tools)."; return false)
+	local dll = (getDir #userScripts) + "\\ITQAN\\ITQ_RevitCore_4.dll"
+	if not (doesFileExist dll) then (ITQPB_RvtErr = "ITQ_RevitCore_4.dll is missing from the ITQAN scripts folder (reinstall ITQAN Tools)."; return false)
 	try (dotNet.loadAssembly dll; ITQPB_RvtOK = true) catch (ITQPB_RvtErr = getCurrentException())
 	ITQPB_RvtOK
 )
@@ -3131,7 +3131,7 @@ fn itqpbRvtConvert listText outPath =
 		)
 	)
 	if n == 0 then return "error: the list has no storeys (file | level | height)."
-	try ((dotNetClass "ITQRevit3.Reader").Convert spec outPath) catch ("error: " + (getCurrentException()))
+	try ((dotNetClass "ITQRevit4.Reader").Convert spec outPath) catch ("error: " + (getCurrentException()))
 )
 
 rollout ITQ_PlanBuild "ITQ Plan Build" width:300
