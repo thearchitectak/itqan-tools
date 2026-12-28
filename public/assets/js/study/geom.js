@@ -284,6 +284,9 @@ export function fuse(study) {
     P.push({ ph, cam, meas, flip, s: sc.length ? med(sc) : null });
   }
   if (!P.length) return { parts: [], photos: [], notes: notes.concat({ msg: 'لا توجد صورة قابلة للقياس بعد' }) };
+  // لا صورة عُرف بعدها البؤري (من الكاميرا أو من نقطتي تلاشٍ): العروض والأعماق على طول المنظور تقريبية، والارتفاع وحده لا يصححها
+  if (P.every(x => !String(x.cam.how || '').startsWith('من') && !x.ph.focal) && !(study.known || []).some(k => k.what === 'w' || k.what === 'd'))
+    notes.push({ msg: 'العروض تقريبية: الصور لا تُظهر ركنًا يعطي البعد البؤري للكاميرا. أدخل عرض واجهة واحدة معروفًا، أو أضف صورة لركن يظهر فيه وجهان، أو صورة أصلية من الكاميرا (فيها بياناتها).', need: 'known' });
   // ٢) صور بلا مقاس معروف: مقياسها من ارتفاع الكتلة الرئيسية المدمج
   const Hm = med(P.filter(x => x.s).map(x => x.meas[main.id].box.h * x.s));
   let scaled = P.some(x => x.s);

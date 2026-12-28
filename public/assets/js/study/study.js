@@ -93,10 +93,33 @@ export async function renderStudy(root) {
       method('pencil', 'يدويًا', 'تحدد الكتل وأركانها بنفسك على الصور.', h('div', { class: 'bs-row' }, manual)))) : null;
     body.append(...[h('div', { class: 'bs-row' }, h('span', { class: 'spacer' }), open, ld), S.pending?.length ? h('div', { class: 'note' }, 'بانتظار صور الدراسة المحفوظة: ' + S.pending.map(p => p.name).join('، ')) : null, dz, grid, methods, S.ai?.notes ? h('div', { class: 'note' }, S.ai.notes) : null].filter(Boolean));
   }
+  // البعد البؤري من بيانات الكاميرا (EXIF) إن وُجد: FocalLengthIn35mmFilm، فيصبح المنظور مقيسًا لا مقدّرًا. صورة لواجهة واحدة
+  // لا يُحسب بعدها البؤري من نقاط التلاشي، فبدونه تتمدد العروض أو تنكمش.
+  async function exifF35(file) {
+    try {
+      const b = new DataView(await file.slice(0, 131072).arrayBuffer());
+      if (b.getUint16(0) !== 0xFFD8) return null;
+      let o = 2;
+      while (o + 4 < b.byteLength) {
+        const mk = b.getUint16(o), len = b.getUint16(o + 2);
+        if (mk === 0xFFE1 && b.getUint32(o + 4) === 0x45786966) {
+          const t = o + 10, le = b.getUint16(t) === 0x4949, u16 = (x) => b.getUint16(x, le), u32 = (x) => b.getUint32(x, le);
+          const ifd = (start) => { const n = u16(start), out = {}; for (let i = 0; i < n; i++) { const e = start + 2 + i * 12; out[u16(e)] = e; } return out; };
+          const i0 = ifd(t + u32(t + 4)); if (!i0[0x8769]) return null;
+          const ex = ifd(t + u32(i0[0x8769] + 8));
+          if (ex[0xA405]) { const v = u16(ex[0xA405] + 8); if (v > 8 && v < 400) return v; }
+          return null;
+        }
+        if ((mk & 0xFF00) !== 0xFF00) break; o += 2 + len;
+      }
+    } catch { }
+    return null;
+  }
   async function addPhoto(file) {
+    const f35 = await exifF35(file);
     const url = URL.createObjectURL(file);
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
-    const p = { id: nid('p'), url, img, w: img.naturalWidth, h: img.naturalHeight, view: S.photos.length ? 'front-left' : 'front-right', marks: [], name: file.name };
+    const p = { id: nid('p'), url, img, w: img.naturalWidth, h: img.naturalHeight, focal: f35 ? Math.max(img.naturalWidth, img.naturalHeight) * f35 / 36 : undefined, view: S.photos.length ? 'front-left' : 'front-right', marks: [], name: file.name };
     // صورة من دراسة محفوظة: تعود إليها زاويتها وعلاماتها
     const pd = S.pending?.find(q => q.name === file.name);
     if (pd) { p.view = pd.view; p.detail = pd.detail; if (pd.target) p.target = [pd.target[0] * p.w / (pd.w || p.w), pd.target[1] * p.w / (pd.w || p.w)]; if (pd.extent) p.extent = pd.extent.map(x => x * p.w / (pd.w || p.w)); const k = p.w / (pd.w || p.w); p.marks = (pd.marks || []).map(m => ({ ...m, edges: (m.edges || []).map(e => ({ b: e.b && [e.b[0] * k, e.b[1] * k], t: e.t && [e.t[0] * k, e.t[1] * k] })), pts: (m.pts || []).map(q => [q[0] * k, q[1] * k]) })); S.pending = S.pending.filter(q => q !== pd); }
@@ -273,7 +296,7 @@ export async function renderStudy(root) {
       h('p', { class: 'muted' }, 'الكتلة الرئيسية تقف على الأرض وفيها المدخل، والواجهة الأمامية هي واجهة المدخل. الكتلة التي تقف فوق أخرى اختر لها «تقف على». القيم التقديرية تُستخدم فقط إن لم تُقَس الكتلة من الصور.'));
   }
   function partCard(p) {
-    const num = (k, ph, obj = p) => { const i = h('input', { class: 'input', type: 'number', step: 'any', value: obj[k] ?? '', placeholder: ph }); i.oninput = () => { obj[k] = i.value === '' ? null : +i.value; save(); }; return i; };
+    const num = (k, ph, obj = p) => { const i = h('input', { class: 'input', type: 'number', step: 'any', value: obj[k] ?? '', placeholder: ph }); i.oninput = () => { obj[k] = i.value === '' ? null : +i.value; if (obj === p && (k === 'floors' || k === 'bays')) p.userSet = true; save(); }; return i; };
     const kind = select(KINDS, p.kind); kind.onchange = () => { p.kind = kind.value; save(); paint(); };
     const roof = select(ROOFS, p.roof); roof.onchange = () => { p.roof = roof.value; save(); paint(); };
     const fac = select([['', 'حسب الطراز'], ...FACADES], p.facade); fac.onchange = () => { p.facade = fac.value ? +fac.value : ''; save(); };
@@ -483,7 +506,7 @@ export async function renderStudy(root) {
   /* ---------- ٤) النتيجة ---------- */
   function compute() {
     const parts = S.parts.map(p => ({ id: p.id, kind: p.kind, main: p.main, on: p.on || null, est: { ...p.est } }));
-    const photos = S.photos.filter(p => p.view !== 'detail').map(p => ({ id: p.id, w: p.w, h: p.h, marks: p.marks.filter(m => (BLOCKISH.includes(kindOf(m.part)) ? m.edges.filter(e => e.b && e.t).length >= 2 : m.pts?.length === 3)).map(m => ({ part: m.part, kind: kindOf(m.part), edges: m.edges.filter(e => e.b && e.t).map(e => ({ ...e })), faces: (m.faces || []).slice(), pts: m.pts, occB: !!m.occB || !!S.parts.find(q => q.id === m.part)?.on })) })).map(ph => { unshareEdges(ph.marks.filter(m => BLOCKISH.includes(m.kind)), ph, S.parts.find(q => q.main)?.id); ph.marks.forEach(m => mergeCoplanar(m, ph)); return ph; });
+    const photos = S.photos.filter(p => p.view !== 'detail').map(p => ({ id: p.id, w: p.w, h: p.h, focal: p.focal, marks: p.marks.filter(m => (BLOCKISH.includes(kindOf(m.part)) ? m.edges.filter(e => e.b && e.t).length >= 2 : m.pts?.length === 3)).map(m => ({ part: m.part, kind: kindOf(m.part), edges: m.edges.filter(e => e.b && e.t).map(e => ({ ...e })), faces: (m.faces || []).slice(), pts: m.pts, occB: !!m.occB || !!S.parts.find(q => q.id === m.part)?.on })) })).map(ph => { unshareEdges(ph.marks.filter(m => BLOCKISH.includes(m.kind)), ph, S.parts.find(q => q.main)?.id); ph.marks.forEach(m => mergeCoplanar(m, ph)); return ph; });
     // (a size of a mass no longer in the study does not count)
     const st = { parts, photos, known: S.known.filter(k => k.value > 0 && S.parts.some(p => p.id === k.part)) };
     let F = fuse(st);
@@ -648,12 +671,24 @@ export async function renderStudy(root) {
         if (R && !st.auto && !st.edited) {
           let zs = z.zones;
           if (z.uniform && zc.some(c => sameColor(c, z.color))) zs = [[[0, 0], [R.L, 0], [R.L, R.Hm], [0, R.Hm]]];
-          st.zones = zs.map(pts => ({ pts, facade: 4, depth: 0.3 })); st.auto = true;
+          // منطقة تغطي معظم الوجه ليست كسوة مختلفة بل الواجهة نفسها: يكسوها نوع واجهة الكتلة لا منطقة فوقها. وما بقي من
+          // مناطق (كسوة مختلفة على جزء من الوجه) مصمت افتراضيًا حتى يختار المستخدم نوعها
+          const area = (q) => Math.abs(q.reduce((a, v, i) => { const w = q[(i + 1) % q.length]; return a + v[0] * w[1] - w[0] * v[1]; }, 0)) / 2;
+          zs = zs.filter(q => area(q) < 0.6 * R.L * R.Hm);
+          st.zones = zs.map(pts => ({ pts, facade: 7, depth: 0.3 })); st.auto = true;
         }
         if (R && !rh) { rh = detectRhythm(R); rh.face = face; }
         grid.append(faceCard(p, r, face, R, st));
       }
       card.append(grid);
+      // إيقاع واضح ومعقول من الصورة نفسها يملأ ما لم يقدّره الذكاء الاصطناعي ولم يدخله المستخدم (الدور 2.8–6 م،
+      // والفتحة 1.8–7 م)؛ وما سواه يبقى اقتراحًا بزر «طبّق»، لأن تكرار الزخارف أو الألواح قد يُقرأ فتحاتٍ أو أدوارًا
+      if (rh && !p.userSet) {
+        let ch = false;
+        if (!p.bays && rh.bays && rh.bayConf >= 0.25 && rh.bay >= 1.8 && rh.bay <= 7) { p.bays = rh.bays; ch = true; }
+        if (!p.floors && rh.floors && rh.floorConf >= 0.35 && rh.floorH >= 2.8 && rh.floorH <= 6) { p.floors = rh.floors; ch = true; }
+        if (ch) { p.fromPhoto = true; save(); }
+      }
       if (rh) {
         const row = h('div', { class: 'bs-row' }, h('span', {}, 'اكتُشف من الواجهة ' + FACE_NAMES[rh.face] + ': '));
         if (rh.floors) row.append(h('b', {}, `${rh.floors} أدوار (الدور نحو ${rh.floorH.toFixed(2)} م)`), h('button', { class: 'btn light sm', onclick: () => { p.floors = rh.floors; save(); toast('طُبّق عدد الأدوار على الكتلة.'); } }, 'طبّق'));
@@ -717,7 +752,7 @@ export async function renderStudy(root) {
       });
     }
     const sens = h('input', { type: 'range', min: '-0.6', max: '0.6', step: '0.05', value: st.bias, disabled: !R });
-    const redetect = () => { if (!R) return; const z = detectZones(R, st.bias); st.zones = z.zones.map(pts => ({ pts, facade: 4, depth: 0.3 })); st.edited = false; st.auto = true; save(); draw(); list(); };
+    const redetect = () => { if (!R) return; const z = detectZones(R, st.bias); const ar = (q) => Math.abs(q.reduce((a, v, i) => { const w = q[(i + 1) % q.length]; return a + v[0] * w[1] - w[0] * v[1]; }, 0)) / 2; st.zones = z.zones.filter(q => ar(q) < 0.6 * R.L * R.Hm).map(pts => ({ pts, facade: 7, depth: 0.3 })); st.edited = false; st.auto = true; save(); draw(); list(); };
     sens.onchange = () => { st.bias = +sens.value; if (st.edited && !confirm('سيُستبدل ما عدّلته يدويًا على هذا الوجه بنتيجة الاكتشاف الجديد. هل تتابع؟')) { sens.value = st.bias; return; } redetect(); };
     const btnDraw = h('button', { class: 'btn light sm', onclick: () => { drawing = []; toast('انقر نقاط حدود المنطقة، ثم انقر النقطة الأولى لإغلاقها.'); } }, ico('pen-tool', 14), 'ارسم منطقة');
     const btnRe = h('button', { class: 'btn ghost sm', disabled: !R, onclick: () => { if (st.edited && !confirm('سيُستبدل ما عدّلته يدويًا. هل تتابع؟')) return; redetect(); } }, ico('rotate-ccw', 14), 'اكتشف من جديد');
@@ -776,6 +811,8 @@ export async function renderStudy(root) {
     const nm = h('input', { class: 'input', value: S.name || 'Study_Building' }); nm.oninput = () => { S.name = nm.value.replace(/[^\w\-]+/g, '_'); };
     const pre = h('pre', { class: 'bs-pre' }, itqb());
     nm.onchange = () => pre.textContent = itqb();
+    // الواجهات لم تُكتشف بعد: الملف يأخذ الأدوار والفتحات من التقدير لا من الصورة
+    if (!Object.values(S.zones || {}).some(z => z.auto || z.edited)) body.append(h('div', { class: 'note' }, h('b', {}, 'الواجهات لم تُقرأ من الصور بعد. '), 'افتح «الواجهات والكسوة» مرة واحدة قبل التصدير، فتُقاس الأدوار والفتحات ومناطق الكسوة من الصورة نفسها.', h('div', { class: 'bs-row' }, h('button', { class: 'btn light', onclick: () => go('facades') }, ico('layers', 16), 'الواجهات والكسوة'))));
     body.append(h('div', { class: 'bs-card' }, field('اسم المبنى (بالإنجليزية)', nm),
       h('p', {}, 'في 3ds Max: افتح ITQ Building ← «وصف المبنى» ← «ابنِ من ملف» واختر هذا الملف. تُبنى الكتل بمقاساتها ومواقعها كما هي، ويكسوها الطراز. ويمكنك تعديل أي كتلة بعدها من خانة «Building study» في لوحة Plan & Floors.'),
       h('div', { class: 'bs-row' }, h('button', { class: 'btn primary', onclick: () => download(itqb(), (S.name || 'Study_Building') + '.itqb', 'text/plain') }, ico('download', 16), 'نزّل ملف ‎.itqb‎'),
